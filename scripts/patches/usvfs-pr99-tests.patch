@@ -1,23 +1,53 @@
 diff --git a/test/CMakeLists.txt b/test/CMakeLists.txt
-index 9f91331..830ae9f 100644
+index 232a531..e71621d 100644
 --- a/test/CMakeLists.txt
 +++ b/test/CMakeLists.txt
 @@ -38 +38 @@ function(usvfs_target_link_usvfs TARGET)
 -    target_link_libraries(${TARGET} PRIVATE usvfs_dll)
 +    target_link_libraries(${TARGET} PRIVATE usvfs_dll delayimp)
-diff --git a/test/tvfs_directory_bench/CMakeLists.txt b/test/tvfs_directory_bench/CMakeLists.txt
-index c87a961..c5ae3a6 100644
---- a/test/tvfs_directory_bench/CMakeLists.txt
-+++ b/test/tvfs_directory_bench/CMakeLists.txt
-@@ -3 +3,5 @@ cmake_minimum_required(VERSION 3.16)
--find_package(benchmark CONFIG REQUIRED)
-+find_package(benchmark CONFIG QUIET)
-+if(NOT benchmark_FOUND)
-+    message(STATUS "Google Benchmark not installed; building correctness tests only")
-+    return()
-+endif()
+diff --git a/test/fixtures/usvfs_global_test/MissingDirectoryTest/expected/data/.gitkeep b/test/fixtures/usvfs_global_test/MissingDirectoryTest/expected/data/.gitkeep
+new file mode 100644
+index 0000000..e69de29
+diff --git a/test/fixtures/usvfs_global_test/MissingDirectoryTest/expected/mods/mod1/sound/voice/a.fuz b/test/fixtures/usvfs_global_test/MissingDirectoryTest/expected/mods/mod1/sound/voice/a.fuz
+new file mode 100644
+index 0000000..beef5ab
+--- /dev/null
++++ b/test/fixtures/usvfs_global_test/MissingDirectoryTest/expected/mods/mod1/sound/voice/a.fuz
+@@ -0,0 +1 @@
++a.fuz in mod1
+diff --git a/test/fixtures/usvfs_global_test/MissingDirectoryTest/expected/overwrite/DATA/new.txt b/test/fixtures/usvfs_global_test/MissingDirectoryTest/expected/overwrite/DATA/new.txt
+new file mode 100644
+index 0000000..f54aa3b
+--- /dev/null
++++ b/test/fixtures/usvfs_global_test/MissingDirectoryTest/expected/overwrite/DATA/new.txt
+@@ -0,0 +1 @@
++new.txt in overwrite
+diff --git a/test/fixtures/usvfs_global_test/MissingDirectoryTest/expected/overwrite/sound/voice/new.fuz b/test/fixtures/usvfs_global_test/MissingDirectoryTest/expected/overwrite/sound/voice/new.fuz
+new file mode 100644
+index 0000000..3c78e48
+--- /dev/null
++++ b/test/fixtures/usvfs_global_test/MissingDirectoryTest/expected/overwrite/sound/voice/new.fuz
+@@ -0,0 +1 @@
++new.fuz in overwrite
+diff --git a/test/fixtures/usvfs_global_test/MissingDirectoryTest/source/data/.gitkeep b/test/fixtures/usvfs_global_test/MissingDirectoryTest/source/data/.gitkeep
+new file mode 100644
+index 0000000..e69de29
+diff --git a/test/fixtures/usvfs_global_test/MissingDirectoryTest/source/mods/mod1/sound/voice/a.fuz b/test/fixtures/usvfs_global_test/MissingDirectoryTest/source/mods/mod1/sound/voice/a.fuz
+new file mode 100644
+index 0000000..beef5ab
+--- /dev/null
++++ b/test/fixtures/usvfs_global_test/MissingDirectoryTest/source/mods/mod1/sound/voice/a.fuz
+@@ -0,0 +1 @@
++a.fuz in mod1
+diff --git a/test/tvfs_test/CMakeLists.txt b/test/tvfs_test/CMakeLists.txt
+index 04d886d..d902a99 100644
+--- a/test/tvfs_test/CMakeLists.txt
++++ b/test/tvfs_test/CMakeLists.txt
+@@ -5 +5 @@ find_package(GTest CONFIG REQUIRED)
+-add_executable(tvfs_test main.cpp directory_enumeration.cpp handle_registry.cpp)
++add_executable(tvfs_test main.cpp directory_enumeration.cpp handle_registry.cpp internal_io_test.cpp)
 diff --git a/test/tvfs_test/directory_enumeration.cpp b/test/tvfs_test/directory_enumeration.cpp
-index 0697f41..e76a655 100644
+index 1c102e7..82df156 100644
 --- a/test/tvfs_test/directory_enumeration.cpp
 +++ b/test/tvfs_test/directory_enumeration.cpp
 @@ -11,0 +12 @@
@@ -61,179 +91,66 @@ index 0697f41..e76a655 100644
 +  return supported;
 +}
 +
-@@ -862,0 +902,4 @@ TYPED_TEST(DirectoryRecordTest, ReadsTheNamesNtdllWrites)
+@@ -922,0 +962,4 @@ TYPED_TEST(DirectoryRecordTest, ReadsTheNamesNtdllWrites)
 +  const auto& supported = supportedDirectoryInformationClasses();
 +  if (std::ranges::find(supported, TypeParam::informationClass) == supported.end()) {
 +    GTEST_SKIP() << "the kernel does not support this native directory record class";
 +  }
-@@ -925,0 +969,4 @@ TYPED_TEST(DirectoryRecordTest, LaysOutRecordsLikeNtdll)
+@@ -985,0 +1029,4 @@ TYPED_TEST(DirectoryRecordTest, LaysOutRecordsLikeNtdll)
 +  const auto& supported = supportedDirectoryInformationClasses();
 +  if (std::ranges::find(supported, TypeParam::informationClass) == supported.end()) {
 +    GTEST_SKIP() << "the kernel does not support this native directory record class";
 +  }
-@@ -1111 +1158,2 @@ ListedQuery queryOnce(NtQueryDirectoryFile_type query, HANDLE directory,
--  std::vector<std::byte> buffer(listing.length);
-+  constexpr std::byte CANARY{0x5a};
-+  std::vector<std::byte> buffer(listing.length + 32, CANARY);
-@@ -1118,0 +1167,2 @@ ListedQuery queryOnce(NtQueryDirectoryFile_type query, HANDLE directory,
-+  EXPECT_TRUE(std::ranges::all_of(std::span(buffer).subspan(listing.length),
-+                                [](std::byte value) { return value == CANARY; }));
-@@ -1120,0 +1171,4 @@ ListedQuery queryOnce(NtQueryDirectoryFile_type query, HANDLE directory,
-+    EXPECT_LE(listed.outcome.statusBlock.Information, listing.length);
-+    if (listed.outcome.statusBlock.Information > listing.length) {
-+      return listed;
-+    }
-@@ -1269,0 +1324,4 @@ TYPED_TEST(DirectoryRecordTest, CutsARecordThatDoesNotFitLikeNtdll)
+@@ -1341,0 +1389,4 @@ TYPED_TEST(DirectoryRecordTest, CutsARecordThatDoesNotFitLikeNtdll)
 +  const auto& supported = supportedDirectoryInformationClasses();
 +  if (std::ranges::find(supported, TypeParam::informationClass) == supported.end()) {
 +    GTEST_SKIP() << "the kernel does not support this native directory record class";
 +  }
-@@ -1355 +1413 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsRegularEntriesLikeNtdll)
+@@ -1427 +1478 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsRegularEntriesLikeNtdll)
 -         DIRECTORY_INFORMATION_CLASSES) {
 +         supportedDirectoryInformationClasses()) {
-@@ -1411 +1469 @@ TEST_F(USVFSTest, NtQueryDirectoryFileEndsWithTheLastRegularEntryLikeNtdll)
+@@ -1483 +1534 @@ TEST_F(USVFSTest, NtQueryDirectoryFileEndsWithTheLastRegularEntryLikeNtdll)
 -         DIRECTORY_INFORMATION_CLASSES) {
 +         supportedDirectoryInformationClasses()) {
-@@ -1483 +1541,2 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsAVirtualEntryLikeNtdllListsItsFile)
+@@ -1555 +1606,2 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsAVirtualEntryLikeNtdllListsItsFile)
 -  for (const FILE_INFORMATION_CLASS informationClass : DIRECTORY_INFORMATION_CLASSES) {
 +  for (const FILE_INFORMATION_CLASS informationClass :
 +       supportedDirectoryInformationClasses()) {
-@@ -1535 +1594,2 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsVirtualEntriesWithoutShortNames)
+@@ -1607 +1659,2 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsVirtualEntriesWithoutShortNames)
 -  for (const FILE_INFORMATION_CLASS informationClass : DIRECTORY_INFORMATION_CLASSES) {
 +  for (const FILE_INFORMATION_CLASS informationClass :
 +       supportedDirectoryInformationClasses()) {
-@@ -1591 +1651,2 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsAVirtualEntryThatFitsWhereItsFileWoul
+@@ -1663 +1716,2 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsAVirtualEntryThatFitsWhereItsFileWoul
 -  for (const FILE_INFORMATION_CLASS informationClass : DIRECTORY_INFORMATION_CLASSES) {
 +  for (const FILE_INFORMATION_CLASS informationClass :
 +       supportedDirectoryInformationClasses()) {
-@@ -1635 +1696 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsPastAPartialRecordLikeNtdll)
+@@ -1707 +1761 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsPastAPartialRecordLikeNtdll)
 -         DIRECTORY_INFORMATION_CLASSES) {
 +         supportedDirectoryInformationClasses()) {
-@@ -1698 +1759,2 @@ TEST_F(USVFSTest, NtQueryDirectoryFileCutsAVirtualEntryThatDoesNotFitLikeNtdll)
+@@ -1770 +1824,2 @@ TEST_F(USVFSTest, NtQueryDirectoryFileCutsAVirtualEntryThatDoesNotFitLikeNtdll)
 -  for (const FILE_INFORMATION_CLASS informationClass : DIRECTORY_INFORMATION_CLASSES) {
 +  for (const FILE_INFORMATION_CLASS informationClass :
 +       supportedDirectoryInformationClasses()) {
-@@ -1761 +1823,2 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsPastAVirtualPartialRecordLikeNtdll)
+@@ -1833 +1888,2 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsPastAVirtualPartialRecordLikeNtdll)
 -  for (const FILE_INFORMATION_CLASS informationClass : DIRECTORY_INFORMATION_CLASSES) {
 +  for (const FILE_INFORMATION_CLASS informationClass :
 +       supportedDirectoryInformationClasses()) {
-@@ -1821,0 +1885,76 @@ std::vector<std::wstring> recordNames(const DirectoryRecordLayout& layout,
-+// Native batches can be shorter than the records permit; check virtual packing separately.
-+void listCheckedNames(NtQueryDirectoryFile_type query, HANDLE directory,
-+                      ListingQuery listing, size_t entryCount,
-+                      std::vector<std::wstring>& names, bool changeClass = false,
-+                      std::span<const std::wstring> packedNames = {})
-+{
+@@ -1997 +2053,2 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsEntriesOfSeveralSourcesLikeNtdll)
+-  for (const FILE_INFORMATION_CLASS informationClass : DIRECTORY_INFORMATION_CLASSES) {
 +  const auto& classes = supportedDirectoryInformationClasses();
-+  size_t classIndex =
-+      std::ranges::find(classes, listing.informationClass) - classes.begin();
-+  for (size_t call = 0; call <= entryCount; ++call) {
-+    SCOPED_TRACE(call);
-+    listing.informationClass = classes[classIndex];
-+    ListingQuery current = listing;
-+    const DirectoryRecordLayout layout =
-+        findDirectoryRecordLayout(current.informationClass).value();
-+    ListedQuery result = queryOnce(query, directory, current);
-+    // A larger information class may need more room for the same next file.
-+    if (result.outcome.result == STATUS_BUFFER_OVERFLOW ||
-+        (result.outcome.result == STATUS_SUCCESS && result.data.empty())) {
-+      ASSERT_TRUE(changeClass);
-+      ASSERT_EQ(result.outcome.result, result.outcome.statusBlock.Status);
-+      if (result.outcome.result == STATUS_BUFFER_OVERFLOW) {
-+        ASSERT_TRUE(DirectoryRecord(layout, result.data).isTruncated());
-+      }
-+      current.length = 0x1000;
-+      result = queryOnce(query, directory, current);
-+    }
-+    if (result.outcome.result == STATUS_NO_MORE_FILES) {
-+      ASSERT_EQ(entryCount, names.size());
-+      return;
-+    }
-+    ASSERT_EQ(STATUS_SUCCESS, result.outcome.result);
-+    ASSERT_EQ(STATUS_SUCCESS, result.outcome.statusBlock.Status);
-+    ASSERT_FALSE(result.data.empty());
-+    ASSERT_LE(result.data.size(), current.length);
-+    size_t offset = 0;
-+    size_t count = 0;
-+    for (;;) {
-+      ASSERT_GE(result.data.size() - offset, layout.fileNameOffset);
-+      const DirectoryRecord record(layout, std::span(result.data).subspan(offset));
-+      ASSERT_FALSE(record.isTruncated());
-+      ASSERT_EQ(0u, record.fileNameLength() % sizeof(WCHAR));
-+      if (!packedNames.empty()) {
-+        ASSERT_LT(names.size(), packedNames.size());
-+        ASSERT_EQ(packedNames[names.size()], record.fileName());
-+      }
-+      names.push_back(record.fileName());
-+      ++count;
-+      if (record.nextEntryOffset() == 0) {
-+        ASSERT_EQ(result.data.size(), offset + record.size());
-+        break;
-+      }
-+      ASSERT_EQ(0u, record.nextEntryOffset() % 8);
-+      ASSERT_GE(record.nextEntryOffset(), record.size());
-+      if (!packedNames.empty()) {
-+        ASSERT_EQ((record.size() + 7u) / 8u * 8u, record.nextEntryOffset());
-+      }
-+      ASSERT_LT(record.nextEntryOffset(), result.data.size() - offset);
-+      offset += record.nextEntryOffset();
-+    }
-+    if (listing.isSingleEntry) {
-+      ASSERT_EQ(1u, count);
-+    } else if (names.size() < packedNames.size()) {
-+      const size_t nextOffset = (result.data.size() + 7u) / 8u * 8u;
-+      const size_t nextSize = layout.fileNameOffset +
-+                              packedNames[names.size()].size() * sizeof(WCHAR);
-+      ASSERT_GT(nextOffset + nextSize, current.length)
-+          << "virtual query left room for the next matching entry";
-+    }
-+    if (changeClass) {
-+      classIndex = (classIndex + 1) % classes.size();
-+    }
-+  }
-+  FAIL() << "listing did not terminate";
-+}
-+
-@@ -1887 +2026,2 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsEntriesOfSeveralSourcesLikeNtdll)
--  for (const FILE_INFORMATION_CLASS informationClass : DIRECTORY_INFORMATION_CLASSES) {
-+  for (const FILE_INFORMATION_CLASS informationClass :
-+       supportedDirectoryInformationClasses()) {
-@@ -1921,27 +2061,7 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsEntriesOfSeveralSourcesLikeNtdll)
--      size_t classIndex =
++  for (const FILE_INFORMATION_CLASS informationClass : classes) {
+@@ -2032,2 +2089 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsEntriesOfSeveralSourcesLikeNtdll)
 -          std::ranges::find(DIRECTORY_INFORMATION_CLASSES, informationClass) -
 -          std::begin(DIRECTORY_INFORMATION_CLASSES);
--      for (size_t query = 0;; ++query) {
--        SCOPED_TRACE(query);
--        const FILE_INFORMATION_CLASS queryClass =
--            DIRECTORY_INFORMATION_CLASSES[classIndex];
--        const ListingQuery listing{queryClass, length, isSingleEntry, PATTERN};
--        const ListedQuery expected =
--            queryOnce(nativeQueryDirectoryFile(), namesakeHandle, listing);
--        const ListedQuery actual =
--            queryOnce(&usvfs::hook_NtQueryDirectoryFile, hookedHandle, listing);
--
--        expectSameOutcome(expected.outcome, actual.outcome);
--        const DirectoryRecordLayout queryLayout =
--            findDirectoryRecordLayout(queryClass).value();
--        EXPECT_EQ(recordOffsets(queryLayout, expected.data),
--                  recordOffsets(queryLayout, actual.data));
--        EXPECT_EQ(recordNames(queryLayout, expected.data),
--                  recordNames(queryLayout, actual.data));
--        if (expected.outcome.result != STATUS_SUCCESS || query > LISTED_COUNT) {
--          break;
--        }
--        if (isClassChanging) {
--          classIndex = (classIndex + 1) % std::size(DIRECTORY_INFORMATION_CLASSES);
--        }
--      }
-+      const ListingQuery listing{informationClass, length, isSingleEntry, PATTERN};
-+      std::vector<std::wstring> expected, actual;
-+      listCheckedNames(nativeQueryDirectoryFile(), namesakeHandle, listing,
-+                       LISTED_COUNT, expected, isClassChanging);
-+      listCheckedNames(&usvfs::hook_NtQueryDirectoryFile, hookedHandle, listing,
-+                       LISTED_COUNT, actual, isClassChanging, expected);
-+      EXPECT_EQ(expected, actual);
-@@ -1954,0 +2075,49 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsEntriesOfSeveralSourcesLikeNtdll)
++          std::ranges::find(classes, informationClass) - classes.begin();
+@@ -2037,4 +2093,2 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsEntriesOfSeveralSourcesLikeNtdll)
+-        return ListingQuery{
+-            DIRECTORY_INFORMATION_CLASSES[classIndex %
+-                                          std::size(DIRECTORY_INFORMATION_CLASSES)],
+-            length, isSingleEntry, PATTERN};
++        return ListingQuery{classes[classIndex % classes.size()], length, isSingleEntry,
++                            PATTERN};
+@@ -2106,0 +2161,65 @@ TEST_F(USVFSTest, NtQueryDirectoryFileListsEntriesOfSeveralSourcesLikeNtdll)
 +TEST_F(USVFSTest, NtQueryDirectoryFileKeepsAllMappedRecordsWhenSourceScanStopsEarly)
 +{
 +  const std::filesystem::path root = test::path_of_test_temp(L"source_scan_early_stop");
@@ -258,8 +175,8 @@ index 0697f41..e76a655 100644
 +    std::vector<std::wstring> expected;
 +    for (int index = 0; index < (includeTail ? 3 : 2); ++index) {
 +      const std::wstring name = std::format(L"wanted_{}.txt", index);
-+      const std::wstring sourceName = index == 2 ? L"z_wanted_tail.txt"
-+                                               : std::format(L"a_early_{}.txt", index);
++      const std::wstring sourceName =
++          index == 2 ? L"z_wanted_tail.txt" : std::format(L"a_early_{}.txt", index);
 +      expected.push_back(name);
 +      ctx->redirectionTable().addFile(
 +          (target / name).c_str(),
@@ -272,18 +189,34 @@ index 0697f41..e76a655 100644
 +                                 static_cast<int>(informationClass), singleEntry));
 +        HANDLE handle = openHookedDirectory(target);
 +        ASSERT_NE(INVALID_HANDLE_VALUE, handle);
-+        std::vector<std::wstring> actual;
-+        listCheckedNames(&usvfs::hook_NtQueryDirectoryFile, handle,
-+                         {informationClass, 0x1000, singleEntry, L"wanted_*"},
-+                         expected.size(), actual, singleEntry, expected);
-+        EXPECT_EQ(expected, actual);
++        const ListingQuery listing{informationClass, 0x1000, singleEntry, L"wanted_*"};
++        const std::vector<ListedQuery> queries =
++            listQueries(&usvfs::hook_NtQueryDirectoryFile, handle, listing);
 +        usvfs::hook_NtClose(handle);
++
++        ASSERT_FALSE(queries.empty());
++        EXPECT_EQ(STATUS_NO_MORE_FILES, queries.back().outcome.result);
++        const DirectoryRecordLayout layout =
++            findDirectoryRecordLayout(informationClass).value();
++        std::vector<std::wstring> actual;
++        for (size_t q = 0; q + 1 < queries.size(); ++q) {
++          ASSERT_EQ(STATUS_SUCCESS, queries[q].outcome.result);
++          const std::vector<std::wstring> chunk =
++              recordNames(layout, queries[q].data);
++          std::ranges::copy(chunk, std::back_inserter(actual));
++          const std::optional<std::wstring_view> nextName =
++              actual.size() < expected.size()
++                  ? std::optional<std::wstring_view>(expected[actual.size()])
++                  : std::nullopt;
++          expectPackedRecords(listing, queries[q].data, nextName);
++        }
++        EXPECT_EQ(expected, actual);
 +      }
 +    }
 +  }
 +}
 +
-@@ -1975,0 +2145,60 @@ std::vector<std::wstring> sortedNames(const std::vector<ListedQuery>& queries)
+@@ -2127,0 +2247,60 @@ std::vector<std::wstring> sortedNames(const std::vector<ListedQuery>& queries)
 +TEST_F(USVFSTest, NtQueryDirectoryFilePreservesUnavailableClassesAndScanState)
 +{
 +  auto params = defaultUsvfsParams();
@@ -344,23 +277,429 @@ index 0697f41..e76a655 100644
 +  }
 +}
 +
-@@ -2002,0 +2232,15 @@ TEST_F(USVFSTest, NtQueryDirectoryFileMatchesVirtualEntriesLikeNtdll)
+@@ -2153,0 +2333,16 @@ TEST_F(USVFSTest, NtQueryDirectoryFileMatchesVirtualEntriesLikeNtdll)
 +    // Virtual names have no source 8.3 aliases; give the reference the same namespace.
 +    WIN32_FIND_DATAW found{};
 +    HANDLE search = ::FindFirstFileW((namesakeDirectory / names[index]).c_str(), &found);
 +    ASSERT_NE(INVALID_HANDLE_VALUE, search);
 +    ::FindClose(search);
 +    if (found.cAlternateFileName[0] != L'\0') {
-+      HANDLE file = ::CreateFileW((namesakeDirectory / names[index]).c_str(), DELETE,
-+                                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-+                                 nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
++      HANDLE file = ::CreateFileW(
++          (namesakeDirectory / names[index]).c_str(), DELETE,
++          FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
++          OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
 +      ASSERT_NE(INVALID_HANDLE_VALUE, file);
 +      const BOOL removed = ::SetFileShortNameW(file, L"");
-+      const DWORD error = ::GetLastError();
++      const DWORD error  = ::GetLastError();
 +      ::CloseHandle(file);
 +      ASSERT_TRUE(removed) << "SetFileShortNameW: " << error;
 +    }
-@@ -2637 +2881,2 @@ void expectListedLikeNamesake(const std::filesystem::path& directory,
+@@ -2789 +2984,2 @@ void expectListedLikeNamesake(const std::filesystem::path& directory,
 -  for (const FILE_INFORMATION_CLASS informationClass : DIRECTORY_INFORMATION_CLASSES) {
 +  for (const FILE_INFORMATION_CLASS informationClass :
 +       supportedDirectoryInformationClasses()) {
+diff --git a/test/tvfs_test/internal_io_test.cpp b/test/tvfs_test/internal_io_test.cpp
+new file mode 100644
+index 0000000..b980178
+--- /dev/null
++++ b/test/tvfs_test/internal_io_test.cpp
+@@ -0,0 +1,272 @@
++#include "pch.h"
++
++#include "tvfs_test.h"
++#include <atomic>
++#include <filesystem>
++#include <gtest/gtest.h>
++#include <hookcontext.h>
++#include <hooks/internal_io.h>
++#include <memory>
++#include <string>
++#include <thread>
++
++struct InternalIoScopeTestAccess
++{
++  static void releaseSlot() noexcept { InternalIoScope::s_slot.release(); }
++
++  static void restoreFreshSlot() noexcept
++  {
++    const DWORD current = InternalIoScope::s_slot.index.exchange(
++        ::TlsAlloc(), std::memory_order_acq_rel);
++    if (current != TLS_OUT_OF_INDEXES) {
++      ::TlsFree(current);
++    }
++    InternalIoScope::s_slot.freed.store(false, std::memory_order_release);
++  }
++};
++
++namespace
++{
++
++class SlotTeardownGuard
++{
++public:
++  ~SlotTeardownGuard() { InternalIoScopeTestAccess::restoreFreshSlot(); }
++};
++
++__declspec(noinline) bool exerciseScope(void* context)
++{
++  const bool initiallyActive = context != nullptr;
++  if (InternalIoScope::isActive() != initiallyActive) {
++    return false;
++  }
++  {
++    const InternalIoScope outer;
++    if (!InternalIoScope::isActive()) {
++      return false;
++    }
++    {
++      const InternalIoScope inner;
++      if (!InternalIoScope::isActive()) {
++        return false;
++      }
++    }
++    if (!InternalIoScope::isActive()) {
++      return false;
++    }
++  }
++  return InternalIoScope::isActive() == initiallyActive;
++}
++
++// Test only: TEB static TLS vector at 0x58 (x64) / 0x2c (x86), restored before CRT use.
++DWORD exerciseWithoutStaticTls(bool (*probe)(void*), void* context, bool* matched)
++{
++  PVOID volatile* storage = reinterpret_cast<PVOID volatile*>(NtCurrentTeb()) + 11;
++  PVOID saved             = *storage;
++  DWORD exception         = 0;
++  __try {
++    *storage = nullptr;
++    *matched = probe(context);
++  } __except (EXCEPTION_EXECUTE_HANDLER) {
++    exception = GetExceptionCode();
++  }
++  *storage = saved;
++  return exception;
++}
++
++bool closeHookedEvent(void* handle)
++{
++  constexpr DWORD SENTINEL = 0x12345678;
++  ::SetLastError(SENTINEL);
++  const NTSTATUS result = usvfs::hook_NtClose(handle);
++  const DWORD lastError = ::GetLastError();
++  return result == STATUS_SUCCESS && lastError == SENTINEL;
++}
++
++struct DirectoryProbe
++{
++  HANDLE handle;
++  NTSTATUS expected;
++  FILE_INFORMATION_CLASS informationClass;
++  bool isEx;
++};
++
++bool queryNewDirectoryClass(void* context)
++{
++  const auto& probe = *static_cast<DirectoryProbe*>(context);
++  alignas(8) std::byte buffer[0x1000];
++  IO_STATUS_BLOCK status;
++  constexpr DWORD SENTINEL = 0x12345678;
++  ::SetLastError(SENTINEL);
++  const NTSTATUS result =
++      probe.isEx ? usvfs::hook_NtQueryDirectoryFileEx(
++                       probe.handle, nullptr, nullptr, nullptr, &status, buffer,
++                       sizeof(buffer), probe.informationClass, SL_RESTART_SCAN, nullptr)
++                 : usvfs::hook_NtQueryDirectoryFile(
++                       probe.handle, nullptr, nullptr, nullptr, &status, buffer,
++                       sizeof(buffer), probe.informationClass, FALSE, nullptr, TRUE);
++  return result == probe.expected && ::GetLastError() == SENTINEL;
++}
++
++}  // namespace
++
++TEST(InternalIoScopeTest, PreservesNestingAndLastError)
++{
++  constexpr DWORD SENTINEL = 0x12345678;
++  ::SetLastError(SENTINEL);
++  const bool matched    = exerciseScope(nullptr);
++  const DWORD lastError = ::GetLastError();
++  EXPECT_TRUE(matched);
++  EXPECT_EQ(SENTINEL, lastError);
++}
++
++TEST(InternalIoScopeTest, IsolatesThreads)
++{
++  const InternalIoScope outer;
++  bool matched = false;
++  std::thread worker([&] {
++    matched = exerciseScope(nullptr);
++  });
++  worker.join();
++  EXPECT_TRUE(matched);
++  EXPECT_TRUE(InternalIoScope::isActive());
++}
++
++TEST(InternalIoScopeTest, WorksWithoutStaticTlsVector)
++{
++  bool matched = false;
++  EXPECT_EQ(0u, exerciseWithoutStaticTls(exerciseScope, nullptr, &matched));
++  EXPECT_TRUE(matched);
++  {
++    const InternalIoScope outer;
++    matched = false;
++    EXPECT_EQ(0u, exerciseWithoutStaticTls(exerciseScope, &matched, &matched));
++    EXPECT_TRUE(matched);
++  }
++  EXPECT_FALSE(InternalIoScope::isActive());
++}
++
++TEST_F(USVFSTest, NtCloseWorksWithoutStaticTlsVector)
++{
++  auto params = defaultUsvfsParams();
++  std::unique_ptr<usvfs::HookContext> ctx(
++      usvfsCreateHookContext(*params, ::GetModuleHandle(nullptr)));
++  HANDLE event = ::CreateEventW(nullptr, FALSE, FALSE, nullptr);
++  ASSERT_NE(nullptr, event);
++  bool matched          = false;
++  const DWORD exception = exerciseWithoutStaticTls(closeHookedEvent, event, &matched);
++  if (exception != 0) {
++    ::CloseHandle(event);
++  }
++  EXPECT_EQ(0u, exception);
++  EXPECT_TRUE(matched);
++}
++
++TEST_F(USVFSTest, NewDirectoryClassProbeWorksWithoutStaticTlsVector)
++{
++  auto params = defaultUsvfsParams();
++  std::unique_ptr<usvfs::HookContext> ctx(
++      usvfsCreateHookContext(*params, ::GetModuleHandle(nullptr)));
++  HANDLE directory = ::CreateFileW(L"C:\\Windows", FILE_LIST_DIRECTORY,
++                                   FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
++                                   OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
++  ASSERT_NE(INVALID_HANDLE_VALUE, directory);
++  alignas(8) std::byte buffer[0x1000];
++  IO_STATUS_BLOCK status;
++  for (const auto informationClass :
++       {FileId64ExtdDirectoryInformation, FileStandardInformation}) {
++    for (const bool isEx : {false, true}) {
++      SCOPED_TRACE(testing::Message() << "class " << static_cast<int>(informationClass)
++                                      << ", Ex " << isEx);
++      const NTSTATUS expected =
++          isEx ? ::NtQueryDirectoryFileEx(directory, nullptr, nullptr, nullptr, &status,
++                                          buffer, sizeof(buffer), informationClass,
++                                          SL_RESTART_SCAN, nullptr)
++               : ::NtQueryDirectoryFile(directory, nullptr, nullptr, nullptr, &status,
++                                        buffer, sizeof(buffer), informationClass, FALSE,
++                                        nullptr, TRUE);
++      DirectoryProbe probe{directory, expected, informationClass, isEx};
++      bool matched = false;
++      const DWORD exception =
++          exerciseWithoutStaticTls(queryNewDirectoryClass, &probe, &matched);
++      EXPECT_EQ(0u, exception);
++      EXPECT_TRUE(matched);
++    }
++  }
++  ::CloseHandle(directory);
++}
++
++TEST(InternalIoScopeTest, DestroysAndEntersSafelyAfterSlotTeardown)
++{
++  constexpr DWORD SENTINEL = 0x12345678;
++  SlotTeardownGuard teardownGuard;
++  {
++    const InternalIoScope activeBeforeTeardown;
++    ASSERT_TRUE(InternalIoScope::isActive());
++    InternalIoScopeTestAccess::releaseSlot();
++    EXPECT_FALSE(InternalIoScope::isActive());
++    ::SetLastError(SENTINEL);
++    {
++      const InternalIoScope enteredDuringTeardown;
++      EXPECT_FALSE(InternalIoScope::isActive());
++    }
++    EXPECT_EQ(SENTINEL, ::GetLastError());
++    ::SetLastError(SENTINEL);
++  }
++  EXPECT_EQ(SENTINEL, ::GetLastError());
++  EXPECT_FALSE(InternalIoScope::isActive());
++}
++
++TEST_F(USVFSTest, DirectoryClassProbeCachesAcrossDirectoriesWithoutStaticTls)
++{
++  auto params = defaultUsvfsParams();
++  std::unique_ptr<usvfs::HookContext> ctx(
++      usvfsCreateHookContext(*params, ::GetModuleHandle(nullptr)));
++
++  WCHAR tempRoot[MAX_PATH];
++  const DWORD tempLen = ::GetTempPathW(MAX_PATH, tempRoot);
++  ASSERT_GT(tempLen, 0u);
++  ASSERT_LT(tempLen, static_cast<DWORD>(MAX_PATH));
++
++  const std::filesystem::path probeDir =
++      std::filesystem::path(tempRoot) / L"usvfs_dir_probe_test";
++  std::filesystem::create_directories(probeDir);
++
++  for (const std::wstring& path : {std::wstring(L"C:\\Windows"), probeDir.wstring()}) {
++    HANDLE directory = ::CreateFileW(path.c_str(), FILE_LIST_DIRECTORY,
++                                     FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
++                                     OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
++    ASSERT_NE(INVALID_HANDLE_VALUE, directory);
++    alignas(8) std::byte buffer[0x1000];
++    IO_STATUS_BLOCK status;
++    for (const auto informationClass : {
++             FileId64ExtdDirectoryInformation,
++             FileId64ExtdBothDirectoryInformation,
++             FileIdAllExtdDirectoryInformation,
++             FileIdAllExtdBothDirectoryInformation,
++             FileStandardInformation,
++         }) {
++      for (const bool isEx : {false, true}) {
++        SCOPED_TRACE(testing::Message()
++                     << "class " << static_cast<int>(informationClass) << ", Ex "
++                     << isEx);
++        const NTSTATUS expected =
++            isEx ? ::NtQueryDirectoryFileEx(directory, nullptr, nullptr, nullptr,
++                                            &status, buffer, sizeof(buffer),
++                                            informationClass, SL_RESTART_SCAN, nullptr)
++                 : ::NtQueryDirectoryFile(directory, nullptr, nullptr, nullptr, &status,
++                                          buffer, sizeof(buffer), informationClass,
++                                          FALSE, nullptr, TRUE);
++        DirectoryProbe probe{directory, expected, informationClass, isEx};
++        bool matched          = false;
++        const DWORD exception =
++            exerciseWithoutStaticTls(queryNewDirectoryClass, &probe, &matched);
++        EXPECT_EQ(0u, exception);
++        EXPECT_TRUE(matched);
++      }
++    }
++    ::CloseHandle(directory);
++  }
++  std::error_code ec;
++  std::filesystem::remove_all(probeDir, ec);
++}
+diff --git a/test/tvfs_test/main.cpp b/test/tvfs_test/main.cpp
+index 32c599b..8d5a8f6 100644
+--- a/test/tvfs_test/main.cpp
++++ b/test/tvfs_test/main.cpp
+@@ -362,0 +363,47 @@ TEST_F(USVFSTest, NtQueryObjectVirtualFile)
++namespace
++{
++
++std::wstring objectNameOf(HANDLE handle, NtQueryObject_type queryObject)
++{
++  // room for the longest name a UNICODE_STRING holds and its terminator
++  std::vector<char> buffer(sizeof(OBJECT_NAME_INFORMATION) + 65536);
++  EXPECT_EQ(STATUS_SUCCESS, queryObject(handle, ObjectNameInformation, buffer.data(),
++                                        static_cast<ULONG>(buffer.size()), nullptr));
++  const auto* information =
++      reinterpret_cast<const OBJECT_NAME_INFORMATION*>(buffer.data());
++  return std::wstring(information->Name.Buffer,
++                      information->Name.Length / sizeof(wchar_t));
++}
++
++}  // namespace
++
++TEST_F(USVFSTest, NtQueryObjectVirtualFileBelowVirtualDirectory)
++{
++  // the closest existing ancestor is a directory, which the system names without the
++  // trailing separator it gives the root of a drive
++  const std::wstring existingDirectory = LR"(C:\Users\Public)";
++  const HANDLE directory =
++      ::CreateFileW(existingDirectory.c_str(), FILE_READ_ATTRIBUTES,
++                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
++                    OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
++  ASSERT_NE(INVALID_HANDLE_VALUE, directory) << "last error=" << ::GetLastError();
++  const std::wstring directoryName = objectNameOf(directory, ::NtQueryObject);
++  ::CloseHandle(directory);
++
++  auto params = defaultUsvfsParams();
++  std::unique_ptr<usvfs::HookContext> context(
++      usvfsCreateHookContext(*params, ::GetModuleHandle(nullptr)));
++  const std::wstring virtualFile =
++      existingDirectory + LR"(\tvfs_virtual_dir\virtual.ini)";
++  context->redirectionTable().addFile(virtualFile,
++                                      usvfs::RedirectionDataLocal(REAL_FILEA));
++  const HANDLE file =
++      hooked_NtOpenFile(virtualFile.c_str(), FILE_GENERIC_READ,
++                        FILE_SHARE_READ | FILE_SHARE_WRITE, FILE_NON_DIRECTORY_FILE);
++  ASSERT_NE(INVALID_HANDLE_VALUE, file) << "last error=" << ::GetLastError();
++
++  EXPECT_EQ(directoryName + LR"(\tvfs_virtual_dir\virtual.ini)",
++            objectNameOf(file, usvfs::hook_NtQueryObject));
++  usvfs::hook_NtClose(file);
++}
++
+diff --git a/test/usvfs_global_test_runner/usvfs_global_test/usvfs_global_test.cpp b/test/usvfs_global_test_runner/usvfs_global_test/usvfs_global_test.cpp
+index f752efd..22fcebc 100644
+--- a/test/usvfs_global_test_runner/usvfs_global_test/usvfs_global_test.cpp
++++ b/test/usvfs_global_test_runner/usvfs_global_test/usvfs_global_test.cpp
+@@ -232,0 +233,58 @@ TEST(SkipFilesTest, SkipFilesTest)
++// open an existing file and return GetLastError() (ERROR_SUCCESS if it opened)
++DWORD open_error(const std::filesystem::path& path)
++{
++  HandleGuard hdl = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
++                                OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
++  return (HANDLE)hdl == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
++}
++
++DWORD attributes_error(const std::filesystem::path& path)
++{
++  return GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES ? GetLastError()
++                                                                     : ERROR_SUCCESS;
++}
++
++TEST(MissingDirectoryTest, MissingDirectoryTest)
++{
++  const auto data = parameters.data();
++
++  // later lookups are answered from the record and must match the first one
++  const auto assert_stable = [](const std::filesystem::path& path) {
++    const DWORD open = open_error(path), attributes = attributes_error(path);
++    ASSERT_NE(ERROR_SUCCESS, open);
++    ASSERT_NE(ERROR_SUCCESS, attributes);
++    for (int i = 0; i < 3; ++i) {
++      ASSERT_EQ(open, open_error(path));
++      ASSERT_EQ(attributes, attributes_error(path));
++    }
++  };
++
++  // data/DATA does not exist anywhere
++  const auto doubled = data / "DATA" / "sound" / "voice" / "x.fuz";
++  assert_stable(doubled);
++  ASSERT_EQ(ERROR_PATH_NOT_FOUND, open_error(doubled));
++  ASSERT_EQ(ERROR_PATH_NOT_FOUND, attributes_error(doubled));
++  assert_stable(data / "DATA");
++  // trailing separator on the missing directory itself must report file-not-found, not path-not-found
++  assert_stable(data / "DATA" / "");
++  ASSERT_EQ(ERROR_FILE_NOT_FOUND, attributes_error(data / "DATA" / ""));
++
++  // data/sound only exists in mod1
++  const auto voice = data / "sound" / "voice";
++  assert_stable(voice / "missing.fuz");
++  ASSERT_EQ(ERROR_FILE_NOT_FOUND, attributes_error(voice / "missing.fuz"));
++
++  // virtual files below a directory recorded missing on disk are still found
++  ASSERT_EQ(ERROR_SUCCESS, open_error(voice / "a.fuz"));
++  ASSERT_EQ(ERROR_SUCCESS, attributes_error(voice / "a.fuz"));
++
++  // files and directories created after the record are visible immediately
++  write_content(voice / "new.fuz", "new.fuz in overwrite");
++  ASSERT_EQ(ERROR_SUCCESS, open_error(voice / "new.fuz"));
++
++  ASSERT_TRUE(CreateDirectoryW((data / "DATA").c_str(), nullptr));
++  write_content(data / "DATA" / "new.txt", "new.txt in overwrite");
++  ASSERT_EQ(ERROR_SUCCESS, open_error(data / "DATA" / "new.txt"));
++  ASSERT_EQ(ERROR_PATH_NOT_FOUND, open_error(doubled));
++}
++
+diff --git a/test/usvfs_global_test_runner/usvfs_global_test_runner.cpp b/test/usvfs_global_test_runner/usvfs_global_test_runner.cpp
+index 99346b2..c7b1956 100644
+--- a/test/usvfs_global_test_runner/usvfs_global_test_runner.cpp
++++ b/test/usvfs_global_test_runner/usvfs_global_test_runner.cpp
+@@ -46,0 +47,7 @@ TEST_F(UsvfsGlobalTest, SkipFilesTest)
++TEST_F(UsvfsGlobalTest, MissingDirectoryTest)
++{
++  SetUpOverwrite(true);
++  ASSERT_EQ(0, Run());
++  ASSERT_DIRECTORY_EQ(ExpectedFolder(), ActualFolder());
++}
++
