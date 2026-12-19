@@ -69,4 +69,13 @@
         <GradientStop Color="#385A604A" Offset="1"/>
     </LinearGradientBrush>
     <SolidColorBrush x:Key="ClassicGlassDividerBrush" Color="#33EFE6C9"/>
+    <SolidColorBrush x:Key="ClassicHoverBorderBrush" Color="#666E56"/>
+    <SolidColorBrush x:Key="ClassicFocusBorderBrush" Color="#B88635"/>
+    <SolidColorBrush x:Key="ClassicTableHeaderForegroundBrush" Color="#9E9981"/>
+    <SolidColorBrush x:Key="ClassicTableDividerBrush" Color="#24EFE6C9"/>
+    <SolidColorBrush x:Key="ClassicRowHoverBrush" Color="#14F0E8C8"/>
+    <SolidColorBrush x:Key="ClassicRowDividerBrush" Color="#16EFE6C9"/>
+    <SolidColorBrush x:Key="ClassicSubtleSurfaceBrush" Color="#181C14"/>
+    <SolidColorBrush x:Key="ClassicCardBackgroundBrush" Color="#1D2218"/>
+    <SolidColorBrush x:Key="ClassicSplitterBrush" Color="#26EFE6C9"/>
 </ResourceDictionary>

@@ -64,6 +64,8 @@ public partial class ModPanelView : UserControl
     {
         InitializeComponent();
         SetBinding(ScrollProfileProperty, nameof(MainViewModel.SelectedProfile));
+        Loaded += (_, _) => ApplyColumnHeaderStyle();
+        ApplyColumnHeaderStyle();
     }
 
     private void ResetModScroll()
@@ -122,6 +124,40 @@ public partial class ModPanelView : UserControl
         {
             Resources.MergedDictionaries.Remove(_pdaTheme);
             _pdaTheme = null;
+        }
+
+        ApplyColumnHeaderStyle();
+    }
+
+    private void ApplyColumnHeaderStyle()
+    {
+        if (UsePdaTheme)
+        {
+            ModsGridView.ClearValue(GridView.ColumnHeaderContainerStyleProperty);
+            foreach (var column in ModsGridView.Columns)
+            {
+                column.ClearValue(GridViewColumn.HeaderContainerStyleProperty);
+            }
+
+            return;
+        }
+
+        if (TryFindResource("ClassicGridViewColumnHeaderStyle") is Style classicHeaderStyle)
+        {
+            ModsGridView.ColumnHeaderContainerStyle = classicHeaderStyle;
+        }
+
+        if (ModsGridView.Columns.Count >= 4)
+        {
+            if (TryFindResource("ClassicGridViewColumnHeaderLeftStyle") is Style leftStyle)
+            {
+                ModsGridView.Columns[2].HeaderContainerStyle = leftStyle;
+            }
+
+            if (TryFindResource("ClassicGridViewColumnHeaderLastLeftStyle") is Style lastLeftStyle)
+            {
+                ModsGridView.Columns[3].HeaderContainerStyle = lastLeftStyle;
+            }
         }
     }
 

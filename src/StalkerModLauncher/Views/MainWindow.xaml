@@ -124,9 +124,9 @@
 
                     <Border Background="{StaticResource FieldBackgroundBrush}"
                             Margin="14"
-                            BorderBrush="{StaticResource StrokeBrush}"
+                            BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="6"
+                            CornerRadius="8"
                             Padding="28">
                         <Border.Style>
                             <Style TargetType="Border">
@@ -157,15 +157,17 @@
                                            Margin="0,0,0,22"/>
                                 <Button Content="{x:Static res:Strings.Main_CreateFirstProfile}"
                                         Command="{Binding NewProfileCommand}"
-                                        FontSize="15"
+                                        Style="{DynamicResource ClassicLaunchButtonStyle}"
+                                        FontSize="14.5"
                                         FontWeight="SemiBold"
-                                        Padding="18,10"
+                                        Padding="18,0"
                                         MinWidth="220"/>
                                 <StackPanel Margin="0,12,0,0"
                                             Visibility="{Binding CanImportSettings, Converter={StaticResource BooleanToVisibilityConverter}}">
                                     <Button Content="{x:Static res:Strings.Main_ImportExistingSettings}"
                                             Command="{Binding ImportSettingsCommand}"
-                                            Padding="18,9"
+                                            Style="{DynamicResource ClassicGlassSubtleButtonStyle}"
+                                            Padding="18,8"
                                             MinWidth="220"/>
                                     <TextBlock Text="{x:Static res:Strings.Main_ImportSettingsHint}"
                                                FontSize="12"
@@ -181,13 +183,37 @@
         </Grid>
 
         <GridSplitter Grid.Row="1"
-                      Height="3"
-                      Margin="0,3,0,3"
+                      Height="6"
+                      Margin="0,2,0,2"
                       HorizontalAlignment="Stretch"
                       VerticalAlignment="Center"
-                      Background="{StaticResource StrokeBrush}"
                       ResizeDirection="Rows"
-                      Visibility="{Binding ActivityLog.IsVisible, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                      Cursor="SizeNS"
+                      Visibility="{Binding ActivityLog.IsVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <GridSplitter.Template>
+                <ControlTemplate TargetType="GridSplitter">
+                    <Border Background="Transparent">
+                        <Border x:Name="Pill"
+                                Width="56"
+                                Height="3"
+                                CornerRadius="1.5"
+                                Background="{DynamicResource ClassicSplitterBrush}"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Pill" Property="Background" Value="{DynamicResource ClassicHoverBorderBrush}"/>
+                            <Setter TargetName="Pill" Property="Width" Value="84"/>
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="Pill" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                            <Setter TargetName="Pill" Property="Width" Value="96"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </GridSplitter.Template>
+        </GridSplitter>
 
         <controls:ActivityLogView Grid.Row="2"/>
     </Grid>

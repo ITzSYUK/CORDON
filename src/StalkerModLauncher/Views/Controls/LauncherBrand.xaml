@@ -6,25 +6,54 @@
             BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
             BorderThickness="1"
             CornerRadius="8"
+            MinHeight="48"
             ClipToBounds="True">
-        <Grid>
+        <Grid Cursor="Hand">
             <Border Background="{DynamicResource ClassicGlassSheenBrush}"
-                    Opacity="0.30"
+                    Opacity="0.28"
                     IsHitTestVisible="False"/>
-            <StackPanel Margin="14"
-                        Cursor="Hand"
-                        HorizontalAlignment="Center">
-                <TextBlock Text="CORDON"
-                           FontSize="28"
-                           FontWeight="Black"
-                           Foreground="{StaticResource AccentBrush}"
-                           HorizontalAlignment="Center"/>
-                <TextBlock Text="S.T.A.L.K.E.R. Mod Launcher"
-                           Foreground="{StaticResource MutedTextBrush}"
-                           FontSize="12.5"
-                           Margin="0,1,0,0"
-                           HorizontalAlignment="Center"/>
-            </StackPanel>
+            <Grid Margin="10,7" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Width="32"
+                        Height="32"
+                        CornerRadius="7"
+                        BorderBrush="#77C98A2E"
+                        BorderThickness="1"
+                        VerticalAlignment="Center">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#CFC4A5" Offset="0"/>
+                            <GradientStop Color="#ADA07F" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Image Source="/CORDON;component/Resources/AppIcon.ico"
+                           Width="26"
+                           Height="26"
+                           Stretch="Uniform"
+                           RenderOptions.BitmapScalingMode="HighQuality"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"/>
+                </Border>
+                <StackPanel Grid.Column="1"
+                            Margin="10,0,0,0"
+                            VerticalAlignment="Center">
+                    <TextBlock Text="CORDON"
+                               FontSize="15.5"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource AccentBrush}"
+                               LineHeight="18"
+                               TextWrapping="NoWrap"/>
+                    <TextBlock Text="S.T.A.L.K.E.R. Mod Launcher"
+                               Foreground="{StaticResource MutedTextBrush}"
+                               FontSize="10.5"
+                               LineHeight="13"
+                               TextWrapping="NoWrap"
+                               TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Grid>
         </Grid>
     </Border>
 </UserControl>

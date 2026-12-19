@@ -669,8 +669,8 @@ public sealed class LauncherShellUiTests
             (string?)element.Attribute("Text") == "CORDON");
         var classicSubtitle = Assert.Single(classicBrand.Descendants(presentation + "TextBlock"), element =>
             (string?)element.Attribute("Text") == "S.T.A.L.K.E.R. Mod Launcher");
-        Assert.Equal("28", (string?)classicTitle.Attribute("FontSize"));
-        Assert.Equal("12.5", (string?)classicSubtitle.Attribute("FontSize"));
+        Assert.Equal("15.5", (string?)classicTitle.Attribute("FontSize"));
+        Assert.Equal("10.5", (string?)classicSubtitle.Attribute("FontSize"));
 
         var pdaTitle = Assert.Single(pdaMain.Descendants(presentation + "TextBlock"), element =>
             element.Descendants(presentation + "Run").Any(run => (string?)run.Attribute("Text") == "CORDON"));

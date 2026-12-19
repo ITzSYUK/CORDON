@@ -3,17 +3,21 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Background="Transparent">
     <Border Background="{StaticResource PanelBrush}"
-            BorderBrush="{StaticResource StrokeBrush}"
+            BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
             BorderThickness="1"
-            CornerRadius="6"
+            CornerRadius="8"
             Padding="10"
             Visibility="{Binding ActivityLog.IsVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
         <Grid>
-            <TextBox
-                     Text="{Binding ActivityLog.Text, Mode=OneWay}"
+            <TextBox Text="{Binding ActivityLog.Text, Mode=OneWay}"
                      IsReadOnly="True"
                      TextWrapping="NoWrap"
                      AcceptsReturn="True"
+                     FontSize="12"
+                     Padding="10,7"
+                     Background="{DynamicResource FieldBackgroundBrush}"
+                     BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
+                     Style="{DynamicResource ClassicTextBoxStyle}"
                      VerticalScrollBarVisibility="Auto"
                      HorizontalScrollBarVisibility="Auto"/>
         </Grid>
