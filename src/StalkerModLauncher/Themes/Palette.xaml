@@ -80,9 +80,9 @@
     </LinearGradientBrush>
     <SolidColorBrush x:Key="ClassicGlassDividerBrush" Color="#33EFE6C9"/>
     <LinearGradientBrush x:Key="ClassicContextMenuTintBrush" StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Color="#C4161A13" Offset="0"/>
-        <GradientStop Color="#D610130E" Offset="0.55"/>
-        <GradientStop Color="#E20C0F0A" Offset="1"/>
+        <GradientStop Color="#CC151912" Offset="0"/>
+        <GradientStop Color="#DC10130E" Offset="0.55"/>
+        <GradientStop Color="#E80C0F0A" Offset="1"/>
     </LinearGradientBrush>
     <SolidColorBrush x:Key="ClassicHoverBorderBrush" Color="#666E56"/>
     <SolidColorBrush x:Key="ClassicFocusBorderBrush" Color="#B88635"/>

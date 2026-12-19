@@ -1,8 +1,10 @@
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
+using System.Windows.Threading;
 
 namespace StalkerModLauncher.Infrastructure;
 
@@ -71,16 +73,22 @@ public static class PopupGlassBackdropBehavior
 
     private sealed class PopupBackdropAttachment
     {
+        private const int WmMove = 0x0003;
+        private const int WmShowWindow = 0x0018;
+        private const int WmWindowPosChanged = 0x0047;
+
         private readonly Panel _host;
         private readonly Border _blurLayer;
         private readonly VisualBrush _brush;
         private readonly BlurEffect _blurEffect;
         private ContextMenu? _contextMenu;
+        private HwndSource? _hwndSource;
         private FrameworkElement? _source;
         private Rect _lastViewbox = Rect.Empty;
         private Size _lastClipSize = Size.Empty;
         private CornerRadius _lastCornerRadius = new(-1);
         private bool _attached;
+        private bool _refreshScheduled;
 
         public PopupBackdropAttachment(Panel host)
         {
@@ -103,8 +111,7 @@ public static class PopupGlassBackdropBehavior
                 Background = _brush,
                 Effect = _blurEffect,
                 IsHitTestVisible = false,
-                SnapsToDevicePixels = false,
-                Visibility = Visibility.Collapsed
+                SnapsToDevicePixels = false
             };
             Panel.SetZIndex(_blurLayer, -100);
         }
@@ -127,12 +134,12 @@ public static class PopupGlassBackdropBehavior
             _host.Unloaded += Host_OnUnloaded;
             _host.SizeChanged += Host_OnSizeChanged;
             _host.LayoutUpdated += Host_OnLayoutUpdated;
+            PresentationSource.AddSourceChangedHandler(_host, Host_OnSourceChanged);
 
-            if (_host.IsLoaded)
-            {
-                BindContextMenu();
-                RefreshAll();
-            }
+            BindContextMenu();
+            AttachHwndHook();
+            RefreshAll();
+            ScheduleDeferredRefresh();
         }
 
         public void Detach()
@@ -143,7 +150,10 @@ public static class PopupGlassBackdropBehavior
             }
 
             _attached = false;
+            _refreshScheduled = false;
+            DetachHwndHook();
             UnbindContextMenu();
+            PresentationSource.RemoveSourceChangedHandler(_host, Host_OnSourceChanged);
             _host.Loaded -= Host_OnLoaded;
             _host.Unloaded -= Host_OnUnloaded;
             _host.SizeChanged -= Host_OnSizeChanged;
@@ -167,20 +177,42 @@ public static class PopupGlassBackdropBehavior
         private void Host_OnLoaded(object sender, RoutedEventArgs e)
         {
             BindContextMenu();
-            ClearBackdrop();
+            AttachHwndHook();
+            _source = null;
+            _lastViewbox = Rect.Empty;
             RefreshAll();
+            ScheduleDeferredRefresh();
         }
 
         private void Host_OnUnloaded(object sender, RoutedEventArgs e)
         {
+            DetachHwndHook();
             UnbindContextMenu();
             ClearBackdrop();
+        }
+
+        private void Host_OnSourceChanged(object sender, SourceChangedEventArgs e)
+        {
+            if (e.NewSource is null)
+            {
+                DetachHwndHook();
+                ClearBackdrop();
+                return;
+            }
+
+            BindContextMenu();
+            AttachHwndHook();
+            _source = null;
+            _lastViewbox = Rect.Empty;
+            RefreshAll();
+            ScheduleDeferredRefresh();
         }
 
         private void Host_OnSizeChanged(object sender, SizeChangedEventArgs e)
         {
             UpdateClip();
             UpdateViewbox();
+            ScheduleDeferredRefresh();
         }
 
         private void Host_OnLayoutUpdated(object? sender, EventArgs e)
@@ -196,13 +228,76 @@ public static class PopupGlassBackdropBehavior
 
         private void ContextMenu_OnOpened(object sender, RoutedEventArgs e)
         {
-            ClearBackdrop();
+            AttachHwndHook();
+            _source = null;
+            _lastViewbox = Rect.Empty;
             RefreshAll();
+            ScheduleDeferredRefresh();
         }
 
         private void ContextMenu_OnClosed(object sender, RoutedEventArgs e)
         {
+            DetachHwndHook();
             ClearBackdrop();
+        }
+
+        private void AttachHwndHook()
+        {
+            var current = PresentationSource.FromVisual(_host) as HwndSource;
+            if (ReferenceEquals(current, _hwndSource))
+            {
+                return;
+            }
+
+            DetachHwndHook();
+            _hwndSource = current;
+            _hwndSource?.AddHook(WndProc);
+        }
+
+        private void DetachHwndHook()
+        {
+            if (_hwndSource is not null)
+            {
+                _hwndSource.RemoveHook(WndProc);
+                _hwndSource = null;
+            }
+        }
+
+        private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (_attached &&
+                (msg == WmWindowPosChanged || msg == WmMove || msg == WmShowWindow))
+            {
+                _lastViewbox = Rect.Empty;
+                RefreshAll();
+                ScheduleDeferredRefresh();
+            }
+
+            return IntPtr.Zero;
+        }
+
+        private void ScheduleDeferredRefresh()
+        {
+            if (!_attached || _refreshScheduled)
+            {
+                return;
+            }
+
+            _refreshScheduled = true;
+            _host.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                _refreshScheduled = false;
+                if (!_attached || !_host.IsVisible)
+                {
+                    return;
+                }
+
+                BindContextMenu();
+                AttachHwndHook();
+                _lastViewbox = Rect.Empty;
+                RefreshAll();
+                _blurLayer.InvalidateVisual();
+            });
         }
 
         private void BindContextMenu()
@@ -243,7 +338,6 @@ public static class PopupGlassBackdropBehavior
             _brush.Visual = null;
             _source = null;
             _lastViewbox = Rect.Empty;
-            _blurLayer.Visibility = Visibility.Collapsed;
         }
 
         private void UpdateClip()
@@ -287,14 +381,14 @@ public static class PopupGlassBackdropBehavior
             _source ??= ResolveBackdropSource(_contextMenu);
             if (_source is null || _source.ActualWidth <= 0 || _source.ActualHeight <= 0)
             {
-                _blurLayer.Visibility = Visibility.Collapsed;
+                _brush.Visual = null;
                 return;
             }
 
             if (PresentationSource.FromVisual(_host) is null ||
                 PresentationSource.FromVisual(_source) is null)
             {
-                _blurLayer.Visibility = Visibility.Collapsed;
+                _brush.Visual = null;
                 return;
             }
 
@@ -310,7 +404,7 @@ public static class PopupGlassBackdropBehavior
             }
             catch (InvalidOperationException)
             {
-                _blurLayer.Visibility = Visibility.Collapsed;
+                _brush.Visual = null;
                 return;
             }
 
@@ -322,28 +416,32 @@ public static class PopupGlassBackdropBehavior
                 double.IsInfinity(viewbox.Width) ||
                 double.IsInfinity(viewbox.Height))
             {
-                _blurLayer.Visibility = Visibility.Collapsed;
+                _brush.Visual = null;
                 return;
             }
 
+            var changed = false;
             if (!ReferenceEquals(_brush.Visual, _source))
             {
                 _brush.Visual = _source;
+                changed = true;
             }
 
-            _blurLayer.Visibility = Visibility.Visible;
-
-            if (!_lastViewbox.IsEmpty &&
-                Math.Abs(viewbox.X - _lastViewbox.X) < 0.25 &&
-                Math.Abs(viewbox.Y - _lastViewbox.Y) < 0.25 &&
-                Math.Abs(viewbox.Width - _lastViewbox.Width) < 0.25 &&
-                Math.Abs(viewbox.Height - _lastViewbox.Height) < 0.25)
+            if (_lastViewbox.IsEmpty ||
+                Math.Abs(viewbox.X - _lastViewbox.X) >= 0.25 ||
+                Math.Abs(viewbox.Y - _lastViewbox.Y) >= 0.25 ||
+                Math.Abs(viewbox.Width - _lastViewbox.Width) >= 0.25 ||
+                Math.Abs(viewbox.Height - _lastViewbox.Height) >= 0.25)
             {
-                return;
+                _lastViewbox = viewbox;
+                _brush.Viewbox = viewbox;
+                changed = true;
             }
 
-            _lastViewbox = viewbox;
-            _brush.Viewbox = viewbox;
+            if (changed)
+            {
+                _blurLayer.InvalidateVisual();
+            }
         }
 
         private static ContextMenu? FindContextMenu(FrameworkElement host)
