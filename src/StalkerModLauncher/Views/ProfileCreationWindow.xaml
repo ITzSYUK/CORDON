@@ -553,7 +553,7 @@
                 Padding="18"
                 Margin="0,14,0,0">
             <Grid>
-                <StackPanel VerticalAlignment="Center" Margin="0,0,0,6">
+                <StackPanel VerticalAlignment="Top">
                     <StackPanel.Style>
                         <Style TargetType="StackPanel">
                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -605,9 +605,10 @@
                     </Grid>
 
                     <Border Style="{StaticResource CreationAccentCardStyle}"
-                            Margin="0,18,0,0">
+                            Margin="0,16,0,0">
                         <Grid>
                             <Border Width="4"
+                                    Margin="0,-1,0,-1"
                                     HorizontalAlignment="Left"
                                     Background="{DynamicResource AccentBrush}"
                                     IsHitTestVisible="False"/>
@@ -658,6 +659,7 @@
                                 Margin="0,0,0,12">
                             <Grid>
                                 <Border Width="4"
+                                        Margin="0,-1,0,-1"
                                         HorizontalAlignment="Left"
                                         Background="{DynamicResource AccentBrush}"
                                         IsHitTestVisible="False"/>
@@ -691,6 +693,7 @@
                                 Style="{StaticResource CreationAccentCardStyle}">
                             <Grid>
                                 <Border Width="4"
+                                        Margin="0,-1,0,-1"
                                         HorizontalAlignment="Left"
                                         Background="{DynamicResource AccentBrush}"
                                         IsHitTestVisible="False"/>
@@ -834,7 +837,7 @@
                         </Border>
                     </Grid>
 
-                    <StackPanel VerticalAlignment="Center" Margin="0,0,0,12">
+                    <StackPanel VerticalAlignment="Top">
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
                                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -849,6 +852,7 @@
                         <Border Style="{StaticResource CreationAccentCardStyle}">
                             <Grid>
                                 <Border Width="4"
+                                        Margin="0,-1,0,-1"
                                         HorizontalAlignment="Left"
                                         Background="{DynamicResource AccentBrush}"
                                         IsHitTestVisible="False"/>
@@ -917,6 +921,7 @@
                                 Margin="0,0,0,10">
                             <Grid>
                                 <Border Width="4"
+                                        Margin="0,-1,0,-1"
                                         HorizontalAlignment="Left"
                                         Background="{DynamicResource AccentBrush}"
                                         IsHitTestVisible="False"/>
@@ -936,6 +941,7 @@
                                 Margin="0,0,0,10">
                             <Grid>
                                 <Border Width="4"
+                                        Margin="0,-1,0,-1"
                                         HorizontalAlignment="Left"
                                         Background="{DynamicResource AccentBrush}"
                                         IsHitTestVisible="False"/>
@@ -994,6 +1000,7 @@
                                 Margin="0,0,0,10">
                             <Grid>
                                 <Border Width="4"
+                                        Margin="0,-1,0,-1"
                                         HorizontalAlignment="Left"
                                         Background="{DynamicResource AccentBrush}"
                                         IsHitTestVisible="False"/>
@@ -1041,6 +1048,7 @@
                             </Border.Style>
                             <Grid>
                                 <Border Width="4"
+                                        Margin="0,-1,0,-1"
                                         HorizontalAlignment="Left"
                                         Background="{DynamicResource AccentBrush}"
                                         IsHitTestVisible="False"/>
