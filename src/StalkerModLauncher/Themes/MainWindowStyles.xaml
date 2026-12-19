@@ -416,10 +416,9 @@
                                 SnapsToDevicePixels="True">
                             <Border.BorderBrush>
                                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                    <GradientStop Color="#8AEEC376" Offset="0"/>
-                                    <GradientStop Color="#386B5E3A" Offset="0.28"/>
-                                    <GradientStop Color="#2A454A38" Offset="0.78"/>
-                                    <GradientStop Color="#4C6B7056" Offset="1"/>
+                                    <GradientStop Color="#5CEFE6C8" Offset="0"/>
+                                    <GradientStop Color="#284A4E3A" Offset="0.28"/>
+                                    <GradientStop Color="#383F4433" Offset="1"/>
                                 </LinearGradientBrush>
                             </Border.BorderBrush>
                             <Grid Background="Transparent"
@@ -429,14 +428,15 @@
                                 <Border x:Name="GlassTint"
                                         IsHitTestVisible="False">
                                     <Border.Background>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                            <GradientStop Color="#52C98A2E" Offset="0"/>
-                                            <GradientStop Color="#88191D14" Offset="0.52"/>
-                                            <GradientStop Color="#9E10130D" Offset="1"/>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#8A1D2118" Offset="0"/>
+                                            <GradientStop Color="#9E151812" Offset="0.55"/>
+                                            <GradientStop Color="#B011140E" Offset="1"/>
                                         </LinearGradientBrush>
                                     </Border.Background>
                                 </Border>
                                 <Border IsHitTestVisible="False"
+                                        Opacity="0.65"
                                         Background="{DynamicResource ClassicGlassSheenBrush}"/>
                                 <ContentPresenter HorizontalAlignment="Center"
                                                   VerticalAlignment="Center"
@@ -448,34 +448,25 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="GlassTint" Property="Background">
                                     <Setter.Value>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                            <GradientStop Color="#78D99B3D" Offset="0"/>
-                                            <GradientStop Color="#A6252B1E" Offset="0.52"/>
-                                            <GradientStop Color="#B8191D15" Offset="1"/>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#A6292E22" Offset="0"/>
+                                            <GradientStop Color="#B81E2319" Offset="1"/>
                                         </LinearGradientBrush>
                                     </Setter.Value>
                                 </Setter>
                                 <Setter TargetName="Chrome" Property="BorderBrush">
                                     <Setter.Value>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                            <GradientStop Color="#C4FFE4B0" Offset="0"/>
-                                            <GradientStop Color="#60B08B44" Offset="0.34"/>
-                                            <GradientStop Color="#5C6B7056" Offset="1"/>
+                                            <GradientStop Color="#7AF0E6C8" Offset="0"/>
+                                            <GradientStop Color="#4861664D" Offset="1"/>
                                         </LinearGradientBrush>
                                     </Setter.Value>
                                 </Setter>
                                 <Setter Property="Foreground" Value="#FFF8E2"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="GlassTint" Property="Background">
-                                    <Setter.Value>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                            <GradientStop Color="#5EA86D23" Offset="0"/>
-                                            <GradientStop Color="#C211140E" Offset="1"/>
-                                        </LinearGradientBrush>
-                                    </Setter.Value>
-                                </Setter>
-                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#75C98A2E"/>
+                                <Setter TargetName="GlassTint" Property="Background" Value="#C210130E"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#5C5C604F"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.4"/>
