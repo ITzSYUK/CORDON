@@ -691,9 +691,9 @@
         </Style>
 
         <Style x:Key="ClassicGlassRowIconButtonStyle" TargetType="Button">
-            <Setter Property="Width" Value="28"/>
-            <Setter Property="Height" Value="26"/>
-            <Setter Property="MinHeight" Value="26"/>
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="MinHeight" Value="28"/>
             <Setter Property="Padding" Value="0"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
@@ -859,7 +859,7 @@
                                         HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         Margin="0,0,7,0"
-                                        Height="32"
+                                        Height="34"
                                         CornerRadius="8"
                                         Background="{DynamicResource ModActionCapsuleBackgroundBrush}"
                                         BorderBrush="{DynamicResource ClassicGlassRimBrush}"
@@ -881,27 +881,25 @@
                                                     Command="{Binding DataContext.InlineDuplicateProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding}"
                                                     ToolTip="{x:Static res:Strings.Profile_CloneTooltip}">
-                                                <Viewbox Width="16" Height="16">
-                                                    <Canvas Width="24" Height="24">
-                                                        <Path Data="M15.5,8.2 V5.8 C15.5,4.81 14.69,4 13.7,4 H6 C5.01,4 4.2,4.81 4.2,5.8 V13.5 C4.2,14.49 5.01,15.3 6,15.3 H8.2"
-                                                              Stroke="{StaticResource TextBrush}"
-                                                              StrokeThickness="1.7"
-                                                              StrokeStartLineCap="Round"
-                                                              StrokeEndLineCap="Round"
-                                                              StrokeLineJoin="Round"/>
-                                                        <Rectangle Canvas.Left="8.2"
-                                                                   Canvas.Top="8.2"
-                                                                   Width="11.6"
-                                                                   Height="11.6"
-                                                                   RadiusX="2"
-                                                                   RadiusY="2"
-                                                                   Stroke="{StaticResource AccentBrush}"
-                                                                   StrokeThickness="1.75"/>
-                                                    </Canvas>
-                                                </Viewbox>
+                                                <Canvas Width="20" Height="20" SnapsToDevicePixels="False">
+                                                    <Path Data="M13,5.5 V4.5 C13,3.67 12.33,3 11.5,3 H4.5 C3.67,3 3,3.67 3,4.5 V11.5 C3,12.33 3.67,13 4.5,13 H5.5"
+                                                          Stroke="{StaticResource TextBrush}"
+                                                          StrokeThickness="1.65"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"
+                                                          StrokeLineJoin="Round"/>
+                                                    <Rectangle Canvas.Left="7"
+                                                               Canvas.Top="7"
+                                                               Width="10"
+                                                               Height="10"
+                                                               RadiusX="2"
+                                                               RadiusY="2"
+                                                               Stroke="{StaticResource AccentBrush}"
+                                                               StrokeThickness="1.65"/>
+                                                </Canvas>
                                             </Button>
                                             <Border Width="1"
-                                                    Height="13"
+                                                    Height="15"
                                                     Margin="2,0"
                                                     VerticalAlignment="Center"
                                                     Background="{DynamicResource ClassicGlassDividerBrush}"/>
@@ -909,25 +907,23 @@
                                                     Command="{Binding DataContext.InlineExportProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding}"
                                                     ToolTip="{x:Static res:Strings.Profile_ExportTooltip}">
-                                                <Viewbox Width="17" Height="17">
-                                                    <Canvas Width="24" Height="24">
-                                                        <Path Data="M5,3.8 H12.4 L16.8,8.2 V19.2 C16.8,20.19 15.99,21 15,21 H5 C4.01,21 3.2,20.19 3.2,19.2 V5.6 C3.2,4.61 4.01,3.8 5,3.8 Z M12.2,3.8 V8.4 H16.8"
-                                                              Stroke="{StaticResource TextBrush}"
-                                                              StrokeThickness="1.7"
-                                                              StrokeStartLineCap="Round"
-                                                              StrokeEndLineCap="Round"
-                                                              StrokeLineJoin="Round"/>
-                                                        <Path Data="M10,13 H20 M16.6,9.6 L20,13 L16.6,16.4"
-                                                              Stroke="{StaticResource AccentBrush}"
-                                                              StrokeThickness="1.85"
-                                                              StrokeStartLineCap="Round"
-                                                              StrokeEndLineCap="Round"
-                                                              StrokeLineJoin="Round"/>
-                                                    </Canvas>
-                                                </Viewbox>
+                                                <Canvas Width="20" Height="20" SnapsToDevicePixels="False">
+                                                    <Path Data="M4.5,3 H10.4 L14,6.6 V15.5 C14,16.33 13.33,17 12.5,17 H4.5 C3.67,17 3,16.33 3,15.5 V4.5 C3,3.67 3.67,3 4.5,3 Z M10.2,3 V6.8 H14"
+                                                          Stroke="{StaticResource TextBrush}"
+                                                          StrokeThickness="1.65"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"
+                                                          StrokeLineJoin="Round"/>
+                                                    <Path Data="M9,11.5 H17.2 M14.2,8.5 L17.2,11.5 L14.2,14.5"
+                                                          Stroke="{StaticResource AccentBrush}"
+                                                          StrokeThickness="1.75"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"
+                                                          StrokeLineJoin="Round"/>
+                                                </Canvas>
                                             </Button>
                                             <Border Width="1"
-                                                    Height="13"
+                                                    Height="15"
                                                     Margin="2,0"
                                                     VerticalAlignment="Center"
                                                     Background="{DynamicResource ClassicGlassDividerBrush}"/>
@@ -935,30 +931,13 @@
                                                     Command="{Binding DataContext.InlineDeleteProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding}"
                                                     ToolTip="{x:Static res:Strings.Profile_DeleteTooltip}">
-                                                <Grid Width="14" Height="14">
-                                                    <Border Width="14"
-                                                            Height="2"
-                                                            CornerRadius="1"
-                                                            Background="{StaticResource DangerBrush}"
-                                                            HorizontalAlignment="Center"
-                                                            VerticalAlignment="Center"
-                                                            RenderTransformOrigin="0.5,0.5">
-                                                        <Border.RenderTransform>
-                                                            <RotateTransform Angle="45"/>
-                                                        </Border.RenderTransform>
-                                                    </Border>
-                                                    <Border Width="14"
-                                                            Height="2"
-                                                            CornerRadius="1"
-                                                            Background="{StaticResource DangerBrush}"
-                                                            HorizontalAlignment="Center"
-                                                            VerticalAlignment="Center"
-                                                            RenderTransformOrigin="0.5,0.5">
-                                                        <Border.RenderTransform>
-                                                            <RotateTransform Angle="-45"/>
-                                                        </Border.RenderTransform>
-                                                    </Border>
-                                                </Grid>
+                                                <Canvas Width="20" Height="20" SnapsToDevicePixels="False">
+                                                    <Path Data="M4.5,4.5 L15.5,15.5 M15.5,4.5 L4.5,15.5"
+                                                          Stroke="{StaticResource DangerBrush}"
+                                                          StrokeThickness="2"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"/>
+                                                </Canvas>
                                             </Button>
                                         </StackPanel>
                                     </Grid>
