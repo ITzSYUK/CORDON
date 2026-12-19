@@ -1,44 +1,79 @@
 diff --git a/src/shared/ntdll_declarations.h b/src/shared/ntdll_declarations.h
-index c60feb2..25299d7 100644
+index f70b526..1a6ceea 100644
 --- a/src/shared/ntdll_declarations.h
 +++ b/src/shared/ntdll_declarations.h
 @@ -358,0 +359,2 @@ typedef struct _FILE_REPARSE_POINT_INFORMATION
 +#define STATUS_NOT_IMPLEMENTED ((NTSTATUS)0xC0000002L)
 +#define STATUS_INVALID_INFO_CLASS ((NTSTATUS)0xC0000003L)
+@@ -366,0 +369,3 @@ typedef struct _FILE_REPARSE_POINT_INFORMATION
++// IO_STATUS_BLOCK.Information after NtCreateFile, copied from wdm.h
++#define FILE_CREATED 0x00000002
++
 diff --git a/src/usvfs_dll/hooks/directory_scan.cpp b/src/usvfs_dll/hooks/directory_scan.cpp
-index 7728125..ee093e8 100644
+index df7d6e1..0502300 100644
 --- a/src/usvfs_dll/hooks/directory_scan.cpp
 +++ b/src/usvfs_dll/hooks/directory_scan.cpp
-@@ -4,0 +5 @@
-+#include <atomic>
-@@ -14,0 +16 @@
+@@ -14,0 +15 @@
 +#include <string>
-@@ -31,0 +34 @@
+@@ -32,0 +34 @@
 +#include "internal_io.h"
-@@ -92,22 +94,0 @@ private:
+@@ -93,55 +94,0 @@ private:
 -// Marks the calling thread as doing I/O of the scan itself while it lives: the
--// NtOpenFile and NtClose hooks then pass the calls straight to ntdll, so that the
--// handles of the scan are neither rerouted nor tracked, and their opening and closing
--// takes no lock of the hook context. A count rather than a flag, so that a scope
--// nested in another one does not end it.
+-// NtOpenFile hook then passes the calls straight to ntdll, so that the directories the
+-// scan opens are neither rerouted nor tracked, and opening them takes no lock of the
+-// hook context. A count rather than a flag, so that a scope nested in another one does
+-// not end it.
+-//
+-// The count is kept in a Win32 TLS slot rather than in a thread_local, as the
+-// trampolines and the hook stack keep their state: the hooks run on every thread of
+-// the process, and a slot lives in the TEB, which every thread has, whereas the
+-// implicit TLS block of the DLL exists only on threads the loader initialized.
 -class InternalIoScope
 -{
 -public:
--  InternalIoScope() { ++s_depth; }
--  ~InternalIoScope() { --s_depth; }
+-  InternalIoScope()
+-  {
+-    // logged here rather than where the slot is allocated, as the DLL loads before
+-    // the loggers are set up
+-    if (s_slot == TLS_OUT_OF_INDEXES) {
+-      std::call_once(s_isSlotFailureLogged, [] {
+-        spdlog::get("hooks")->error("no TLS slot is left to mark the I/O of directory "
+-                                    "scans, which therefore goes through the hooks");
+-      });
+-    }
+-    setDepth(depth() + 1);
+-  }
+-
+-  ~InternalIoScope() { setDepth(depth() - 1); }
 -
 -  InternalIoScope(const InternalIoScope&)            = delete;
 -  InternalIoScope& operator=(const InternalIoScope&) = delete;
 -
--  static bool isActive() { return s_depth > 0; }
+-  static bool isActive() { return depth() > 0; }
 -
 -private:
--  static thread_local int s_depth;
+-  static std::uintptr_t depth()
+-  {
+-    // TlsGetValue resets the last error, which the hooks leave as their caller set it
+-    PreserveGetLastError tlsGetValueChangesGetLastError;
+-    return reinterpret_cast<std::uintptr_t>(::TlsGetValue(s_slot));
+-  }
+-
+-  static void setDepth(std::uintptr_t depth)
+-  {
+-    ::TlsSetValue(s_slot, reinterpret_cast<LPVOID>(depth));
+-  }
+-
+-  static const DWORD s_slot;
+-  static std::once_flag s_isSlotFailureLogged;
 -};
 -
--thread_local int InternalIoScope::s_depth = 0;
+-// allocated as the DLL loads rather than on first use, as a function-local static
+-// would guard its initialization through implicit TLS
+-const DWORD InternalIoScope::s_slot = ::TlsAlloc();
+-std::once_flag InternalIoScope::s_isSlotFailureLogged;
 -
-@@ -463,0 +445,274 @@ std::optional<DirectoryRecord> NativeDirectoryReader::next()
+@@ -606,0 +554,274 @@ std::optional<DirectoryRecord> NativeDirectoryReader::next()
 +constexpr size_t NEW_DIRECTORY_CLASS_COUNT = 4;
 +
 +enum class DirectoryClassSupportState : std::uint8_t
@@ -313,16 +348,11 @@ index 7728125..ee093e8 100644
 +  return support[classIndex] == DirectoryClassSupportState::Unavailable;
 +}
 +
-@@ -557,0 +813,4 @@ void SourceDirectory::read(const DirectoryRecordLayout& layout,
-+      // All requested records are cached; skip the irrelevant tail of the directory.
-+      if (m_recordPlaces.size() == m_fileNames.size()) {
-+        return;
-+      }
-@@ -1179,0 +1439,3 @@ std::optional<std::string_view> findForwardingReason(const DirectoryQuery& query
+@@ -1329,0 +1551,3 @@ std::optional<std::string_view> findForwardingReason(const DirectoryQuery& query
 +  if (isDirectoryClassUnavailable(query)) {
 +    return "the kernel does not support the information class";
 +  }
-@@ -1194,23 +1455,0 @@ std::optional<std::string_view> findForwardingReason(const DirectoryQuery& query
+@@ -1344,23 +1567,0 @@ std::optional<std::string_view> findForwardingReason(const DirectoryQuery& query
 -// Logs a query on a directory of the redirection tree that goes straight to ntdll, as
 -// the caller then lists none of its virtual entries. Logged as debug, once per query,
 -// since FindNextFile repeats the query flags of FindFirstFileEx on every query; only
@@ -346,7 +376,7 @@ index 7728125..ee093e8 100644
 -      .addParam("forwarded", reason);
 -}
 -
-@@ -1260 +1499 @@ NTSTATUS queryDirectory(const DirectoryQuery& query)
+@@ -1418 +1619 @@ NTSTATUS queryDirectory(const DirectoryQuery& query)
 -    logForwardedQuery(query, *reason);
 +    // Logging uses compiler TLS; forwarded queries must also work without it.
 diff --git a/src/usvfs_dll/hooks/internal_io.h b/src/usvfs_dll/hooks/internal_io.h
@@ -453,288 +483,328 @@ index 0000000..c299311
 +};
 +
 +inline InternalIoScope::Slot InternalIoScope::s_slot;
-diff --git a/test/tvfs_test/CMakeLists.txt b/test/tvfs_test/CMakeLists.txt
-index 8aac638..2b9de11 100644
---- a/test/tvfs_test/CMakeLists.txt
-+++ b/test/tvfs_test/CMakeLists.txt
-@@ -5 +5 @@ find_package(GTest CONFIG REQUIRED)
--add_executable(tvfs_test main.cpp directory_enumeration.cpp)
-+add_executable(tvfs_test main.cpp directory_enumeration.cpp internal_io_test.cpp)
-diff --git a/test/tvfs_test/internal_io_test.cpp b/test/tvfs_test/internal_io_test.cpp
-new file mode 100644
-index 0000000..b980178
---- /dev/null
-+++ b/test/tvfs_test/internal_io_test.cpp
-@@ -0,0 +1,272 @@
-+#include "pch.h"
-+
-+#include "tvfs_test.h"
-+#include <atomic>
-+#include <filesystem>
-+#include <gtest/gtest.h>
-+#include <hookcontext.h>
-+#include <hooks/internal_io.h>
-+#include <memory>
-+#include <string>
-+#include <thread>
-+
-+struct InternalIoScopeTestAccess
-+{
-+  static void releaseSlot() noexcept { InternalIoScope::s_slot.release(); }
-+
-+  static void restoreFreshSlot() noexcept
-+  {
-+    const DWORD current = InternalIoScope::s_slot.index.exchange(
-+        ::TlsAlloc(), std::memory_order_acq_rel);
-+    if (current != TLS_OUT_OF_INDEXES) {
-+      ::TlsFree(current);
-+    }
-+    InternalIoScope::s_slot.freed.store(false, std::memory_order_release);
+diff --git a/src/usvfs_dll/hooks/kernel32.cpp b/src/usvfs_dll/hooks/kernel32.cpp
+index 298560e..1d05934 100644
+--- a/src/usvfs_dll/hooks/kernel32.cpp
++++ b/src/usvfs_dll/hooks/kernel32.cpp
+@@ -23,0 +24 @@ MapTracker k32FakeDirTracker;
++MissingDirectoryTracker k32MissingDirTracker;
+@@ -395,0 +397,7 @@ BOOL WINAPI usvfs::hook_GetFileAttributesExW(LPCWSTR lpFileName,
++  if (const DWORD missingError =
++          knownMissingAttributesError(READ_CONTEXT(), canonicalFile)) {
++    callContext.updateLastError(missingError);
++    return FALSE;
 +  }
-+};
++  const uint64_t probedGeneration = k32MissingDirTracker.generation();
 +
-+namespace
+@@ -404,0 +413,2 @@ BOOL WINAPI usvfs::hook_GetFileAttributesExW(LPCWSTR lpFileName,
++  if (!res && originalError == ERROR_PATH_NOT_FOUND && !reroute.wasRerouted())
++    recordMissingPath(READ_CONTEXT(), canonicalFile, probedGeneration);
+@@ -491,0 +502,7 @@ DWORD WINAPI usvfs::hook_GetFileAttributesW(LPCWSTR lpFileName)
++  if (const DWORD missingError =
++          knownMissingAttributesError(READ_CONTEXT(), canonicalFile)) {
++    callContext.updateLastError(missingError);
++    return INVALID_FILE_ATTRIBUTES;
++  }
++  const uint64_t probedGeneration = k32MissingDirTracker.generation();
++
+@@ -501,0 +519,3 @@ DWORD WINAPI usvfs::hook_GetFileAttributesW(LPCWSTR lpFileName)
++  if (res == INVALID_FILE_ATTRIBUTES && originalError == ERROR_PATH_NOT_FOUND &&
++      !reroute.wasRerouted())
++    recordMissingPath(READ_CONTEXT(), canonicalFile, probedGeneration);
+@@ -728,0 +749,4 @@ BOOL WINAPI usvfs::hook_MoveFileW(LPCWSTR lpExistingFileName, LPCWSTR lpNewFileN
++  // a moved directory may be one recorded missing
++  if (res)
++    k32MissingDirTracker.clear();
++
+@@ -862,0 +887,4 @@ BOOL WINAPI usvfs::hook_MoveFileExW(LPCWSTR lpExistingFileName, LPCWSTR lpNewFil
++  // a moved directory may be one recorded missing
++  if (res)
++    k32MissingDirTracker.clear();
++
+@@ -1014,0 +1043,4 @@ BOOL WINAPI usvfs::hook_MoveFileWithProgressW(LPCWSTR lpExistingFileName,
++  // a moved directory may be one recorded missing
++  if (res)
++    k32MissingDirTracker.clear();
++
+@@ -1207,0 +1240,3 @@ DLLEXPORT BOOL WINAPI usvfs::hook_CreateDirectoryW(
++  if (res)
++    k32MissingDirTracker.clear();
++
+diff --git a/src/usvfs_dll/hooks/ntdll.cpp b/src/usvfs_dll/hooks/ntdll.cpp
+index 508e5b5..e458859 100644
+--- a/src/usvfs_dll/hooks/ntdll.cpp
++++ b/src/usvfs_dll/hooks/ntdll.cpp
+@@ -281,0 +282,57 @@ NTSTATUS WINAPI usvfs::hook_NtQueryDirectoryFileEx(
++// The name the system gives the file or directory at `path`, an NT path, when it
++// exists.
++static std::optional<std::wstring> existingObjectNameOf(std::wstring_view path)
 +{
++  UnicodeString name(path.data(), path.size());
++  OBJECT_ATTRIBUTES attributes{
++      sizeof(OBJECT_ATTRIBUTES), nullptr, static_cast<PUNICODE_STRING>(name),
++      OBJ_CASE_INSENSITIVE,      nullptr, nullptr};
++  IO_STATUS_BLOCK status;
++  HANDLE handle = INVALID_HANDLE_VALUE;
++  // opened natively, as the hooks would reroute a path the redirection tree holds
++  usvfs::FunctionGroupLock lock(usvfs::MutExHookGroup::ALL_GROUPS);
++  if (::NtOpenFile(&handle, FILE_READ_ATTRIBUTES | SYNCHRONIZE, &attributes, &status,
++                   FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
++                   FILE_OPEN_FOR_BACKUP_INTENT | FILE_SYNCHRONOUS_IO_NONALERT) < 0) {
++    return std::nullopt;
++  }
++  std::vector<char> buffer(sizeof(OBJECT_NAME_INFORMATION) +
++                           std::numeric_limits<USHORT>::max() + 1);
++  const NTSTATUS queried = ::NtQueryObject(handle, ObjectNameInformation, buffer.data(),
++                                           static_cast<ULONG>(buffer.size()), nullptr);
++  ::NtClose(handle);
++  if (queried < 0) {
++    return std::nullopt;
++  }
++  const auto* information =
++      reinterpret_cast<const OBJECT_NAME_INFORMATION*>(buffer.data());
++  return std::wstring(information->Name.Buffer,
++                      information->Name.Length / sizeof(wchar_t));
++}
 +
-+class SlotTeardownGuard
++// The name NtQueryObject gives a file at `path`, the NT path the hooks track for it:
++// the name the system gives its deepest ancestor that exists, followed by the rest of
++// the path, or `path` itself where none exists. Only the system knows that name, which
++// depends on what the path crosses, such as a subst drive, a mount point or a junction,
++// and on the system itself: Windows names files \Device\HarddiskVolume1\..., Wine
++// \??\C:\....
++static std::wstring objectNameOf(std::wstring_view path)
++{
++  for (size_t prefixLength = path.size(); prefixLength > 1;) {
++    if (auto name = existingObjectNameOf(path.substr(0, prefixLength))) {
++      const std::wstring_view rest = path.substr(prefixLength);
++      if (!rest.empty() && !name->ends_with(L'\\')) {
++        name->push_back(L'\\');
++      }
++      return name->append(rest);
++    }
++    // the parent with its separator, which keeps a drive's root "\??\C:\"
++    const size_t separator = path.find_last_of(L'\\', prefixLength - 2);
++    if (separator == std::wstring_view::npos) {
++      break;
++    }
++    prefixLength = separator + 1;
++  }
++  return std::wstring(path);
++}
++
+@@ -316,14 +373,2 @@ DLLEXPORT NTSTATUS WINAPI usvfs::hook_NtQueryObject(
+-      // https://learn.microsoft.com/en-us/windows/win32/fileio/displaying-volume-paths
+-      //
+-
+-      // TODO: is that always true?
+-      // path should start with \??\X: - we need to replace this by device name
+-      //
+-      WCHAR deviceName[MAX_PATH];
+-      std::wstring buffer(static_cast<LPCWSTR>(trackerInfo));
+-      buffer[6] = L'\0';
+-
+-      QueryDosDeviceW(buffer.data() + 4, deviceName, ARRAYSIZE(deviceName));
+-
+-      buffer = std::wstring(deviceName) + L'\\' +
+-               std::wstring(buffer.data() + 7, buffer.size() - 7);
++      const std::wstring buffer = objectNameOf(
++          std::wstring_view(static_cast<LPCWSTR>(trackerInfo), trackerInfo.size()));
+@@ -667,0 +713,18 @@ NTSTATUS ntdll_mess_NtCreateFile(PHANDLE FileHandle, ACCESS_MASK DesiredAccess,
++  // opens of existing files below a recorded missing directory skip the file system
++  const bool mustExist =
++      CreateDisposition == FILE_OPEN && (CreateOptions & FILE_OPEN_BY_FILE_ID) == 0 &&
++      ObjectAttributes->RootDirectory == nullptr && inPath.size() > 6 &&
++      ush::startswith(inPathW, LR"(\??\)") && inPathW[5] == L':';
++  const uint64_t probedGeneration = k32MissingDirTracker.generation();
++  if (mustExist && k32MissingDirTracker.coversPath(inPathW + 4)) {
++    switch (knownMissing(READ_CONTEXT(),
++                         RerouteW::canonizePath(RerouteW::absolutePath(inPathW)))) {
++    case KnownMissing::NameNotFound:
++      return STATUS_OBJECT_NAME_NOT_FOUND;
++    case KnownMissing::PathNotFound:
++      return STATUS_OBJECT_PATH_NOT_FOUND;
++    default:
++      break;
++    }
++  }
++
+@@ -738,0 +802,10 @@ NTSTATUS ntdll_mess_NtCreateFile(PHANDLE FileHandle, ACCESS_MASK DesiredAccess,
++    if (mustExist && res == STATUS_OBJECT_PATH_NOT_FOUND && !rerouter.wasRerouted())
++      recordMissingPath(READ_CONTEXT(),
++                        RerouteW::canonizePath(RerouteW::absolutePath(inPathW)),
++                        probedGeneration);
++
++    // a new directory may be one recorded missing
++    if (res == STATUS_SUCCESS && (CreateOptions & FILE_DIRECTORY_FILE) != 0 &&
++        IoStatusBlock->Information == FILE_CREATED)
++      k32MissingDirTracker.clear();
++
+diff --git a/src/usvfs_dll/maptracker.h b/src/usvfs_dll/maptracker.h
+index ed8daaf..0b4d8b0 100644
+--- a/src/usvfs_dll/maptracker.h
++++ b/src/usvfs_dll/maptracker.h
+@@ -91,0 +92,163 @@ extern MapTracker k32FakeDirTracker;
++// Real directories below mapped folders that were found missing on disk; a path below
++// one of them can only exist in the redirection tree.
++class MissingDirectoryTracker
 +{
 +public:
-+  ~SlotTeardownGuard() { InternalIoScopeTestAccess::restoreFreshSlot(); }
-+};
++  static constexpr ULONGLONG LIFETIME_MS = 2000;
 +
-+__declspec(noinline) bool exerciseScope(void* context)
-+{
-+  const bool initiallyActive = context != nullptr;
-+  if (InternalIoScope::isActive() != initiallyActive) {
++  // incremented by clear(), so record() can drop entries probed before it
++  uint64_t generation() const { return m_Generation.load(std::memory_order_acquire); }
++
++  bool coversPath(const std::wstring& path) const
++  {
++    if (m_Count.load(std::memory_order_relaxed) == 0) {
++      return false;
++    }
++
++    const std::wstring key = foldCase(path);
++    const ULONGLONG now    = GetTickCount64();
++
++    std::shared_lock<std::shared_mutex> lock(m_Mutex);
++    size_t end = key.size();
++    while (end > 3) {  // "c:\" is the shortest root
++      auto iter = m_Map.find(std::wstring_view(key).substr(0, end));
++      if (iter != m_Map.end() && iter->second > now) {
++        return true;
++      }
++      end = key.find_last_of(L'\\', end - 1);
++      if (end == std::wstring::npos) {
++        break;
++      }
++    }
 +    return false;
 +  }
++
++  void record(const std::wstring& directory, uint64_t probedGeneration)
 +  {
-+    const InternalIoScope outer;
-+    if (!InternalIoScope::isActive()) {
-+      return false;
++    std::unique_lock<std::shared_mutex> lock(m_Mutex);
++    if (probedGeneration != m_Generation.load(std::memory_order_acquire)) {
++      return;
 +    }
-+    {
-+      const InternalIoScope inner;
-+      if (!InternalIoScope::isActive()) {
-+        return false;
++    if (m_Map.size() >= MAX_ENTRIES) {
++      m_Map.clear();
++    }
++    m_Map[foldCase(directory)] = GetTickCount64() + LIFETIME_MS;
++    m_Count.store(m_Map.size(), std::memory_order_relaxed);
++  }
++
++  void clear()
++  {
++    std::unique_lock<std::shared_mutex> lock(m_Mutex);
++    m_Generation.fetch_add(1, std::memory_order_acq_rel);
++    m_Map.clear();
++    m_Count.store(0, std::memory_order_relaxed);
++  }
++
++private:
++  static constexpr size_t MAX_ENTRIES = 4096;
++
++  // ASCII-only, like the redirection tree's comparison
++  static std::wstring foldCase(std::wstring path)
++  {
++    for (wchar_t& c : path) {
++      if (c >= L'A' && c <= L'Z') {
++        c = c - L'A' + L'a';
++      } else if (c == L'/') {
++        c = L'\\';
 +      }
 +    }
-+    if (!InternalIoScope::isActive()) {
-+      return false;
++    while (path.size() > 3 && path.back() == L'\\') {
++      path.pop_back();
 +    }
++    return path;
 +  }
-+  return InternalIoScope::isActive() == initiallyActive;
-+}
 +
-+// Test only: TEB static TLS vector at 0x58 (x64) / 0x2c (x86), restored before CRT use.
-+DWORD exerciseWithoutStaticTls(bool (*probe)(void*), void* context, bool* matched)
-+{
-+  PVOID volatile* storage = reinterpret_cast<PVOID volatile*>(NtCurrentTeb()) + 11;
-+  PVOID saved             = *storage;
-+  DWORD exception         = 0;
-+  __try {
-+    *storage = nullptr;
-+    *matched = probe(context);
-+  } __except (EXCEPTION_EXECUTE_HANDLER) {
-+    exception = GetExceptionCode();
-+  }
-+  *storage = saved;
-+  return exception;
-+}
++  struct Hash
++  {
++    using is_transparent = void;
++    size_t operator()(std::wstring_view s) const
++    {
++      return std::hash<std::wstring_view>{}(s);
++    }
++  };
 +
-+bool closeHookedEvent(void* handle)
-+{
-+  constexpr DWORD SENTINEL = 0x12345678;
-+  ::SetLastError(SENTINEL);
-+  const NTSTATUS result = usvfs::hook_NtClose(handle);
-+  const DWORD lastError = ::GetLastError();
-+  return result == STATUS_SUCCESS && lastError == SENTINEL;
-+}
-+
-+struct DirectoryProbe
-+{
-+  HANDLE handle;
-+  NTSTATUS expected;
-+  FILE_INFORMATION_CLASS informationClass;
-+  bool isEx;
++  mutable std::shared_mutex m_Mutex;
++  // directory -> expiry tick
++  std::unordered_map<std::wstring, ULONGLONG, Hash, std::equal_to<>> m_Map;
++  std::atomic<size_t> m_Count{0};
++  std::atomic<uint64_t> m_Generation{0};
 +};
 +
-+bool queryNewDirectoryClass(void* context)
-+{
-+  const auto& probe = *static_cast<DirectoryProbe*>(context);
-+  alignas(8) std::byte buffer[0x1000];
-+  IO_STATUS_BLOCK status;
-+  constexpr DWORD SENTINEL = 0x12345678;
-+  ::SetLastError(SENTINEL);
-+  const NTSTATUS result =
-+      probe.isEx ? usvfs::hook_NtQueryDirectoryFileEx(
-+                       probe.handle, nullptr, nullptr, nullptr, &status, buffer,
-+                       sizeof(buffer), probe.informationClass, SL_RESTART_SCAN, nullptr)
-+                 : usvfs::hook_NtQueryDirectoryFile(
-+                       probe.handle, nullptr, nullptr, nullptr, &status, buffer,
-+                       sizeof(buffer), probe.informationClass, FALSE, nullptr, TRUE);
-+  return result == probe.expected && ::GetLastError() == SENTINEL;
-+}
++extern MissingDirectoryTracker k32MissingDirTracker;
 +
-+}  // namespace
-+
-+TEST(InternalIoScopeTest, PreservesNestingAndLastError)
++enum class KnownMissing
 +{
-+  constexpr DWORD SENTINEL = 0x12345678;
-+  ::SetLastError(SENTINEL);
-+  const bool matched    = exerciseScope(nullptr);
-+  const DWORD lastError = ::GetLastError();
-+  EXPECT_TRUE(matched);
-+  EXPECT_EQ(SENTINEL, lastError);
-+}
++  Unknown,
++  NameNotFound,  // parent directory exists on disk
++  PathNotFound   // parent directory is missing on disk too
++};
 +
-+TEST(InternalIoScopeTest, IsolatesThreads)
++static inline fs::path trimTrailingSeparators(const fs::path& path)
 +{
-+  const InternalIoScope outer;
-+  bool matched = false;
-+  std::thread worker([&] {
-+    matched = exerciseScope(nullptr);
-+  });
-+  worker.join();
-+  EXPECT_TRUE(matched);
-+  EXPECT_TRUE(InternalIoScope::isActive());
-+}
-+
-+TEST(InternalIoScopeTest, WorksWithoutStaticTlsVector)
-+{
-+  bool matched = false;
-+  EXPECT_EQ(0u, exerciseWithoutStaticTls(exerciseScope, nullptr, &matched));
-+  EXPECT_TRUE(matched);
-+  {
-+    const InternalIoScope outer;
-+    matched = false;
-+    EXPECT_EQ(0u, exerciseWithoutStaticTls(exerciseScope, &matched, &matched));
-+    EXPECT_TRUE(matched);
++  std::wstring text = path.wstring();
++  while (text.size() > 3 && (text.back() == L'\\' || text.back() == L'/')) {
++    text.pop_back();
 +  }
-+  EXPECT_FALSE(InternalIoScope::isActive());
++  return fs::path(std::move(text));
 +}
 +
-+TEST_F(USVFSTest, NtCloseWorksWithoutStaticTlsVector)
++// what the file system would report for the unredirected path, if the record knows
++static inline KnownMissing knownMissing(const HookContext::ConstPtr& context,
++                                        const fs::path& path)
 +{
-+  auto params = defaultUsvfsParams();
-+  std::unique_ptr<usvfs::HookContext> ctx(
-+      usvfsCreateHookContext(*params, ::GetModuleHandle(nullptr)));
-+  HANDLE event = ::CreateEventW(nullptr, FALSE, FALSE, nullptr);
-+  ASSERT_NE(nullptr, event);
-+  bool matched          = false;
-+  const DWORD exception = exerciseWithoutStaticTls(closeHookedEvent, event, &matched);
-+  if (exception != 0) {
-+    ::CloseHandle(event);
++  const fs::path normalized = trimTrailingSeparators(path);
++  if (!k32MissingDirTracker.coversPath(normalized.wstring()) ||
++      context->redirectionTable()->findNode(normalized).get() != nullptr) {
++    return KnownMissing::Unknown;
 +  }
-+  EXPECT_EQ(0u, exception);
-+  EXPECT_TRUE(matched);
++
++  return k32MissingDirTracker.coversPath(normalized.parent_path().wstring())
++             ? KnownMissing::PathNotFound
++             : KnownMissing::NameNotFound;
 +}
 +
-+TEST_F(USVFSTest, NewDirectoryClassProbeWorksWithoutStaticTlsVector)
++// like their hooks, GetFileAttributes(Ex)W report "file not found" in virtual folders
++static inline DWORD knownMissingAttributesError(const HookContext::ConstPtr& context,
++                                                const fs::path& path)
 +{
-+  auto params = defaultUsvfsParams();
-+  std::unique_ptr<usvfs::HookContext> ctx(
-+      usvfsCreateHookContext(*params, ::GetModuleHandle(nullptr)));
-+  HANDLE directory = ::CreateFileW(L"C:\\Windows", FILE_LIST_DIRECTORY,
-+                                   FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-+                                   OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
-+  ASSERT_NE(INVALID_HANDLE_VALUE, directory);
-+  alignas(8) std::byte buffer[0x1000];
-+  IO_STATUS_BLOCK status;
-+  for (const auto informationClass :
-+       {FileId64ExtdDirectoryInformation, FileStandardInformation}) {
-+    for (const bool isEx : {false, true}) {
-+      SCOPED_TRACE(testing::Message() << "class " << static_cast<int>(informationClass)
-+                                      << ", Ex " << isEx);
-+      const NTSTATUS expected =
-+          isEx ? ::NtQueryDirectoryFileEx(directory, nullptr, nullptr, nullptr, &status,
-+                                          buffer, sizeof(buffer), informationClass,
-+                                          SL_RESTART_SCAN, nullptr)
-+               : ::NtQueryDirectoryFile(directory, nullptr, nullptr, nullptr, &status,
-+                                        buffer, sizeof(buffer), informationClass, FALSE,
-+                                        nullptr, TRUE);
-+      DirectoryProbe probe{directory, expected, informationClass, isEx};
-+      bool matched = false;
-+      const DWORD exception =
-+          exerciseWithoutStaticTls(queryNewDirectoryClass, &probe, &matched);
-+      EXPECT_EQ(0u, exception);
-+      EXPECT_TRUE(matched);
-+    }
++  const fs::path normalized = trimTrailingSeparators(path);
++  switch (knownMissing(context, normalized)) {
++  case KnownMissing::NameNotFound:
++    return ERROR_FILE_NOT_FOUND;
++  case KnownMissing::PathNotFound: {
++    const auto parent = context->redirectionTable()->findNode(normalized.parent_path());
++    return parent.get() != nullptr && parent->isDirectory() &&
++                   !parent->data().linkTarget.empty()
++               ? ERROR_FILE_NOT_FOUND
++               : ERROR_PATH_NOT_FOUND;
 +  }
-+  ::CloseHandle(directory);
-+}
-+
-+TEST(InternalIoScopeTest, DestroysAndEntersSafelyAfterSlotTeardown)
-+{
-+  constexpr DWORD SENTINEL = 0x12345678;
-+  SlotTeardownGuard teardownGuard;
-+  {
-+    const InternalIoScope activeBeforeTeardown;
-+    ASSERT_TRUE(InternalIoScope::isActive());
-+    InternalIoScopeTestAccess::releaseSlot();
-+    EXPECT_FALSE(InternalIoScope::isActive());
-+    ::SetLastError(SENTINEL);
-+    {
-+      const InternalIoScope enteredDuringTeardown;
-+      EXPECT_FALSE(InternalIoScope::isActive());
-+    }
-+    EXPECT_EQ(SENTINEL, ::GetLastError());
-+    ::SetLastError(SENTINEL);
++  default:
++    return ERROR_SUCCESS;
 +  }
-+  EXPECT_EQ(SENTINEL, ::GetLastError());
-+  EXPECT_FALSE(InternalIoScope::isActive());
 +}
 +
-+TEST_F(USVFSTest, DirectoryClassProbeCachesAcrossDirectoriesWithoutStaticTls)
++// after ERROR_PATH_NOT_FOUND, records the highest missing directory below a mapped one
++static inline void recordMissingPath(const HookContext::ConstPtr& context,
++                                     const fs::path& path, uint64_t probedGeneration)
 +{
-+  auto params = defaultUsvfsParams();
-+  std::unique_ptr<usvfs::HookContext> ctx(
-+      usvfsCreateHookContext(*params, ::GetModuleHandle(nullptr)));
-+
-+  WCHAR tempRoot[MAX_PATH];
-+  const DWORD tempLen = ::GetTempPathW(MAX_PATH, tempRoot);
-+  ASSERT_GT(tempLen, 0u);
-+  ASSERT_LT(tempLen, static_cast<DWORD>(MAX_PATH));
-+
-+  const std::filesystem::path probeDir =
-+      std::filesystem::path(tempRoot) / L"usvfs_dir_probe_test";
-+  std::filesystem::create_directories(probeDir);
-+
-+  for (const std::wstring& path : {std::wstring(L"C:\\Windows"), probeDir.wstring()}) {
-+    HANDLE directory = ::CreateFileW(path.c_str(), FILE_LIST_DIRECTORY,
-+                                     FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-+                                     OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
-+    ASSERT_NE(INVALID_HANDLE_VALUE, directory);
-+    alignas(8) std::byte buffer[0x1000];
-+    IO_STATUS_BLOCK status;
-+    for (const auto informationClass : {
-+             FileId64ExtdDirectoryInformation,
-+             FileId64ExtdBothDirectoryInformation,
-+             FileIdAllExtdDirectoryInformation,
-+             FileIdAllExtdBothDirectoryInformation,
-+             FileStandardInformation,
-+         }) {
-+      for (const bool isEx : {false, true}) {
-+        SCOPED_TRACE(testing::Message()
-+                     << "class " << static_cast<int>(informationClass) << ", Ex "
-+                     << isEx);
-+        const NTSTATUS expected =
-+            isEx ? ::NtQueryDirectoryFileEx(directory, nullptr, nullptr, nullptr,
-+                                            &status, buffer, sizeof(buffer),
-+                                            informationClass, SL_RESTART_SCAN, nullptr)
-+                 : ::NtQueryDirectoryFile(directory, nullptr, nullptr, nullptr, &status,
-+                                          buffer, sizeof(buffer), informationClass,
-+                                          FALSE, nullptr, TRUE);
-+        DirectoryProbe probe{directory, expected, informationClass, isEx};
-+        bool matched          = false;
-+        const DWORD exception =
-+            exerciseWithoutStaticTls(queryNewDirectoryClass, &probe, &matched);
-+        EXPECT_EQ(0u, exception);
-+        EXPECT_TRUE(matched);
++  const fs::path normalized = trimTrailingSeparators(path);
++  fs::path missing;
++  for (fs::path dir = normalized.parent_path(); dir.has_relative_path();
++       dir          = dir.parent_path()) {
++    if (pathExists(dir.c_str())) {
++      const auto node = context->redirectionTable()->findNode(dir);
++      if (!missing.empty() && node.get() != nullptr && node->isDirectory() &&
++          !node->data().linkTarget.empty()) {
++        k32MissingDirTracker.record(missing.wstring(), probedGeneration);
 +      }
++      return;
 +    }
-+    ::CloseHandle(directory);
++    missing = dir;
 +  }
-+  std::error_code ec;
-+  std::filesystem::remove_all(probeDir, ec);
 +}
++

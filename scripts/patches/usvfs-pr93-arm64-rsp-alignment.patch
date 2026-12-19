@@ -1,0 +1,15 @@
+diff --git a/src/tinjectlib/injectlib.cpp b/src/tinjectlib/injectlib.cpp
+index 2c7362a..15572b5 100644
+--- a/src/tinjectlib/injectlib.cpp
++++ b/src/tinjectlib/injectlib.cpp
+@@ -120,0 +121,6 @@ void addStub(size_t userDataSize, X86Assembler& assembler, bool skipInit,
++
++  // The hijacked thread's RSP alignment is arbitrary and pushAll only moves it
++  // by a multiple of 16, so that parity is inherited by every call below.
++  assembler.mov(rbp, rsp);
++  assembler.and_(rsp, -16);
++
+@@ -137,0 +144 @@ void addStub(size_t userDataSize, X86Assembler& assembler, bool skipInit,
++  assembler.mov(rsp, rbp);
+@@ -168,0 +176 @@ void addStub(size_t userDataSize, X86Assembler& assembler, bool skipInit,
++  assembler.mov(rsp, rbp);

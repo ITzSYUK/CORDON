@@ -1,0 +1,293 @@
+diff --git a/src/thooklib/ttrampolinepool.cpp b/src/thooklib/ttrampolinepool.cpp
+index 3b6a51f..1f8e843 100644
+--- a/src/thooklib/ttrampolinepool.cpp
++++ b/src/thooklib/ttrampolinepool.cpp
+@@ -26,0 +27,2 @@ along with usvfs. If not, see <http://www.gnu.org/licenses/>.
++#include <cstdint>
++
+@@ -40,0 +43,33 @@ TrampolinePool* TrampolinePool::s_Instance = nullptr;
++namespace
++{
++
++  // the barrier of each hook running on a thread, with the return address of its caller
++  typedef std::map<void*, void*> ThreadGuards;
++
++  // Holds the guards of each thread, reached without implicit TLS, which the loader
++  // does not set up on every thread a hook may run on.
++  const DWORD threadGuardsSlot = ::TlsAlloc();
++
++  // left in the slot of a thread that released its guards on exit
++  ThreadGuards* const RELEASED_GUARDS = reinterpret_cast<ThreadGuards*>(UINTPTR_MAX);
++
++  // Returns the guards of the calling thread, made on first use; nullptr once the
++  // thread released them on exit, or if no TLS slot was left.
++  ThreadGuards* threadGuards()
++  {
++    if (threadGuardsSlot == TLS_OUT_OF_INDEXES) {
++      return nullptr;
++    }
++    auto* guards = static_cast<ThreadGuards*>(::TlsGetValue(threadGuardsSlot));
++    if (guards == RELEASED_GUARDS) {
++      return nullptr;
++    }
++    if (guards == nullptr) {
++      guards = new ThreadGuards();
++      ::TlsSetValue(threadGuardsSlot, guards);
++    }
++    return guards;
++  }
++
++}  // namespace
++
+@@ -45,0 +81,5 @@ TrampolinePool::TrampolinePool() : m_MaxTrampolineSize(sizeof(LPVOID))
++  if (threadGuardsSlot == TLS_OUT_OF_INDEXES) {
++    spdlog::get("usvfs")->critical(
++        "no TLS slot is left for the hook barrier, hooks will not run");
++  }
++
+@@ -72,3 +111,0 @@ void TrampolinePool::setBlock(bool block)
+-  if (m_ThreadGuards.get() == nullptr) {
+-    m_ThreadGuards.reset(new TThreadMap());
+-  }
+@@ -489,3 +526,3 @@ void TrampolinePool::forceUnlockBarrier()
+-  if (m_ThreadGuards.get() != nullptr) {
+-    for (auto funcId : *m_ThreadGuards) {
+-      (*m_ThreadGuards)[funcId.first] = nullptr;
++  if (ThreadGuards* guards = threadGuards()) {
++    for (auto& guard : *guards) {
++      guard.second = nullptr;
+@@ -493 +530,15 @@ void TrampolinePool::forceUnlockBarrier()
+-  }  // else no barriers to unlock
++  }
++}
++
++void TrampolinePool::releaseThreadState()
++{
++  if (threadGuardsSlot == TLS_OUT_OF_INDEXES) {
++    return;
++  }
++  const DWORD lastError = ::GetLastError();
++  auto* guards          = static_cast<ThreadGuards*>(::TlsGetValue(threadGuardsSlot));
++  ::TlsSetValue(threadGuardsSlot, RELEASED_GUARDS);
++  if (guards != RELEASED_GUARDS) {
++    delete guards;
++  }
++  ::SetLastError(lastError);
+@@ -567,2 +618,3 @@ LPVOID TrampolinePool::barrierInt(LPVOID func)
+-  if (m_ThreadGuards.get() == nullptr) {
+-    m_ThreadGuards.reset(new TThreadMap());
++  ThreadGuards* guards = threadGuards();
++  if (guards == nullptr) {
++    return nullptr;
+@@ -571,4 +623,4 @@ LPVOID TrampolinePool::barrierInt(LPVOID func)
+-  auto iter = m_ThreadGuards->find(func);
+-  if ((iter == m_ThreadGuards->end()) || (iter->second == nullptr)) {
+-    (*m_ThreadGuards)[func] = reinterpret_cast<LPVOID>(1);
+-    return &(*m_ThreadGuards)[func];
++  auto iter = guards->find(func);
++  if ((iter == guards->end()) || (iter->second == nullptr)) {
++    (*guards)[func] = reinterpret_cast<LPVOID>(1);
++    return &(*guards)[func];
+@@ -582,7 +634,3 @@ LPVOID TrampolinePool::releaseInt(LPVOID func)
+-  DWORD lastError = GetLastError();
+-  if (m_ThreadGuards.get() == nullptr) {
+-    m_ThreadGuards.reset(new TThreadMap());
+-  }
+-
+-  auto iter = m_ThreadGuards->find(func);
+-  if (iter == m_ThreadGuards->end()) {
++  DWORD lastError      = GetLastError();
++  ThreadGuards* guards = threadGuards();
++  if (guards == nullptr || guards->find(func) == guards->end()) {
+@@ -594,2 +642,2 @@ LPVOID TrampolinePool::releaseInt(LPVOID func)
+-  LPVOID res              = (*m_ThreadGuards)[func];
+-  (*m_ThreadGuards)[func] = nullptr;
++  LPVOID res      = (*guards)[func];
++  (*guards)[func] = nullptr;
+diff --git a/src/thooklib/ttrampolinepool.h b/src/thooklib/ttrampolinepool.h
+index 5b44c51..a2cfa3e 100644
+--- a/src/thooklib/ttrampolinepool.h
++++ b/src/thooklib/ttrampolinepool.h
+@@ -36 +35,0 @@ along with usvfs. If not, see <http://www.gnu.org/licenses/>.
+-#include <boost/thread.hpp>
+@@ -128,0 +128,7 @@ public:
++  ///
++  /// \brief releases the barrier state of the calling thread, which is exiting; call
++  /// it on DLL_THREAD_DETACH. Hooks the thread calls afterwards go straight to the
++  /// original function, as a barrier state they made again would never be released.
++  ///
++  static void releaseThreadState();
++
+@@ -209,3 +214,0 @@ private:
+-  typedef std::map<void*, void*> TThreadMap;
+-  boost::thread_specific_ptr<TThreadMap> m_ThreadGuards;
+-
+diff --git a/src/usvfs_dll/hookcallcontext.cpp b/src/usvfs_dll/hookcallcontext.cpp
+index 32510c9..233e0b1 100644
+--- a/src/usvfs_dll/hookcallcontext.cpp
++++ b/src/usvfs_dll/hookcallcontext.cpp
+@@ -24,0 +25,3 @@ along with usvfs. If not, see <http://www.gnu.org/licenses/>.
++#include <climits>
++#include <cstdint>
++
+@@ -27,0 +31,3 @@ namespace usvfs
++// The hook groups active on each thread, kept as the bits of the value of a TLS slot.
++// Nothing is allocated per thread, so nothing needs freeing when a thread exits, and
++// hooks running after that cannot leave behind state that is never freed.
+@@ -31 +37,3 @@ public:
+-  static HookStack& instance()
++  // Marks the group active on the calling thread. Returns false if it or ALL_GROUPS
++  // already is, or if no TLS slot was left, in which case no hook becomes active.
++  static bool setGroup(MutExHookGroup group)
+@@ -33,3 +41,6 @@ public:
+-    PreserveGetLastError boostChangesGetLastError;
+-    if (s_Instance.get() == nullptr) {
+-      s_Instance.reset(new HookStack());
++    if (s_slot == TLS_OUT_OF_INDEXES) {
++      return false;
++    }
++    const uintptr_t groups = activeGroups();
++    if ((groups & (bitOf(group) | bitOf(MutExHookGroup::ALL_GROUPS))) != 0) {
++      return false;
+@@ -37 +48,2 @@ public:
+-    return *s_Instance.get();
++    ::TlsSetValue(s_slot, reinterpret_cast<LPVOID>(groups | bitOf(group)));
++    return true;
+@@ -40 +52 @@ public:
+-  bool setGroup(MutExHookGroup group)
++  static void unsetGroup(MutExHookGroup group)
+@@ -42,6 +54,2 @@ public:
+-    if (m_ActiveGroups.test(static_cast<size_t>(group)) ||
+-        m_ActiveGroups.test(static_cast<size_t>(MutExHookGroup::ALL_GROUPS))) {
+-      return false;
+-    } else {
+-      m_ActiveGroups.set(static_cast<size_t>(group), true);
+-      return true;
++    if (s_slot == TLS_OUT_OF_INDEXES) {
++      return;
+@@ -48,0 +57 @@ public:
++    ::TlsSetValue(s_slot, reinterpret_cast<LPVOID>(activeGroups() & ~bitOf(group)));
+@@ -51 +60,6 @@ public:
+-  void unsetGroup(MutExHookGroup group)
++private:
++  static_assert(static_cast<size_t>(MutExHookGroup::LAST) <=
++                    sizeof(uintptr_t) * CHAR_BIT,
++                "the hook groups must fit in the value of a TLS slot");
++
++  static uintptr_t bitOf(MutExHookGroup group)
+@@ -53 +67 @@ public:
+-    m_ActiveGroups.set(static_cast<size_t>(group), false);
++    return uintptr_t{1} << static_cast<int>(group);
+@@ -56,2 +70,5 @@ public:
+-private:
+-  HookStack() {}
++  static uintptr_t activeGroups()
++  {
++    PreserveGetLastError tlsGetValueClearsLastError;
++    return reinterpret_cast<uintptr_t>(::TlsGetValue(s_slot));
++  }
+@@ -59,3 +76 @@ private:
+-private:
+-  static boost::thread_specific_ptr<HookStack> s_Instance;
+-  std::bitset<static_cast<size_t>(MutExHookGroup::LAST)> m_ActiveGroups;
++  static const DWORD s_slot;
+@@ -64 +79 @@ private:
+-boost::thread_specific_ptr<HookStack> HookStack::s_Instance;
++const DWORD HookStack::s_slot = ::TlsAlloc();
+@@ -72 +87 @@ HookCallContext::HookCallContext(MutExHookGroup group)
+-    : m_Active(HookStack::instance().setGroup(group)), m_Group(group)
++    : m_Active(HookStack::setGroup(group)), m_Group(group)
+@@ -80 +95 @@ HookCallContext::~HookCallContext()
+-    HookStack::instance().unsetGroup(m_Group);
++    HookStack::unsetGroup(m_Group);
+@@ -102 +117 @@ FunctionGroupLock::FunctionGroupLock(MutExHookGroup group) : m_Group(group)
+-  m_Active = HookStack::instance().setGroup(m_Group);
++  m_Active = HookStack::setGroup(m_Group);
+@@ -108 +123 @@ FunctionGroupLock::~FunctionGroupLock()
+-    HookStack::instance().unsetGroup(m_Group);
++    HookStack::unsetGroup(m_Group);
+diff --git a/src/usvfs_dll/usvfs.cpp b/src/usvfs_dll/usvfs.cpp
+index 56d9f71..6040d0c 100644
+--- a/src/usvfs_dll/usvfs.cpp
++++ b/src/usvfs_dll/usvfs.cpp
+@@ -960,0 +961 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reasonForCall, LPVOID)
++    HookLib::TrampolinePool::releaseThreadState();
+diff --git a/test/thooklib_test/main.cpp b/test/thooklib_test/main.cpp
+index df48198..18e1b6f 100644
+--- a/test/thooklib_test/main.cpp
++++ b/test/thooklib_test/main.cpp
+@@ -227,0 +228,74 @@ TEST_F(HookingTest, Threading)
++// returns an NTSTATUS, which windows.h does not declare
++using NtCloseFunction = LONG(WINAPI*)(HANDLE);
++
++// the export, which the hook patches: calling it from the hook reaches the original
++// function through the barrier
++static NtCloseFunction exportedNtClose = nullptr;
++
++LONG WINAPI THNtClose(HANDLE handle)
++{
++  return exportedNtClose(handle);
++}
++
++TEST_F(HookingTest, ExitedThreadsLeaveNoHandles)
++{
++  // each thread enters the barrier and exits while NtClose is hooked, as usvfs hooks
++  // it, so that whatever the barrier keeps for the thread is released through a hook
++  static const int NUM_THREADS = 200;
++
++  HMODULE ntdllMod = GetModuleHandleA("ntdll.dll");
++  exportedNtClose =
++      reinterpret_cast<NtCloseFunction>(GetProcAddress(ntdllMod, "NtClose"));
++  HOOKHANDLE closeHook = InstallHook(ntdllMod, "NtClose", THNtClose);
++  ASSERT_NE(INVALID_HOOK, closeHook);
++  HMODULE k32Mod      = GetModuleHandleA("kernel32.dll");
++  HOOKHANDLE fileHook = InstallHook(k32Mod, "CreateFileA", THCreateFileA_1);
++  if (fileHook == INVALID_HOOK) {
++    k32Mod   = GetModuleHandleA("kernelbase.dll");
++    fileHook = InstallHook(k32Mod, "CreateFileA", THCreateFileA_1);
++  }
++
++  DWORD handlesBefore = 0;
++  GetProcessHandleCount(GetCurrentProcess(), &handlesBefore);
++  for (int i = 0; i < NUM_THREADS; ++i) {
++    std::thread([] {
++      CreateFileA(INVALID_FILENAME.c_str(), GENERIC_READ, 0, nullptr, OPEN_ALWAYS,
++                  FILE_ATTRIBUTE_NORMAL, nullptr);
++      // as usvfs does on DLL_THREAD_DETACH
++      TrampolinePool::releaseThreadState();
++    }).join();
++  }
++  DWORD handlesAfter = 0;
++  GetProcessHandleCount(GetCurrentProcess(), &handlesAfter);
++
++  RemoveHook(fileHook);
++  RemoveHook(closeHook);
++  EXPECT_LT(handlesAfter, handlesBefore + NUM_THREADS / 2);
++}
++
++TEST_F(HookingTest, ReleasedThreadCallsOriginalFunction)
++{
++  // once a thread released its barrier state, its hooks run the original function
++  // rather than make the state again
++  HMODULE k32Mod  = GetModuleHandleA("kernel32.dll");
++  HOOKHANDLE hook = InstallHook(k32Mod, "CreateFileA", THCreateFileA_1);
++  if (hook == INVALID_HOOK) {
++    k32Mod = GetModuleHandleA("kernelbase.dll");
++    hook   = InstallHook(k32Mod, "CreateFileA", THCreateFileA_1);
++  }
++
++  HANDLE beforeRelease = INVALID_HANDLE_VALUE;
++  HANDLE afterRelease  = MARKERHANDLE;
++  std::thread([&] {
++    beforeRelease = CreateFileA(INVALID_FILENAME.c_str(), GENERIC_READ, 0, nullptr,
++                                OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
++    TrampolinePool::releaseThreadState();
++    afterRelease = CreateFileA(INVALID_FILENAME.c_str(), GENERIC_READ, 0, nullptr,
++                               OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
++  }).join();
++
++  RemoveHook(hook);
++  EXPECT_EQ(MARKERHANDLE, beforeRelease);
++  EXPECT_EQ(INVALID_HANDLE_VALUE, afterRelease);
++}
++
