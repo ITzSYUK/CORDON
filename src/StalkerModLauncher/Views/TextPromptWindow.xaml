@@ -12,10 +12,10 @@
         SourceInitialized="Window_OnSourceInitialized">
     <Border Margin="14"
             Padding="16"
-            Background="{StaticResource PanelBrush}"
-            BorderBrush="{StaticResource StrokeBrush}"
+            Background="{DynamicResource PanelBrush}"
+            BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
             BorderThickness="1"
-            CornerRadius="6">
+            CornerRadius="8">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -28,6 +28,7 @@
             <TextBox x:Name="ValueTextBox"
                      Grid.Row="1"
                      Margin="0,6,0,0"
+                     Style="{DynamicResource ClassicTextBoxStyle}"
                      KeyDown="ValueTextBox_OnKeyDown"/>
             <StackPanel Grid.Row="3"
                         Margin="0,14,0,0"

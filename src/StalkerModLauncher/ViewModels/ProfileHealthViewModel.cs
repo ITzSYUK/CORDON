@@ -80,10 +80,13 @@ public sealed class ProfileHealthViewModel : ObservableObject, IDisposable
     private void RaiseFilterProperties()
     {
         OnPropertyChanged(nameof(VisibleChecks));
+        OnPropertyChanged(nameof(IsAllFilterActive));
         OnPropertyChanged(nameof(IsWarningFilterActive));
         OnPropertyChanged(nameof(IsErrorFilterActive));
+        OnPropertyChanged(nameof(AllCount));
         OnPropertyChanged(nameof(WarningCount));
         OnPropertyChanged(nameof(ErrorCount));
+        OnPropertyChanged(nameof(AllButtonContent));
         OnPropertyChanged(nameof(WarningsButtonContent));
         OnPropertyChanged(nameof(ErrorsButtonContent));
     }
@@ -99,8 +102,10 @@ public sealed class ProfileHealthViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _filter, value))
             {
                 OnPropertyChanged(nameof(VisibleChecks));
+                OnPropertyChanged(nameof(IsAllFilterActive));
                 OnPropertyChanged(nameof(IsWarningFilterActive));
                 OnPropertyChanged(nameof(IsErrorFilterActive));
+                OnPropertyChanged(nameof(AllButtonContent));
                 OnPropertyChanged(nameof(WarningsButtonContent));
                 OnPropertyChanged(nameof(ErrorsButtonContent));
             }
@@ -110,13 +115,19 @@ public sealed class ProfileHealthViewModel : ObservableObject, IDisposable
     public IEnumerable<ProfileHealthCheck> VisibleChecks =>
         Checks.Where(check => MatchesFilter(check, CurrentFilter));
 
+    public bool IsAllFilterActive => CurrentFilter == HealthCheckFilter.All;
+
     public bool IsWarningFilterActive => CurrentFilter == HealthCheckFilter.Warnings;
 
     public bool IsErrorFilterActive => CurrentFilter == HealthCheckFilter.Errors;
 
+    public int AllCount => Checks.Count;
+
     public int WarningCount => Checks.Count(check => check.Status == ProfileHealthStatus.Warning);
 
     public int ErrorCount => Checks.Count(check => check.Status == ProfileHealthStatus.Error);
+
+    public string AllButtonContent => $"{Strings.Health_All} ({AllCount})";
 
     public string WarningsButtonContent => $"{Strings.Health_Warnings} ({WarningCount})";
 

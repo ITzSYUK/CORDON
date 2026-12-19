@@ -28,7 +28,19 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Border Style="{StaticResource Mo2MessageBorderStyle}" Margin="0,0,0,12">
+        <Border Margin="0,0,0,12">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource Mo2MessageBorderStyle}">
+                    <Setter Property="BorderBrush" Value="{DynamicResource ClassicSurfaceBorderBrush}"/>
+                    <Setter Property="CornerRadius" Value="7"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsMessageWarning}" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource ModRelatedBrush}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -62,8 +74,8 @@
             </Grid>
         </Border>
 
-        <Border Grid.Row="1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource StrokeBrush}"
-                BorderThickness="1" CornerRadius="6" Padding="16">
+        <Border Grid.Row="1" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
+                BorderThickness="1" CornerRadius="8" Padding="16">
             <controls:Mo2ImportContentView x:Name="ImportContent"/>
         </Border>
 

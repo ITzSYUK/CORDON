@@ -171,6 +171,7 @@ public static class Strings
     public static string Health_RebuildWorkspace => Get();
     public static string Health_Saves => Get();
     public static string Health_Title => Get();
+    public static string Health_All => Get();
     public static string Health_Warnings => Get();
     public static string Health_Errors => Get();
     public static string Health_WarningHint => Get();

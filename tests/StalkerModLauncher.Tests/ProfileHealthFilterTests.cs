@@ -42,9 +42,9 @@ public sealed class ProfileHealthFilterTests
     }
 
     [Theory]
-    [InlineData("Views/ProfileHealthWindow.xaml")]
-    [InlineData("Views/Controls/PdaHealthView.xaml")]
-    public void HealthViewsExposeFilteredChecksAndFilterButtons(string relativePath)
+    [InlineData("Views/ProfileHealthWindow.xaml", 3)]
+    [InlineData("Views/Controls/PdaHealthView.xaml", 2)]
+    public void HealthViewsExposeFilteredChecksAndFilterButtons(string relativePath, int expectedFilterButtons)
     {
         var projectRoot = FindProjectRoot();
         var document = XDocument.Load(Path.Combine(projectRoot, relativePath));
@@ -58,7 +58,7 @@ public sealed class ProfileHealthFilterTests
             .Descendants(presentation + "Button")
             .Where(element => ((string?)element.Attribute("Command"))?.Contains("SetHealthFilterCommand", StringComparison.Ordinal) == true)
             .ToArray();
-        Assert.Equal(2, filterButtons.Length);
+        Assert.Equal(expectedFilterButtons, filterButtons.Length);
     }
 
     private static string FindProjectRoot()

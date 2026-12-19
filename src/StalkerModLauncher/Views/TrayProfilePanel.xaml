@@ -43,9 +43,13 @@
         <Grid.RenderTransform>
             <TranslateTransform x:Name="PanelTranslate" Y="10"/>
         </Grid.RenderTransform>
-        <Grid.Effect>
-            <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.5" Color="#000000"/>
-        </Grid.Effect>
+        <Border CornerRadius="8"
+                Background="{DynamicResource PanelBrush}"
+                IsHitTestVisible="False">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.5" Color="#000000"/>
+            </Border.Effect>
+        </Border>
         <controls:ProfileSidebarView x:Name="ProfileSidebar"
                                      IsTrayMode="True"
                                      Width="250"

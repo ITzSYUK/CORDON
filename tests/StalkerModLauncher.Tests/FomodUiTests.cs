@@ -685,7 +685,8 @@ public sealed class FomodUiTests
         foreach (var card in Descendants<Border>(view).Where(border => ReferenceEquals(border.Style, view.Resources["FomodOptionCard"])))
         {
             var option = Assert.IsType<FomodInstallerOption>(card.DataContext);
-            Assert.Same(view.FindResource(option.IsSelected ? "AccentGreenBrush" : "StrokeBrush"), card.BorderBrush);
+            var expectedUnselectedBrush = theme == "classic" ? "ClassicSurfaceBorderBrush" : "StrokeBrush";
+            Assert.Same(view.FindResource(option.IsSelected ? "AccentGreenBrush" : expectedUnselectedBrush), card.BorderBrush);
         }
         SavePreview(host, theme);
         var next = Assert.Single(Descendants<Button>(view), button => ReferenceEquals(button.Command, wizard.NextCommand));

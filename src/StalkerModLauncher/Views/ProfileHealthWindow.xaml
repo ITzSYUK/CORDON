@@ -5,15 +5,107 @@
         xmlns:res="clr-namespace:StalkerModLauncher.Resources"
         xmlns:vm="clr-namespace:StalkerModLauncher.ViewModels"
         Title="{x:Static res:Strings.Health_Title}"
-        Width="950"
+        Width="960"
         Height="650"
-        MinWidth="720"
+        MinWidth="740"
         MinHeight="480"
         Background="{StaticResource WindowBackgroundBrush}"
         Foreground="{StaticResource TextBrush}"
         WindowStartupLocation="CenterOwner"
         SourceInitialized="Window_OnSourceInitialized">
-    <Grid Margin="16">
+    <Window.Resources>
+        <Style x:Key="HealthFilterChipStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5"
+                                SnapsToDevicePixels="True">
+                            <Grid Background="Transparent">
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"
+                                                  Margin="{TemplateBinding Padding}"
+                                                  RecognizesAccessKey="True">
+                                    <ContentPresenter.Resources>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                            <Setter Property="TextWrapping" Value="NoWrap"/>
+                                        </Style>
+                                    </ContentPresenter.Resources>
+                                </ContentPresenter>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ClassicRowHoverBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelPressedBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HealthActionButtonStyle" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Background" Value="{DynamicResource ClassicCardBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ClassicSurfaceBorderBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                SnapsToDevicePixels="True">
+                            <Grid Background="Transparent">
+                                <Border CornerRadius="6"
+                                        Opacity="0.4"
+                                        IsHitTestVisible="False"
+                                        Background="{DynamicResource ClassicGlassSheenBrush}"/>
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"
+                                                  Margin="{TemplateBinding Padding}"
+                                                  RecognizesAccessKey="True"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelHoverBrush}"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ClassicHoverBorderBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelPressedBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -21,27 +113,27 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <StackPanel>
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="{Binding ProfileName}"
-                           Foreground="{StaticResource AccentBrush}"
-                           FontSize="15"/>
-                <TextBlock Text="  ·  "
-                           Foreground="{StaticResource DisabledTextBrush}"
-                           FontSize="15"/>
-                <TextBlock Text="{Binding ProfileKind}"
-                           Foreground="{StaticResource MutedTextBrush}"
-                           FontSize="15"/>
-            </StackPanel>
+        <StackPanel Orientation="Horizontal" Margin="2,0,0,2">
+            <TextBlock Text="{Binding ProfileName}"
+                       Foreground="{StaticResource AccentBrush}"
+                       FontSize="16"
+                       FontWeight="SemiBold"/>
+            <TextBlock Text="  ·  "
+                       Foreground="{StaticResource DisabledTextBrush}"
+                       FontSize="16"/>
+            <TextBlock Text="{Binding ProfileKind}"
+                       Foreground="{StaticResource MutedTextBrush}"
+                       FontSize="15"
+                       VerticalAlignment="Center"/>
         </StackPanel>
 
         <Border Grid.Row="1"
-                Background="{StaticResource PanelBrush}"
-                BorderBrush="{StaticResource StrokeBrush}"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
                 BorderThickness="1"
-                CornerRadius="6"
-                Padding="10,8"
-                Margin="0,12,0,8">
+                CornerRadius="8"
+                Padding="14,10"
+                Margin="0,12,0,10">
             <Border.Style>
                 <Style TargetType="Border">
                     <Setter Property="Visibility" Value="Visible"/>
@@ -70,7 +162,7 @@
                                TextTrimming="CharacterEllipsis"
                                ToolTip="{Binding StorageStateDisplay}"
                                Visibility="{Binding UsesLinkedWorkspace, Converter={StaticResource BooleanToVisibilityConverter}}"
-                               Margin="0,1,0,0"/>
+                               Margin="0,2,0,0"/>
                 </StackPanel>
 
                 <UniformGrid Grid.Column="1"
@@ -85,7 +177,7 @@
                         <TextBlock Text="{Binding FirstMetricValue}"
                                    FontSize="13"
                                    FontWeight="SemiBold"
-                                   Margin="0,1,0,0"/>
+                                   Margin="0,2,0,0"/>
                     </StackPanel>
                     <StackPanel Margin="0,0,12,0">
                         <TextBlock Text="{Binding SecondMetricTitle}"
@@ -95,7 +187,7 @@
                         <TextBlock Text="{Binding SecondMetricValue}"
                                    FontSize="13"
                                    FontWeight="SemiBold"
-                                   Margin="0,1,0,0"/>
+                                   Margin="0,2,0,0"/>
                     </StackPanel>
                     <StackPanel ToolTip="{Binding ThirdMetricToolTip}">
                         <TextBlock Text="{Binding ThirdMetricTitle}"
@@ -104,7 +196,7 @@
                         <TextBlock Text="{Binding ThirdMetricValue}"
                                    FontSize="13"
                                    FontWeight="SemiBold"
-                                   Margin="0,1,0,0"/>
+                                   Margin="0,2,0,0"/>
                     </StackPanel>
                 </UniformGrid>
 
@@ -113,62 +205,166 @@
                             VerticalAlignment="Center">
                     <Button Content="{x:Static res:Strings.Health_RebuildWorkspace}"
                             Command="{Binding RebuildWorkspaceCommand}"
+                            Style="{StaticResource HealthActionButtonStyle}"
                             Visibility="{Binding UsesLinkedWorkspace, Converter={StaticResource BooleanToVisibilityConverter}}"
                             Margin="0,0,8,0"/>
                     <Button Content="{x:Static res:Strings.Health_MoveWorkspace}"
                             Command="{Binding MoveWorkspaceCommand}"
+                            Style="{StaticResource HealthActionButtonStyle}"
                             Margin="0,0,8,0"/>
                     <Button Content="{x:Static res:Strings.Health_ClearCache}"
                             Command="{Binding ClearWorkspaceCommand}"
+                            Style="{StaticResource HealthActionButtonStyle}"
                             Visibility="{Binding UsesLinkedWorkspace, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                 </StackPanel>
             </Grid>
         </Border>
 
         <Border Grid.Row="2"
-                Background="{StaticResource FieldBackgroundBrush}"
-                BorderBrush="{StaticResource StrokeBrush}"
+                Background="{DynamicResource FieldBackgroundBrush}"
+                BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
                 BorderThickness="1"
-                CornerRadius="6"
-                Padding="12">
+                CornerRadius="8"
+                Padding="14">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-                <StackPanel Margin="0,0,0,8">
-                    <TextBlock Text="{Binding Summary}"
-                               FontSize="15"
-                               FontWeight="SemiBold"/>
-                    <TextBlock Text="{x:Static res:Strings.Health_WarningHint}"
-                               Foreground="{StaticResource MutedTextBrush}"
-                               FontSize="12"
-                               Margin="0,2,0,0"/>
-                </StackPanel>
-                <ListBox Grid.Row="1"
+
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Text="{Binding Summary}"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"/>
+                        <TextBlock Text="{x:Static res:Strings.Health_WarningHint}"
+                                   Foreground="{StaticResource MutedTextBrush}"
+                                   FontSize="11.5"
+                                   Margin="0,2,0,0"/>
+                    </StackPanel>
+
+                    <Border Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Background="{DynamicResource PanelBrush}"
+                            BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="7"
+                            Padding="2">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="{Binding AllButtonContent}"
+                                    Command="{Binding SetHealthFilterCommand}"
+                                    CommandParameter="{x:Static vm:HealthCheckFilter.All}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource HealthFilterChipStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsAllFilterActive}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource ClassicCardBackgroundBrush}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource ClassicHoverBorderBrush}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="{Binding WarningsButtonContent}"
+                                    Command="{Binding SetHealthFilterCommand}"
+                                    CommandParameter="{x:Static vm:HealthCheckFilter.Warnings}"
+                                    Margin="2,0,0,0">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource HealthFilterChipStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsWarningFilterActive}" Value="True">
+                                                <Setter Property="Background" Value="#3A301C"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="{Binding ErrorsButtonContent}"
+                                    Command="{Binding SetHealthFilterCommand}"
+                                    CommandParameter="{x:Static vm:HealthCheckFilter.Errors}"
+                                    Margin="2,0,0,0">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource HealthFilterChipStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsErrorFilterActive}" Value="True">
+                                                <Setter Property="Background" Value="#38221D"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <Border Grid.Row="1"
+                        Height="1"
+                        Background="{DynamicResource ClassicTableDividerBrush}"
+                        Margin="0,0,0,8"/>
+
+                <ListBox Grid.Row="2"
                          ItemsSource="{Binding VisibleChecks}"
+                         Background="Transparent"
                          BorderThickness="0"
                          infrastructure:SmoothScrollBehavior.IsEnabled="True"
                          ScrollViewer.CanContentScroll="False"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
                             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="RowChrome"
+                                                Background="Transparent"
+                                                BorderBrush="{DynamicResource ClassicRowDividerBrush}"
+                                                BorderThickness="0,0,0,1"
+                                                CornerRadius="6"
+                                                Padding="8,7"
+                                                Margin="0,1">
+                                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="RowChrome" Property="Background" Value="{DynamicResource ClassicRowHoverBrush}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="RowChrome" Property="Background" Value="{DynamicResource ModSelectionBrush}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
                         </Style>
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <Grid Margin="2,4">
+                            <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="12"/>
-                                    <ColumnDefinition Width="170"/>
+                                    <ColumnDefinition Width="185"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <Border Width="8"
                                         Height="8"
                                         CornerRadius="4"
                                         VerticalAlignment="Top"
-                                        Margin="0,7,0,0">
+                                        Margin="0,5,0,0">
                                     <Border.Style>
                                         <Style TargetType="Border">
                                             <Setter Property="Background" Value="{StaticResource AccentGreenBrush}"/>
@@ -198,54 +394,42 @@
             </Grid>
         </Border>
 
-        <WrapPanel Grid.Row="3" HorizontalAlignment="Right" Margin="0,14,0,0">
-                <Button Content="{Binding WarningsButtonContent}"
-                        Command="{Binding SetHealthFilterCommand}"
-                        CommandParameter="{x:Static vm:HealthCheckFilter.Warnings}"
-                        Margin="0,0,8,0">
-                    <Button.Style>
-                        <Style TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsWarningFilterActive}" Value="True">
-                                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                                    <Setter Property="FontWeight" Value="SemiBold"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                </Button>
-                <Button Content="{Binding ErrorsButtonContent}"
-                        Command="{Binding SetHealthFilterCommand}"
-                        CommandParameter="{x:Static vm:HealthCheckFilter.Errors}"
-                        Margin="0,0,8,0">
-                    <Button.Style>
-                        <Style TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsErrorFilterActive}" Value="True">
-                                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                                    <Setter Property="FontWeight" Value="SemiBold"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                </Button>
-                <Button Content="{x:Static res:Strings.Common_Refresh}"
-                        Command="{Binding RefreshCommand}"
-                        Margin="0,0,8,0"/>
+        <Grid Grid.Row="3" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <WrapPanel VerticalAlignment="Center">
                 <Button Content="{x:Static res:Strings.Common_Profile}"
                         Command="{Binding OpenProfileCommand}"
+                        Style="{StaticResource HealthActionButtonStyle}"
                         Margin="0,0,8,0"/>
                 <Button Content="{x:Static res:Strings.Health_Saves}"
                         Command="{Binding OpenSavesCommand}"
+                        Style="{StaticResource HealthActionButtonStyle}"
                         Margin="0,0,8,0"/>
                 <Button Content="{x:Static res:Strings.Health_LatestLog}"
                         Command="{Binding OpenLatestLogCommand}"
+                        Style="{StaticResource HealthActionButtonStyle}"
                         Margin="0,0,8,0"/>
                 <Button Content="{x:Static res:Strings.Check_CrashDump}"
                         Command="{Binding OpenCrashDumpCommand}"
+                        Style="{StaticResource HealthActionButtonStyle}"/>
+            </WrapPanel>
+            <StackPanel Grid.Column="1"
+                        Orientation="Horizontal"
+                        VerticalAlignment="Center"
+                        Margin="12,0,0,0">
+                <Button Content="{x:Static res:Strings.Common_Refresh}"
+                        Command="{Binding RefreshCommand}"
+                        Style="{StaticResource HealthActionButtonStyle}"
                         Margin="0,0,8,0"/>
                 <Button Content="{x:Static res:Strings.Health_CopyReport}"
-                        Command="{Binding CopyReportCommand}"/>
-        </WrapPanel>
+                        Command="{Binding CopyReportCommand}"
+                        Style="{DynamicResource PrimaryButtonStyle}"
+                        MinHeight="34"
+                        Padding="14,5"/>
+            </StackPanel>
+        </Grid>
     </Grid>
 </Window>

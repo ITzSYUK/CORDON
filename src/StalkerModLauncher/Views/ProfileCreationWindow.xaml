@@ -14,8 +14,8 @@
         SourceInitialized="Window_OnSourceInitialized">
     <Window.Resources>
         <Style x:Key="ProfileTypeCardStyle" TargetType="RadioButton">
-            <Setter Property="Background" Value="{StaticResource FieldBackgroundBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource StrokeBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource FieldBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ClassicSurfaceBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="MinHeight" Value="80"/>
             <Setter Property="Padding" Value="16"/>
@@ -28,9 +28,9 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
+                                CornerRadius="8"
                                 Padding="{TemplateBinding Padding}">
-                            <Grid VerticalAlignment="Center">
+                            <Grid VerticalAlignment="Center" Background="Transparent">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="30"/>
                                     <ColumnDefinition Width="*"/>
@@ -52,14 +52,14 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Card" Property="Background" Value="{StaticResource PanelHoverBrush}"/>
-                                <Setter TargetName="Card" Property="BorderBrush" Value="#696E54"/>
+                                <Setter TargetName="Card" Property="Background" Value="{DynamicResource ClassicCardBackgroundBrush}"/>
+                                <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource ClassicHoverBorderBrush}"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Card" Property="Background" Value="#303423"/>
-                                <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                                <Setter TargetName="Card" Property="BorderThickness" Value="2"/>
-                                <Setter TargetName="Indicator" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                <Setter TargetName="Card" Property="Background" Value="#272D1F"/>
+                                <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="Card" Property="BorderThickness" Value="1.5"/>
+                                <Setter TargetName="Indicator" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                 <Setter TargetName="IndicatorFill" Property="Opacity" Value="1"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -192,10 +192,10 @@
         </Grid>
 
         <Border Grid.Row="1"
-                Background="{StaticResource PanelBrush}"
-                BorderBrush="{StaticResource StrokeBrush}"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
                 BorderThickness="1"
-                CornerRadius="6"
+                CornerRadius="8"
                 Padding="18"
                 Margin="0,14,0,0">
             <Grid>
@@ -236,7 +236,7 @@
                     <TextBlock Text="{x:Static res:Strings.Creation_ProfileName}"
                                Foreground="{StaticResource MutedTextBrush}"
                                Margin="0,22,0,0"/>
-                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,5,0,0"/>
+                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Style="{DynamicResource ClassicTextBoxStyle}" Margin="0,5,0,0"/>
                     <TextBlock Text="{Binding ProfileTypeDescription}"
                                Foreground="{StaticResource MutedTextBrush}"
                                Margin="0,12,0,0"/>
@@ -273,7 +273,7 @@
                               PreviewDragOver="GamePath_OnPreviewDragOver"
                               PreviewDrop="GamePath_OnPreviewDrop">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <TextBox Text="{Binding GamePath}" IsReadOnly="True"/>
+                            <TextBox Text="{Binding GamePath}" IsReadOnly="True" Style="{DynamicResource ClassicTextBoxStyle}"/>
                             <Button Grid.Column="1" Content="{x:Static res:Strings.Common_ChooseBaseGame}" Command="{Binding BrowseGameCommand}" Margin="8,0,0,0"/>
                         </Grid>
                         <Grid Grid.Row="2"
@@ -290,10 +290,10 @@
                                        FontSize="11"/>
                         </Grid>
                         <Border Grid.Row="3"
-                                Background="{StaticResource FieldBackgroundBrush}"
-                                BorderBrush="{StaticResource StrokeBrush}"
+                                Background="{DynamicResource FieldBackgroundBrush}"
+                                BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="6"
+                                CornerRadius="7"
                                 Padding="0"
                                 Margin="0,0,0,10"
                                 AllowDrop="True"
@@ -379,6 +379,7 @@
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <TextBox Text="{Binding StandalonePath, Mode=OneWay}"
                                      IsReadOnly="True"
+                                     Style="{DynamicResource ClassicTextBoxStyle}"
                                      MinHeight="38"
                                      VerticalContentAlignment="Center"/>
                             <Button Grid.Column="1"
@@ -397,10 +398,10 @@
                         </Style>
                     </ScrollViewer.Style>
                     <StackPanel Margin="0,0,20,0">
-                        <Border Background="{StaticResource CommandPanelBrush}"
-                                BorderBrush="{StaticResource StrokeBrush}"
+                        <Border Background="{DynamicResource ClassicCardBackgroundBrush}"
+                                BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="6"
+                                CornerRadius="7"
                                 Padding="12"
                                 Margin="0,0,0,14">
                             <StackPanel>
@@ -415,14 +416,14 @@
                         <TextBlock Text="{x:Static res:Strings.Creation_Executable}" Foreground="{StaticResource MutedTextBrush}"/>
                         <Grid Margin="0,5,0,14">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <TextBox Text="{Binding ExecutableRelativePath, UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBox Text="{Binding ExecutableRelativePath, UpdateSourceTrigger=PropertyChanged}" Style="{DynamicResource ClassicTextBoxStyle}"/>
                             <Button Grid.Column="1" Content="{x:Static res:Strings.Common_Browse}" Command="{Binding BrowseExecutableCommand}" Margin="8,0,0,0"/>
                         </Grid>
                         <TextBlock Text="{Binding ExecutableDetectionMessage}"
                                    Foreground="{StaticResource AccentBrush}"
                                    Margin="0,-8,0,14"/>
                         <TextBlock Text="{x:Static res:Strings.Creation_LaunchArguments}" Foreground="{StaticResource MutedTextBrush}"/>
-                        <TextBox Text="{Binding LaunchArguments, UpdateSourceTrigger=PropertyChanged}" Margin="0,5,0,14"/>
+                        <TextBox Text="{Binding LaunchArguments, UpdateSourceTrigger=PropertyChanged}" Style="{DynamicResource ClassicTextBoxStyle}" Margin="0,5,0,14"/>
                         <TextBlock Text="{x:Static res:Strings.SettingsProfile_UserData}" Foreground="{StaticResource MutedTextBrush}" Margin="0,0,0,8"/>
                         <StackPanel IsEnabled="{Binding IsOverlay}">
                             <RadioButton Content="{x:Static res:Strings.SettingsProfile_UserDataProfile}" Style="{StaticResource ProfileLaunchRadioButtonStyle}" IsChecked="{Binding UseProfileGameData}" GroupName="CreationData" Margin="0,0,0,5"/>

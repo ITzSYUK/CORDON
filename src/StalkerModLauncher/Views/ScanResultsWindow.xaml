@@ -26,76 +26,70 @@
         </Grid.Resources>
         <TextBlock Grid.Row="0"
                    Text="{x:Static res:Strings.Scan_Prompt}"
-                   FontSize="16"
+                   FontSize="15.5"
                    FontWeight="SemiBold"
-                   Margin="0,0,0,12"/>
+                   Margin="2,0,0,12"/>
 
-        <ListView Grid.Row="1"
-                  x:Name="ModsListView"
-                  BorderBrush="{StaticResource StrokeBrush}"
-                  BorderThickness="1"
-                  Background="{StaticResource FieldBackgroundBrush}"
-                  ScrollViewer.CanContentScroll="False"
-                  SelectionMode="Multiple"
-                  SelectionChanged="ModsListView_SelectionChanged">
-            <ListView.Resources>
-                <Style TargetType="GridViewColumnHeader">
-                    <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
-                    <Setter Property="BorderBrush" Value="{StaticResource StrokeBrush}"/>
-                    <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-                    <Setter Property="Padding" Value="6,4"/>
-                    <Setter Property="IsHitTestVisible" Value="False"/>
-                    <Setter Property="Focusable" Value="False"/>
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="GridViewColumnHeader">
-                                <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </Style>
-            </ListView.Resources>
-            <ListView.View>
-                <GridView>
-                    <GridViewColumn Width="28">
-                        <GridViewColumn.CellTemplate>
-                            <DataTemplate>
-                                <Image Width="16"
-                                       Height="16"
-                                       Margin="0"
-                                       VerticalAlignment="Center"
-                                       HorizontalAlignment="Center"
-                                       Source="{Binding IsSelected, Converter={StaticResource BoolToRadiationConverter}}"/>
-                            </DataTemplate>
-                        </GridViewColumn.CellTemplate>
-                    </GridViewColumn>
-                    <GridViewColumn Header="{x:Static res:Strings.Scan_Name}" Width="250"
-                                    DisplayMemberBinding="{Binding Name}"/>
-                    <GridViewColumn Header="{x:Static res:Strings.Scan_Detected}" Width="130"
-                                    DisplayMemberBinding="{Binding DetectedBy}"/>
-                    <GridViewColumn Header="{x:Static res:Strings.Scan_Path}" Width="440"
-                                    DisplayMemberBinding="{Binding Path}"/>
-                </GridView>
-            </ListView.View>
-        </ListView>
+        <Border Grid.Row="1"
+                Background="{DynamicResource FieldBackgroundBrush}"
+                BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="4,2,4,4"
+                ClipToBounds="True">
+            <ListView x:Name="ModsListView"
+                      BorderThickness="0"
+                      Background="Transparent"
+                      ScrollViewer.CanContentScroll="False"
+                      SelectionMode="Multiple"
+                      SelectionChanged="ModsListView_SelectionChanged">
+                <ListView.View>
+                    <GridView AllowsColumnReorder="False"
+                              ColumnHeaderContainerStyle="{DynamicResource ClassicGridViewColumnHeaderStyle}">
+                        <GridViewColumn Width="34">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Image Width="16"
+                                           Height="16"
+                                           Margin="0"
+                                           VerticalAlignment="Center"
+                                           HorizontalAlignment="Center"
+                                           Source="{Binding IsSelected, Converter={StaticResource BoolToRadiationConverter}}"/>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        <GridViewColumn Header="{x:Static res:Strings.Scan_Name}" Width="250"
+                                        HeaderContainerStyle="{DynamicResource ClassicGridViewColumnHeaderLeftStyle}"
+                                        DisplayMemberBinding="{Binding Name}"/>
+                        <GridViewColumn Header="{x:Static res:Strings.Scan_Detected}" Width="130"
+                                        HeaderContainerStyle="{DynamicResource ClassicGridViewColumnHeaderLeftStyle}"
+                                        DisplayMemberBinding="{Binding DetectedBy}"/>
+                        <GridViewColumn Header="{x:Static res:Strings.Scan_Path}" Width="430"
+                                        HeaderContainerStyle="{DynamicResource ClassicGridViewColumnHeaderLastLeftStyle}"
+                                        DisplayMemberBinding="{Binding Path}"/>
+                    </GridView>
+                </ListView.View>
+            </ListView>
+        </Border>
 
         <StackPanel Grid.Row="2"
                     Orientation="Horizontal"
                     HorizontalAlignment="Right"
                     Margin="0,12,0,0">
-            <Button Content="{x:Static res:Strings.Scan_AddSelected}"
-                    Click="AddButton_Click"
-                    IsDefault="True"
-                    Margin="0,0,8,0"
-                    MinWidth="140"
-                    Padding="12,6"/>
             <Button Content="{x:Static res:Strings.Common_Cancel}"
                     Click="CancelButton_Click"
                     IsCancel="True"
-                    MinWidth="80"
+                    MinWidth="96"
+                    MinHeight="36"
+                    Margin="0,0,8,0"
                     Padding="12,6"/>
+            <Button Content="{x:Static res:Strings.Scan_AddSelected}"
+                    Click="AddButton_Click"
+                    Style="{DynamicResource PrimaryButtonStyle}"
+                    IsDefault="True"
+                    MinWidth="148"
+                    MinHeight="36"
+                    Padding="16,6"/>
         </StackPanel>
     </Grid>
 </Window>
