@@ -24,6 +24,7 @@ namespace
 std::vector<DWORD> testIds;
 bool failQuery = false;
 bool failRead = false;
+int simulateProcessListGrowthCalls = 0;
 int elevationRequests = 0;
 constexpr wchar_t TestElevationVariable[] = L"CORDON_TEST_ELEVATED_HOST";
 
@@ -73,6 +74,12 @@ BOOL WINAPI testProcessList(size_t* count, LPDWORD ids)
     return FALSE;
   }
   if (ids != nullptr) {
+    if (simulateProcessListGrowthCalls > 0) {
+      --simulateProcessListGrowthCalls;
+      *count = testIds.size() + 32;
+      SetLastError(ERROR_INSUFFICIENT_BUFFER);
+      return FALSE;
+    }
     std::copy_n(testIds.begin(), (std::min)(*count, testIds.size()), ids);
   }
   *count = testIds.size();
@@ -174,6 +181,41 @@ int wmain(int argc, wchar_t* argv[])
     const std::string contents((std::istreambuf_iterator<char>(input)), {});
     input.close();
     require(contents == "123\n789\n", "Changed PID set must be retried and written");
+
+    simulateProcessListGrowthCalls = 1;
+    testIds = {789, 999};
+    publishProcessIds(list);
+    require(list.published == std::vector<DWORD>({789, 999}), "Growing process list must succeed on retry");
+
+    // Verify invalid mapping kind is rejected when reading configuration.
+    {
+      const auto badKindPath = root / L"bad-kind.bin";
+      std::ofstream badConfig(badKindPath, std::ios::binary);
+      const auto writeU32 = [&](std::uint32_t v) { badConfig.write(reinterpret_cast<const char*>(&v), sizeof(v)); };
+      const auto writeU8 = [&](std::uint8_t v) { badConfig.write(reinterpret_cast<const char*>(&v), sizeof(v)); };
+      const auto writeStr = [&](const char* s) {
+        const auto len = static_cast<std::uint32_t>(std::strlen(s));
+        writeU32(len);
+        badConfig.write(s, len);
+      };
+      writeU32(ConfigMagicV4);
+      writeStr("inst");
+      writeStr("C:\\game\\xr.exe");
+      writeStr("");
+      writeStr("C:\\game");
+      writeStr("");
+      writeU8(1);
+      writeU8(0);
+      writeU32(1);
+      writeU32(99);
+      writeU32(0);
+      writeStr("C:\\src");
+      writeStr("C:\\dst");
+      badConfig.close();
+      bool threwInvalidKind = false;
+      try { readConfig(badKindPath); } catch (const std::runtime_error&) { threwInvalidKind = true; }
+      require(threwInvalidKind, "Unsupported mapping kind must throw");
+    }
 
     testIds.clear();
     publishProcessIds(list);

@@ -79,7 +79,8 @@ public sealed class AppServices : IDisposable
             ProfileManager,
             LaunchPreflightService,
             ApplicationLogService,
-            StartupRegistrationService);
+            StartupRegistrationService,
+            ownsSharedServices: false);
     }
 
     public void Dispose()
@@ -90,7 +91,10 @@ public sealed class AppServices : IDisposable
         }
 
         _disposed = true;
+        LaunchCoordinator.Dispose();
         ApProCatalogService.Dispose();
+        LauncherUpdateService.Dispose();
         SettingsStore.Dispose();
+        ApplicationLogService.Dispose();
     }
 }

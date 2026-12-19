@@ -25,6 +25,7 @@ internal static class ProfileShaderCacheSeeder
         }
 
         var destinationRoot = Path.Combine(profileDataPath, "shaders_cache");
+        FileSystemSafety.EnsureNoDirectoryLinks(destinationRoot);
         var copied = 0;
         var failed = 0;
 
@@ -38,30 +39,34 @@ internal static class ProfileShaderCacheSeeder
 
             try
             {
-                if (File.Exists(destination))
+                var destinationDirectory = Path.GetDirectoryName(destination)!;
+                FileSystemSafety.EnsureNoDirectoryLinks(destinationDirectory);
+                if (Path.Exists(destination))
                 {
-                    continue;
+                    if (FileSystemSafety.IsReparsePoint(destination))
+                    {
+                        throw new IOException(LocalizedText.Format(Strings.Copy_ThroughLinkForbiddenFormat, destination));
+                    }
+
+                    if (File.Exists(destination))
+                    {
+                        continue;
+                    }
                 }
 
-                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                Directory.CreateDirectory(destinationDirectory);
                 var temporary = destination + $".launcher-{Guid.NewGuid():N}.tmp";
                 try
                 {
                     File.Copy(source.FullPath, temporary, overwrite: false);
-                    File.SetAttributes(temporary, File.GetAttributes(temporary) & ~FileAttributes.ReadOnly);
-                    if (File.Exists(destination))
-                    {
-                        File.SetAttributes(destination, File.GetAttributes(destination) & ~FileAttributes.ReadOnly);
-                    }
-
+                    FileSystemSafety.ClearReadOnlyAttribute(temporary);
+                    FileSystemSafety.PrepareOverwriteTarget(destination);
                     File.Move(temporary, destination, overwrite: true);
+                    FileSystemSafety.ClearReadOnlyAttribute(destination);
                 }
                 finally
                 {
-                    if (File.Exists(temporary))
-                    {
-                        File.Delete(temporary);
-                    }
+                    FileSystemSafety.DeleteFileSafely(temporary);
                 }
 
                 copied++;
@@ -118,8 +123,13 @@ internal static class ProfileShaderCacheSeeder
     {
         foreach (var appDataRoot in ProfileAppDataSourceLocator.EnumerateRoots(layer))
         {
+            if (FileSystemSafety.IsReparsePoint(appDataRoot))
+            {
+                continue;
+            }
+
             var cacheRoot = Path.Combine(appDataRoot, "shaders_cache");
-            if (Directory.Exists(cacheRoot))
+            if (Directory.Exists(cacheRoot) && !FileSystemSafety.IsReparsePoint(cacheRoot))
             {
                 yield return cacheRoot;
                 yield break;

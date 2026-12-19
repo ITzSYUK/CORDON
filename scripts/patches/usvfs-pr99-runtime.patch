@@ -6,12 +6,16 @@ index c60feb2..25299d7 100644
 +#define STATUS_NOT_IMPLEMENTED ((NTSTATUS)0xC0000002L)
 +#define STATUS_INVALID_INFO_CLASS ((NTSTATUS)0xC0000003L)
 diff --git a/src/usvfs_dll/hooks/directory_scan.cpp b/src/usvfs_dll/hooks/directory_scan.cpp
-index 7728125..e7b917c 100644
+index 7728125..ee093e8 100644
 --- a/src/usvfs_dll/hooks/directory_scan.cpp
 +++ b/src/usvfs_dll/hooks/directory_scan.cpp
-@@ -31,0 +32 @@
+@@ -4,0 +5 @@
++#include <atomic>
+@@ -14,0 +16 @@
++#include <string>
+@@ -31,0 +34 @@
 +#include "internal_io.h"
-@@ -92,22 +92,0 @@ private:
+@@ -92,22 +94,0 @@ private:
 -// Marks the calling thread as doing I/O of the scan itself while it lives: the
 -// NtOpenFile and NtClose hooks then pass the calls straight to ntdll, so that the
 -// handles of the scan are neither rerouted nor tracked, and their opening and closing
@@ -34,54 +38,291 @@ index 7728125..e7b917c 100644
 -
 -thread_local int InternalIoScope::s_depth = 0;
 -
-@@ -463,0 +443,37 @@ std::optional<DirectoryRecord> NativeDirectoryReader::next()
-+std::once_flag directoryClassProbeOnce;
-+std::array<bool, 4> unavailableDirectoryClasses{};
+@@ -463,0 +445,274 @@ std::optional<DirectoryRecord> NativeDirectoryReader::next()
++constexpr size_t NEW_DIRECTORY_CLASS_COUNT = 4;
 +
-+bool isDirectoryClassUnavailable(FILE_INFORMATION_CLASS informationClass)
++enum class DirectoryClassSupportState : std::uint8_t
 +{
-+  if (informationClass < FileId64ExtdDirectoryInformation ||
-+      informationClass > FileIdAllExtdBothDirectoryInformation) {
-+    return false;
++  Unknown     = 0,
++  Available   = 1,
++  Unavailable = 2,
++};
++
++using DirectoryClassSupport =
++    std::array<DirectoryClassSupportState, NEW_DIRECTORY_CLASS_COUNT>;
++
++class SharedSrwLockGuard
++{
++public:
++  explicit SharedSrwLockGuard(SRWLOCK& lock) noexcept : m_lock(lock)
++  {
++    ::AcquireSRWLockShared(&m_lock);
 +  }
-+  // Probe only the newer kernel classes, once, using handles independent of callers.
-+  std::call_once(directoryClassProbeOnce, [] {
-+    WCHAR systemDirectory[MAX_PATH];
-+    const UINT length = ::GetSystemDirectoryW(systemDirectory, MAX_PATH);
-+    if (length == 0 || length >= MAX_PATH) {
-+      return;
++  ~SharedSrwLockGuard() { ::ReleaseSRWLockShared(&m_lock); }
++  SharedSrwLockGuard(const SharedSrwLockGuard&)            = delete;
++  SharedSrwLockGuard& operator=(const SharedSrwLockGuard&) = delete;
++
++private:
++  SRWLOCK& m_lock;
++};
++
++class ExclusiveSrwLockGuard
++{
++public:
++  explicit ExclusiveSrwLockGuard(SRWLOCK& lock) noexcept : m_lock(lock)
++  {
++    ::AcquireSRWLockExclusive(&m_lock);
++  }
++  ~ExclusiveSrwLockGuard() { ::ReleaseSRWLockExclusive(&m_lock); }
++  ExclusiveSrwLockGuard(const ExclusiveSrwLockGuard&)            = delete;
++  ExclusiveSrwLockGuard& operator=(const ExclusiveSrwLockGuard&) = delete;
++
++private:
++  SRWLOCK& m_lock;
++};
++
++struct DirectoryClassSupportCache
++{
++  ~DirectoryClassSupportCache()
++  {
++    const ExclusiveSrwLockGuard guard(lock);
++    alive.store(false, std::memory_order_release);
++    byRoot.clear();
++  }
++
++  SRWLOCK lock = SRWLOCK_INIT;
++  std::atomic<bool> alive{true};
++  std::unordered_map<std::wstring, DirectoryClassSupport> byRoot;
++};
++
++DirectoryClassSupportCache directoryClassSupportCache;
++
++struct DirectoryProbeTarget
++{
++  std::wstring cacheKey;
++  std::wstring primaryPath;
++  std::wstring fallbackPath;
++};
++
++std::wstring foldVolumeKey(std::wstring_view path)
++{
++  std::wstring folded;
++  folded.reserve(path.size());
++  for (const WCHAR ch : path) {
++    if (ch >= L'a' && ch <= L'z') {
++      folded.push_back(static_cast<WCHAR>(ch - (L'a' - L'A')));
++    } else if (ch >= 0x80) {
++      folded.push_back(RtlUpcaseUnicodeChar(ch));
++    } else {
++      folded.push_back(ch);
 +    }
-+    std::vector<std::byte> buffer;
-+    for (size_t index = 0; index < unavailableDirectoryClasses.size(); ++index) {
-+      OpenedDirectory directory = openScanDirectory(systemDirectory);
-+      if (!directory.handle.isValid()) {
-+        break;
-+      }
-+      const auto probeClass =
-+          static_cast<FILE_INFORMATION_CLASS>(FileId64ExtdDirectoryInformation + index);
-+      NativeDirectoryReader reader(std::move(directory.handle),
-+                                   *findDirectoryRecordLayout(probeClass), std::nullopt,
-+                                   buffer);
-+      reader.next();
-+      unavailableDirectoryClasses[index] =
-+          reader.endStatus() == STATUS_INVALID_INFO_CLASS ||
-+          reader.endStatus() == STATUS_NOT_IMPLEMENTED;
-+    }
-+  });
-+  return unavailableDirectoryClasses[informationClass -
-+                                     FileId64ExtdDirectoryInformation];
++  }
++  return folded;
 +}
 +
-@@ -557,0 +574,4 @@ void SourceDirectory::read(const DirectoryRecordLayout& layout,
++bool startsWithAsciiCaseInsensitive(std::wstring_view text, std::wstring_view prefix)
++{
++  if (text.size() < prefix.size()) {
++    return false;
++  }
++  for (size_t i = 0; i < prefix.size(); ++i) {
++    WCHAR a = text[i];
++    WCHAR b = prefix[i];
++    if (a >= L'a' && a <= L'z') {
++      a = static_cast<WCHAR>(a - (L'a' - L'A'));
++    }
++    if (b >= L'a' && b <= L'z') {
++      b = static_cast<WCHAR>(b - (L'a' - L'A'));
++    }
++    if (a != b) {
++      return false;
++    }
++  }
++  return true;
++}
++
++std::wstring extractVolumeRoot(std::wstring_view finalPath)
++{
++  constexpr std::wstring_view VOLUME_PREFIX   = L"\\\\?\\Volume{";
++  constexpr std::wstring_view UNC_PREFIX      = L"\\\\?\\UNC\\";
++  constexpr std::wstring_view EXTENDED_PREFIX = L"\\\\?\\";
++
++  if (startsWithAsciiCaseInsensitive(finalPath, VOLUME_PREFIX)) {
++    const size_t closeBrace = finalPath.find(L'}', VOLUME_PREFIX.size());
++    if (closeBrace != std::wstring_view::npos) {
++      std::wstring root(finalPath.substr(0, closeBrace + 1));
++      root.push_back(L'\\');
++      return root;
++    }
++  }
++  if (startsWithAsciiCaseInsensitive(finalPath, UNC_PREFIX)) {
++    const size_t serverEnd = finalPath.find(L'\\', UNC_PREFIX.size());
++    if (serverEnd != std::wstring_view::npos) {
++      const size_t shareEnd = finalPath.find(L'\\', serverEnd + 1);
++      const size_t length =
++          shareEnd == std::wstring_view::npos ? finalPath.size() : shareEnd;
++      std::wstring root(finalPath.substr(0, length));
++      root.push_back(L'\\');
++      return root;
++    }
++  }
++  if (startsWithAsciiCaseInsensitive(finalPath, EXTENDED_PREFIX) &&
++      finalPath.size() >= EXTENDED_PREFIX.size() + 2 &&
++      finalPath[EXTENDED_PREFIX.size() + 1] == L':') {
++    std::wstring root(finalPath.substr(0, EXTENDED_PREFIX.size() + 2));
++    root.push_back(L'\\');
++    return root;
++  }
++  if (finalPath.starts_with(L"\\\\")) {
++    const size_t serverEnd = finalPath.find(L'\\', 2);
++    if (serverEnd != std::wstring_view::npos) {
++      const size_t shareEnd = finalPath.find(L'\\', serverEnd + 1);
++      const size_t length =
++          shareEnd == std::wstring_view::npos ? finalPath.size() : shareEnd;
++      std::wstring root(finalPath.substr(0, length));
++      root.push_back(L'\\');
++      return root;
++    }
++  }
++  if (finalPath.size() >= 2 && finalPath[1] == L':') {
++    std::wstring root(finalPath.substr(0, 2));
++    root.push_back(L'\\');
++    return root;
++  }
++  return std::wstring(finalPath);
++}
++
++std::optional<std::wstring> queryFinalPath(HANDLE handle, DWORD flags)
++{
++  const InternalIoScope internal;
++  std::array<WCHAR, MAX_PATH> stackBuffer{};
++  const DWORD needed = ::GetFinalPathNameByHandleW(
++      handle, stackBuffer.data(), static_cast<DWORD>(stackBuffer.size()), flags);
++  if (needed == 0) {
++    return std::nullopt;
++  }
++  if (needed < stackBuffer.size()) {
++    return std::wstring(stackBuffer.data(), needed);
++  }
++  std::wstring heapBuffer(needed, L'\0');
++  const DWORD actual = ::GetFinalPathNameByHandleW(
++      handle, heapBuffer.data(), static_cast<DWORD>(heapBuffer.size()), flags);
++  if (actual == 0 || actual >= heapBuffer.size()) {
++    return std::nullopt;
++  }
++  heapBuffer.resize(actual);
++  return heapBuffer;
++}
++
++std::optional<DirectoryProbeTarget> resolveDirectoryProbeTarget(HANDLE handle)
++{
++  const std::array<DWORD, 3> flagAttempts{
++      FILE_NAME_NORMALIZED | VOLUME_NAME_GUID,
++      FILE_NAME_NORMALIZED | VOLUME_NAME_DOS,
++      FILE_NAME_OPENED | VOLUME_NAME_DOS,
++  };
++  for (const DWORD flags : flagAttempts) {
++    if (std::optional<std::wstring> finalPath = queryFinalPath(handle, flags)) {
++      std::wstring root = extractVolumeRoot(*finalPath);
++      std::wstring key  = foldVolumeKey(root);
++      return DirectoryProbeTarget{std::move(key), std::move(root), std::move(*finalPath)};
++    }
++  }
++  WCHAR systemDirectory[MAX_PATH];
++  const UINT length = ::GetSystemDirectoryW(systemDirectory, MAX_PATH);
++  if (length == 0 || length >= MAX_PATH) {
++    return std::nullopt;
++  }
++  std::wstring fallbackDir(systemDirectory, length);
++  return DirectoryProbeTarget{L"<system>", fallbackDir, {}};
++}
++
++std::optional<bool> probeDirectoryClassOnTarget(const DirectoryProbeTarget& target,
++                                                FILE_INFORMATION_CLASS informationClass)
++{
++  const std::optional<DirectoryRecordLayout> layout =
++      findDirectoryRecordLayout(informationClass);
++  if (!layout) {
++    return false;
++  }
++  OpenedDirectory directory = openScanDirectory(target.primaryPath);
++  if (!directory.handle.isValid() && !target.fallbackPath.empty()) {
++    directory = openScanDirectory(target.fallbackPath);
++  }
++  if (!directory.handle.isValid()) {
++    return std::nullopt;
++  }
++  std::vector<std::byte> buffer;
++  NativeDirectoryReader reader(std::move(directory.handle), *layout, std::nullopt,
++                               buffer);
++  reader.next();
++  const NTSTATUS endStatus = reader.endStatus();
++  return endStatus == STATUS_INVALID_INFO_CLASS || endStatus == STATUS_NOT_IMPLEMENTED;
++}
++
++bool isDirectoryClassUnavailable(const DirectoryQuery& query)
++{
++  if (query.informationClass < FileId64ExtdDirectoryInformation ||
++      query.informationClass > FileIdAllExtdBothDirectoryInformation) {
++    return false;
++  }
++  if (!directoryClassSupportCache.alive.load(std::memory_order_acquire)) {
++    return false;
++  }
++  PreserveGetLastError preserve;
++  const size_t classIndex =
++      static_cast<size_t>(query.informationClass - FileId64ExtdDirectoryInformation);
++
++  const std::optional<DirectoryProbeTarget> target =
++      resolveDirectoryProbeTarget(query.handle);
++  if (!target) {
++    return false;
++  }
++
++  {
++    const SharedSrwLockGuard guard(directoryClassSupportCache.lock);
++    if (!directoryClassSupportCache.alive.load(std::memory_order_acquire)) {
++      return false;
++    }
++    const auto it = directoryClassSupportCache.byRoot.find(target->cacheKey);
++    if (it != directoryClassSupportCache.byRoot.end()) {
++      const DirectoryClassSupportState cached = it->second[classIndex];
++      if (cached != DirectoryClassSupportState::Unknown) {
++        return cached == DirectoryClassSupportState::Unavailable;
++      }
++    }
++  }
++
++  // Probe the volume using a caller-independent handle without holding the cache lock.
++  const std::optional<bool> probedUnavailable =
++      probeDirectoryClassOnTarget(*target, query.informationClass);
++  if (!probedUnavailable) {
++    return false;
++  }
++
++  const ExclusiveSrwLockGuard guard(directoryClassSupportCache.lock);
++  if (!directoryClassSupportCache.alive.load(std::memory_order_acquire)) {
++    return *probedUnavailable;
++  }
++  DirectoryClassSupport& support =
++      directoryClassSupportCache.byRoot[target->cacheKey];
++  if (support[classIndex] == DirectoryClassSupportState::Unknown) {
++    support[classIndex] = *probedUnavailable ? DirectoryClassSupportState::Unavailable
++                                             : DirectoryClassSupportState::Available;
++  }
++  return support[classIndex] == DirectoryClassSupportState::Unavailable;
++}
++
+@@ -557,0 +813,4 @@ void SourceDirectory::read(const DirectoryRecordLayout& layout,
 +      // All requested records are cached; skip the irrelevant tail of the directory.
 +      if (m_recordPlaces.size() == m_fileNames.size()) {
 +        return;
 +      }
-@@ -1179,0 +1200,3 @@ std::optional<std::string_view> findForwardingReason(const DirectoryQuery& query
-+  if (isDirectoryClassUnavailable(query.informationClass)) {
+@@ -1179,0 +1439,3 @@ std::optional<std::string_view> findForwardingReason(const DirectoryQuery& query
++  if (isDirectoryClassUnavailable(query)) {
 +    return "the kernel does not support the information class";
 +  }
-@@ -1194,23 +1216,0 @@ std::optional<std::string_view> findForwardingReason(const DirectoryQuery& query
+@@ -1194,23 +1455,0 @@ std::optional<std::string_view> findForwardingReason(const DirectoryQuery& query
 -// Logs a query on a directory of the redirection tree that goes straight to ntdll, as
 -// the caller then lists none of its virtual entries. Logged as debug, once per query,
 -// since FindNextFile repeats the query flags of FindFirstFileEx on every query; only
@@ -105,22 +346,21 @@ index 7728125..e7b917c 100644
 -      .addParam("forwarded", reason);
 -}
 -
-@@ -1260 +1260 @@ NTSTATUS queryDirectory(const DirectoryQuery& query)
+@@ -1260 +1499 @@ NTSTATUS queryDirectory(const DirectoryQuery& query)
 -    logForwardedQuery(query, *reason);
 +    // Logging uses compiler TLS; forwarded queries must also work without it.
 diff --git a/src/usvfs_dll/hooks/internal_io.h b/src/usvfs_dll/hooks/internal_io.h
 new file mode 100644
-index 0000000..08772cd
+index 0000000..c299311
 --- /dev/null
 +++ b/src/usvfs_dll/hooks/internal_io.h
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,98 @@
 +#pragma once
 +
 +#include "../hookcontext.h"
 +#include <Windows.h>
-+#include <exception>
++#include <atomic>
 +#include <new>
-+#include <utility>
 +
 +// Suppress rerouting of the directory scanner's own opens and closes, per thread.
 +class InternalIoScope
@@ -129,21 +369,30 @@ index 0000000..08772cd
 +  InternalIoScope()
 +  {
 +    PreserveGetLastError preserve;
-+    if (s_slot.index == TLS_OUT_OF_INDEXES) {
++    const DWORD slotIndex = s_slot.activeIndex();
++    if (slotIndex == TLS_OUT_OF_INDEXES) {
++      if (s_slot.freed.load(std::memory_order_acquire)) {
++        return;
++      }
 +      throw std::bad_alloc();
 +    }
-+    m_previous = ::TlsGetValue(s_slot.index);
-+    if (!::TlsSetValue(s_slot.index, reinterpret_cast<void*>(1))) {
++    m_previous = ::TlsGetValue(slotIndex);
++    if (!::TlsSetValue(slotIndex, reinterpret_cast<void*>(1))) {
 +      throw std::bad_alloc();
 +    }
++    m_active = true;
 +  }
 +
 +  ~InternalIoScope()
 +  {
++    if (!m_active) {
++      return;
++    }
 +    PreserveGetLastError preserve;
-+    // Restore an already populated slot: no allocation or thread cleanup is needed.
-+    if (!::TlsSetValue(s_slot.index, m_previous)) {
-+      std::terminate();
++    const DWORD slotIndex = s_slot.activeIndex();
++    if (slotIndex != TLS_OUT_OF_INDEXES) {
++      // Best-effort restore: never abort during DLL_PROCESS_DETACH after TlsFree.
++      (void)::TlsSetValue(slotIndex, m_previous);
 +    }
 +  }
 +
@@ -153,33 +402,54 @@ index 0000000..08772cd
 +  static bool isActive()
 +  {
 +    PreserveGetLastError preserve;
-+    return s_slot.index != TLS_OUT_OF_INDEXES && ::TlsGetValue(s_slot.index) != nullptr;
++    const DWORD slotIndex = s_slot.activeIndex();
++    return slotIndex != TLS_OUT_OF_INDEXES && ::TlsGetValue(slotIndex) != nullptr;
 +  }
 +
 +private:
++  friend struct InternalIoScopeTestAccess;
++
 +  // Some native threads have no compiler TLS vector; Win32 TLS does not use it.
 +  struct Slot
 +  {
 +    Slot()
 +    {
 +      PreserveGetLastError preserve;
-+      index = ::TlsAlloc();
++      index.store(::TlsAlloc(), std::memory_order_release);
 +    }
 +
 +    ~Slot()
 +    {
 +      PreserveGetLastError preserve;
-+      if (index != TLS_OUT_OF_INDEXES) {
-+        ::TlsFree(std::exchange(index, TLS_OUT_OF_INDEXES));
++      release();
++    }
++
++    void release() noexcept
++    {
++      freed.store(true, std::memory_order_release);
++      const DWORD current =
++          index.exchange(TLS_OUT_OF_INDEXES, std::memory_order_acq_rel);
++      if (current != TLS_OUT_OF_INDEXES) {
++        ::TlsFree(current);
 +      }
 +    }
 +
-+    DWORD index = TLS_OUT_OF_INDEXES;
++    DWORD activeIndex() const noexcept
++    {
++      if (freed.load(std::memory_order_acquire)) {
++        return TLS_OUT_OF_INDEXES;
++      }
++      return index.load(std::memory_order_acquire);
++    }
++
++    std::atomic<DWORD> index{TLS_OUT_OF_INDEXES};
++    std::atomic<bool> freed{false};
 +  };
 +
 +  static Slot s_slot;
 +  // Each nested scope restores the outer scope's flag.
 +  void* m_previous = nullptr;
++  bool m_active    = false;
 +};
 +
 +inline InternalIoScope::Slot InternalIoScope::s_slot;
@@ -192,21 +462,45 @@ index 8aac638..2b9de11 100644
 +add_executable(tvfs_test main.cpp directory_enumeration.cpp internal_io_test.cpp)
 diff --git a/test/tvfs_test/internal_io_test.cpp b/test/tvfs_test/internal_io_test.cpp
 new file mode 100644
-index 0000000..4c5a3ac
+index 0000000..b980178
 --- /dev/null
 +++ b/test/tvfs_test/internal_io_test.cpp
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,272 @@
 +#include "pch.h"
 +
 +#include "tvfs_test.h"
++#include <atomic>
++#include <filesystem>
 +#include <gtest/gtest.h>
 +#include <hookcontext.h>
 +#include <hooks/internal_io.h>
 +#include <memory>
++#include <string>
 +#include <thread>
++
++struct InternalIoScopeTestAccess
++{
++  static void releaseSlot() noexcept { InternalIoScope::s_slot.release(); }
++
++  static void restoreFreshSlot() noexcept
++  {
++    const DWORD current = InternalIoScope::s_slot.index.exchange(
++        ::TlsAlloc(), std::memory_order_acq_rel);
++    if (current != TLS_OUT_OF_INDEXES) {
++      ::TlsFree(current);
++    }
++    InternalIoScope::s_slot.freed.store(false, std::memory_order_release);
++  }
++};
 +
 +namespace
 +{
++
++class SlotTeardownGuard
++{
++public:
++  ~SlotTeardownGuard() { InternalIoScopeTestAccess::restoreFreshSlot(); }
++};
 +
 +__declspec(noinline) bool exerciseScope(void* context)
 +{
@@ -368,4 +662,79 @@ index 0000000..4c5a3ac
 +    }
 +  }
 +  ::CloseHandle(directory);
++}
++
++TEST(InternalIoScopeTest, DestroysAndEntersSafelyAfterSlotTeardown)
++{
++  constexpr DWORD SENTINEL = 0x12345678;
++  SlotTeardownGuard teardownGuard;
++  {
++    const InternalIoScope activeBeforeTeardown;
++    ASSERT_TRUE(InternalIoScope::isActive());
++    InternalIoScopeTestAccess::releaseSlot();
++    EXPECT_FALSE(InternalIoScope::isActive());
++    ::SetLastError(SENTINEL);
++    {
++      const InternalIoScope enteredDuringTeardown;
++      EXPECT_FALSE(InternalIoScope::isActive());
++    }
++    EXPECT_EQ(SENTINEL, ::GetLastError());
++    ::SetLastError(SENTINEL);
++  }
++  EXPECT_EQ(SENTINEL, ::GetLastError());
++  EXPECT_FALSE(InternalIoScope::isActive());
++}
++
++TEST_F(USVFSTest, DirectoryClassProbeCachesAcrossDirectoriesWithoutStaticTls)
++{
++  auto params = defaultUsvfsParams();
++  std::unique_ptr<usvfs::HookContext> ctx(
++      usvfsCreateHookContext(*params, ::GetModuleHandle(nullptr)));
++
++  WCHAR tempRoot[MAX_PATH];
++  const DWORD tempLen = ::GetTempPathW(MAX_PATH, tempRoot);
++  ASSERT_GT(tempLen, 0u);
++  ASSERT_LT(tempLen, static_cast<DWORD>(MAX_PATH));
++
++  const std::filesystem::path probeDir =
++      std::filesystem::path(tempRoot) / L"usvfs_dir_probe_test";
++  std::filesystem::create_directories(probeDir);
++
++  for (const std::wstring& path : {std::wstring(L"C:\\Windows"), probeDir.wstring()}) {
++    HANDLE directory = ::CreateFileW(path.c_str(), FILE_LIST_DIRECTORY,
++                                     FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
++                                     OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
++    ASSERT_NE(INVALID_HANDLE_VALUE, directory);
++    alignas(8) std::byte buffer[0x1000];
++    IO_STATUS_BLOCK status;
++    for (const auto informationClass : {
++             FileId64ExtdDirectoryInformation,
++             FileId64ExtdBothDirectoryInformation,
++             FileIdAllExtdDirectoryInformation,
++             FileIdAllExtdBothDirectoryInformation,
++             FileStandardInformation,
++         }) {
++      for (const bool isEx : {false, true}) {
++        SCOPED_TRACE(testing::Message()
++                     << "class " << static_cast<int>(informationClass) << ", Ex "
++                     << isEx);
++        const NTSTATUS expected =
++            isEx ? ::NtQueryDirectoryFileEx(directory, nullptr, nullptr, nullptr,
++                                            &status, buffer, sizeof(buffer),
++                                            informationClass, SL_RESTART_SCAN, nullptr)
++                 : ::NtQueryDirectoryFile(directory, nullptr, nullptr, nullptr, &status,
++                                          buffer, sizeof(buffer), informationClass,
++                                          FALSE, nullptr, TRUE);
++        DirectoryProbe probe{directory, expected, informationClass, isEx};
++        bool matched          = false;
++        const DWORD exception =
++            exerciseWithoutStaticTls(queryNewDirectoryClass, &probe, &matched);
++        EXPECT_EQ(0u, exception);
++        EXPECT_TRUE(matched);
++      }
++    }
++    ::CloseHandle(directory);
++  }
++  std::error_code ec;
++  std::filesystem::remove_all(probeDir, ec);
 +}

@@ -88,4 +88,44 @@ public sealed class WorkspaceFileStrategyTests
     {
         Assert.False(WorkspaceFileStrategy.MustCopy(path));
     }
+
+    [Theory]
+    [InlineData("ReShade.ini")]
+    [InlineData("bin_x64/ReShadePreset.ini")]
+    [InlineData("bin/enbseries.ini")]
+    [InlineData("enbseries/enbeffect.ini")]
+    [InlineData("imgui.ini")]
+    [InlineData("modconfig.json")]
+    [InlineData("modsettings.toml")]
+    [InlineData("custom.cfg")]
+    [InlineData("gamedata/configs/mcm/user_preset.ltx")]
+    [InlineData("gamedata/configs/mcm/settings.json")]
+    public void MustCopyReturnsTrueForFrequentlyModifiedWhitelistedConfigs(string path)
+    {
+        Assert.True(WorkspaceFileStrategy.MustCopy(path));
+    }
+
+    [Fact]
+    public void MustCopyRespectsMaxSizeForWhitelistedConfigs()
+    {
+        var fixture = Directory.CreateTempSubdirectory("CordonConfigSize-").FullName;
+        try
+        {
+            var small = Path.Combine(fixture, "ReShade.ini");
+            var large = Path.Combine(fixture, "large.json");
+            File.WriteAllText(small, "[GENERAL]");
+            using (var stream = File.Create(large))
+            {
+                stream.SetLength(WorkspaceFileStrategy.MaxCopiedConfigBytes + 1);
+            }
+
+            var workspaceTarget = Path.Combine(fixture, "workspace", "config");
+            Assert.True(WorkspaceFileStrategy.MustCopy("ReShade.ini", small, workspaceTarget));
+            Assert.False(WorkspaceFileStrategy.MustCopy("large.json", large, workspaceTarget));
+        }
+        finally
+        {
+            Directory.Delete(fixture, recursive: true);
+        }
+    }
 }

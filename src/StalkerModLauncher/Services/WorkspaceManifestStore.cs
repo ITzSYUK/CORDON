@@ -7,7 +7,13 @@ namespace StalkerModLauncher.Services;
 internal static class WorkspaceManifestStore
 {
     private const string ManifestFileName = "build-manifest.json";
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
+    private static readonly EnumerationOptions WorkspaceScanOptions = new()
+    {
+        RecurseSubdirectories = true,
+        IgnoreInaccessible = false,
+        AttributesToSkip = FileAttributes.ReparsePoint
+    };
 
     public static WorkspaceBuildManifest? Read(string workspaceRoot)
     {
@@ -16,7 +22,8 @@ internal static class WorkspaceManifestStore
         FileSystemSafety.EnsureNoDirectoryLinks(workspaceRoot);
         try
         {
-            return JsonSerializer.Deserialize<WorkspaceBuildManifest>(File.ReadAllText(path))
+            using var stream = File.OpenRead(path);
+            return JsonSerializer.Deserialize<WorkspaceBuildManifest>(stream)
                 ?? throw new InvalidDataException(Strings.WorkspaceManifest_CacheUnreadable);
         }
         catch (JsonException ex)
@@ -33,59 +40,87 @@ internal static class WorkspaceManifestStore
         FileLayerPlan fileLayerPlan,
         IReadOnlySet<string> deletedPaths,
         IProgress<string> progress,
+        CancellationToken cancellationToken) =>
+        TryInspectCache(
+            workspaceRoot,
+            currentWorkspace,
+            profile,
+            buildFingerprint,
+            fileLayerPlan,
+            deletedPaths,
+            progress,
+            cancellationToken).ExecutablePath;
+
+    internal static WorkspaceCacheInspection TryInspectCache(
+        string workspaceRoot,
+        string currentWorkspace,
+        ModProfile profile,
+        WorkspaceBuildFingerprint buildFingerprint,
+        FileLayerPlan fileLayerPlan,
+        IReadOnlySet<string> deletedPaths,
+        IProgress<string> progress,
         CancellationToken cancellationToken)
     {
         var manifestPath = Path.Combine(workspaceRoot, ManifestFileName);
         if (!Directory.Exists(currentWorkspace))
         {
             progress.Report(Strings.WorkspaceManifest_CurrentMissing);
-            return null;
+            return new WorkspaceCacheInspection(null, null, null, null);
         }
 
         if (!File.Exists(manifestPath))
         {
             progress.Report(Strings.WorkspaceManifest_CacheMissing);
-            return null;
+            return new WorkspaceCacheInspection(null, null, null, null);
         }
 
         try
         {
-            var manifest = JsonSerializer.Deserialize<WorkspaceBuildManifest>(File.ReadAllText(manifestPath));
+            WorkspaceBuildManifest? manifest;
+            using (var stream = File.OpenRead(manifestPath))
+            {
+                manifest = JsonSerializer.Deserialize<WorkspaceBuildManifest>(stream);
+            }
+
             if (!string.Equals(manifest?.Signature, buildFingerprint.Signature, StringComparison.Ordinal))
             {
                 ReportFingerprintChanges(manifest?.Fingerprint, buildFingerprint, progress);
-                return null;
+                return new WorkspaceCacheInspection(null, manifest, null, null);
             }
 
             var executablePath = Path.Combine(currentWorkspace, profile.ExecutableRelativePath);
             if (fileLayerPlan.UsesAnomalyAppDataAlias && new DirectoryInfo(Path.Combine(currentWorkspace, "appdata")).LinkTarget is null)
             {
                 progress.Report(Strings.WorkspaceManifest_CacheMissing);
-                return null;
+                return new WorkspaceCacheInspection(null, manifest, null, null);
             }
             if (!File.Exists(executablePath))
             {
                 progress.Report(Strings.WorkspaceManifest_ExecutableMissing);
-                return null;
+                return new WorkspaceCacheInspection(null, manifest, null, null);
             }
 
-            var layers = fileLayerPlan.SourceLayers.ToDictionary(layer => layer.Id);
+            var (existingDirectories, existingFiles) = ScanExistingWorkspaceEntries(currentWorkspace, cancellationToken);
+            var excludedByLayerId = fileLayerPlan.SourceLayers.ToDictionary(
+                layer => layer.Id,
+                FileLayerPlan.CreateExcludedSet);
             var checkedDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var checkedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var source in buildFingerprint.Sources)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                var excludedSet = excludedByLayerId.GetValueOrDefault(source.LayerId);
                 var missingEntry = source.Directories.FirstOrDefault(relativePath =>
-                    checkedDirectories.Add(relativePath) && !Directory.Exists(Path.Combine(currentWorkspace, relativePath)));
+                    checkedDirectories.Add(relativePath) && !existingDirectories.Contains(relativePath));
                 if (missingEntry is null)
                 {
                     foreach (var file in source.Files)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        if (!FileLayerPlan.IsExcluded(layers[source.LayerId], file.RelativePath) &&
+                        if ((excludedSet is null || !excludedSet.Contains(FileSystemSafety.NormalizeRelativePath(file.RelativePath))) &&
                             !deletedPaths.Contains(file.RelativePath) &&
                             checkedFiles.Add(file.RelativePath) &&
-                            !File.Exists(Path.Combine(currentWorkspace, file.RelativePath)))
+                            !existingFiles.ContainsKey(file.RelativePath))
                         {
                             missingEntry = file.RelativePath;
                             break;
@@ -98,12 +133,12 @@ internal static class WorkspaceManifestStore
                     progress.Report(LocalizedText.Format(
                         Strings.WorkspaceManifest_RebuildReasonFormat,
                         LocalizedText.Format(Strings.Check_NotFoundFormat, Path.Combine(currentWorkspace, missingEntry))));
-                    return null;
+                    return new WorkspaceCacheInspection(null, manifest, existingDirectories, existingFiles);
                 }
             }
 
             progress.Report(Strings.WorkspaceManifest_Current);
-            return executablePath;
+            return new WorkspaceCacheInspection(executablePath, manifest, existingDirectories, existingFiles);
         }
         catch (OperationCanceledException)
         {
@@ -112,8 +147,36 @@ internal static class WorkspaceManifestStore
         catch
         {
             progress.Report(Strings.WorkspaceManifest_CacheUnreadable);
-            return null;
+            return new WorkspaceCacheInspection(null, null, null, null);
         }
+    }
+
+    internal static (HashSet<string> Directories, Dictionary<string, FileAttributes> Files) ScanExistingWorkspaceEntries(
+        string currentWorkspace,
+        CancellationToken cancellationToken)
+    {
+        var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(currentWorkspace));
+        var directories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var files = new Dictionary<string, FileAttributes>(StringComparer.OrdinalIgnoreCase);
+        var entries = new System.IO.Enumeration.FileSystemEnumerable<(string RelativePath, bool IsDirectory, FileAttributes Attributes)>(
+            fullRoot,
+            (ref System.IO.Enumeration.FileSystemEntry entry) =>
+                (Path.GetRelativePath(fullRoot, entry.ToFullPath()), entry.IsDirectory, entry.Attributes),
+            WorkspaceScanOptions);
+        foreach (var (relativePath, isDirectory, attributes) in entries)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (isDirectory)
+            {
+                directories.Add(relativePath);
+            }
+            else
+            {
+                files[relativePath] = attributes;
+            }
+        }
+
+        return (directories, files);
     }
 
     public static void Write(
@@ -134,9 +197,8 @@ internal static class WorkspaceManifestStore
             PhysicalSizeBytes = stats.PhysicalSizeBytes,
             HasStatistics = true
         };
-        File.WriteAllText(
-            Path.Combine(workspaceRoot, ManifestFileName),
-            JsonSerializer.Serialize(manifest, JsonOptions));
+        using var stream = File.Create(Path.Combine(workspaceRoot, ManifestFileName));
+        JsonSerializer.Serialize(stream, manifest, JsonOptions);
     }
 
     private static void ReportFingerprintChanges(
@@ -299,6 +361,12 @@ internal static class WorkspaceManifestStore
     private static string DisplayValue(string value, string? emptyValue = null) =>
         string.IsNullOrWhiteSpace(value) ? emptyValue ?? Strings.WorkspaceManifest_NotSet : value;
 }
+
+internal sealed record WorkspaceCacheInspection(
+    string? ExecutablePath,
+    WorkspaceBuildManifest? Manifest,
+    HashSet<string>? ExistingDirectories,
+    Dictionary<string, FileAttributes>? ExistingFiles);
 
 internal sealed class WorkspaceBuildManifest
 {

@@ -244,6 +244,7 @@ public sealed class WorkspaceManagementService
         {
             if (Directory.Exists(temporary))
             {
+                FileSystemSafety.ClearReadOnlyAttributesInDirectory(temporary);
                 Directory.Delete(temporary, recursive: true);
             }
 
@@ -316,14 +317,14 @@ public sealed class WorkspaceManagementService
         string? excludedTopLevelDirectory,
         CancellationToken cancellationToken)
     {
-        if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0)
+        if (FileSystemSafety.IsLinkReparsePoint(source))
             throw new IOException(LocalizedText.Format(Strings.Copy_ThroughLinkForbiddenFormat, source));
         Directory.CreateDirectory(destination);
         foreach (var entry in new DirectoryInfo(source).EnumerateFileSystemInfos())
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (IsExcluded(entry.Name, excludedTopLevelDirectory)) continue;
-            if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
+            if ((entry.Attributes & FileAttributes.ReparsePoint) != 0 && FileSystemSafety.IsLinkReparsePoint(entry.FullName))
                 throw new IOException(LocalizedText.Format(Strings.Copy_ThroughLinkForbiddenFormat, entry.FullName));
             var target = Path.Combine(destination, entry.Name);
             if (entry is DirectoryInfo)

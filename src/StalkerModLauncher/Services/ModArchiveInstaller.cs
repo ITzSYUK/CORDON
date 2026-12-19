@@ -44,6 +44,7 @@ public static class ModArchiveInstaller
 {
     private const int MaximumEntryCount = 250_000;
     private const long FreeSpaceReserve = 256L * 1024 * 1024;
+    private const long DefaultUncMaximumExtractedBytes = 64L * 1024 * 1024 * 1024;
     private const int MaximumContentRootDepth = 6;
 
     private static readonly HashSet<string> SupportedExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -449,7 +450,12 @@ public static class ModArchiveInstaller
             ?? throw new InvalidDataException(LocalizedText.Format(Strings.Archive_InvalidEntryPathFormat, entryKey));
         Directory.CreateDirectory(destinationDirectory);
 
-        using var output = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        if (File.Exists(destinationPath))
+        {
+            FileSystemSafety.ClearReadOnlyAttribute(destinationPath);
+        }
+
+        using var output = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None);
         CopyEntry(input, output, state, cancellationToken);
         state.Report(ModArchiveInstallStage.Extracting);
     }
@@ -581,16 +587,50 @@ public static class ModArchiveInstaller
 
         var archiveDirectory = Path.Combine(contentRoot, "db", "mods");
         Directory.CreateDirectory(archiveDirectory);
+        FileSystemSafety.EnsureNoDirectoryLinks(archiveDirectory);
         foreach (var archive in looseArchives)
         {
-            File.Move(archive, Path.Combine(archiveDirectory, Path.GetFileName(archive)), overwrite: false);
+            var destination = GetUniqueDatabaseTargetPath(archiveDirectory, Path.GetFileName(archive));
+            File.Move(archive, destination, overwrite: false);
         }
 
         return true;
     }
 
-    private static bool IsDatabaseArchive(string path) =>
-        Path.GetExtension(path).StartsWith(".db", StringComparison.OrdinalIgnoreCase);
+    private static string GetUniqueDatabaseTargetPath(string archiveDirectory, string fileName)
+    {
+        var candidate = Path.Combine(archiveDirectory, fileName);
+        if (!File.Exists(candidate) && !Directory.Exists(candidate))
+        {
+            return candidate;
+        }
+
+        var stem = Path.GetFileNameWithoutExtension(fileName);
+        var extension = Path.GetExtension(fileName);
+        for (var suffix = 1; suffix < 10_000; suffix++)
+        {
+            var next = Path.Combine(archiveDirectory, $"{stem}({suffix}){extension}");
+            if (!File.Exists(next) && !Directory.Exists(next))
+            {
+                return next;
+            }
+        }
+
+        throw new IOException(LocalizedText.Format(Strings.Archive_AllocateFolderFailedFormat, fileName));
+    }
+
+    internal static bool IsDatabaseArchive(string path)
+    {
+        if (Path.GetFileName(path).Equals("Thumbs.db", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var extension = Path.GetExtension(path);
+        return extension.Length >= 3 &&
+               extension.StartsWith(".db", StringComparison.OrdinalIgnoreCase) &&
+               extension[3..].All(char.IsLetterOrDigit);
+    }
 
     private static string GetUniquePackagePath(string installRoot, string modName) =>
         Path.Combine(installRoot, GetUniquePackageDirectoryName(installRoot, modName, startSuffix: 0));
@@ -645,12 +685,12 @@ public static class ModArchiveInstaller
                 return available;
             }
         }
-        catch (ArgumentException)
+        catch (Exception ex) when (ex is ArgumentException or IOException)
         {
             // UNC and virtual paths may not expose DriveInfo data.
         }
 
-        return long.MaxValue;
+        return DefaultUncMaximumExtractedBytes;
     }
 
     private static long? GetTotalUncompressedBytes(IArchive archive)

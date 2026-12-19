@@ -83,7 +83,7 @@ public sealed class WorkspaceBuilder : IProfileWorkspaceManager
         ProfileWritableGameFileStore.Prepare(fileLayerPlan, overlayManifest, workspaceRoot, progress,
             linkedWorkspace: true, cancellationToken: cancellationToken);
         var deletedPaths = ProfileWritableGameFileStore.GetDeletedWorkspacePaths(workspaceRoot, writableFiles);
-        var cachedExecutable = WorkspaceManifestStore.TryGetCachedExecutable(
+        var cacheInspection = WorkspaceManifestStore.TryInspectCache(
             workspaceRoot,
             currentWorkspace,
             profile,
@@ -92,9 +92,10 @@ public sealed class WorkspaceBuilder : IProfileWorkspaceManager
             deletedPaths,
             progress,
             cancellationToken);
-        if (cachedExecutable is not null && !WorkspaceOverwriteStore.NeedsRebuild(currentWorkspace, workspaceRoot, fileLayerPlan))
+        var needsOverwriteRebuild = cacheInspection.ExecutablePath is not null &&
+                                    WorkspaceOverwriteStore.NeedsRebuild(currentWorkspace, workspaceRoot, fileLayerPlan);
+        if (cacheInspection.ExecutablePath is { } cachedExecutable && !needsOverwriteRebuild)
         {
-            ProfileWritableGameFileStore.RestoreToWorkspace(currentWorkspace, writableFiles, deletedPaths, progress);
             var cachedWorkingDirectoryRelative = ProfileDataConfigurator.Configure(
                 gamePath,
                 currentWorkspace,
@@ -103,6 +104,7 @@ public sealed class WorkspaceBuilder : IProfileWorkspaceManager
                 fileLayerPlan,
                 overlayManifest.UsesMiseryClasses,
                 cancellationToken);
+            ProfileWritableGameFileStore.RestoreToWorkspace(currentWorkspace, writableFiles, deletedPaths, progress);
             WorkspaceOverwriteStore.Restore(currentWorkspace, overlayManifest, fileLayerPlan, cancellationToken);
             ProfileWritableGameFileStore.RecordBootstrapState(currentWorkspace, trackedPaths);
             progress.Report(LocalizedText.Format(Strings.Workspace_ScanCompleteFormat, FormatElapsed(scanTimer.Elapsed)));
@@ -114,34 +116,66 @@ public sealed class WorkspaceBuilder : IProfileWorkspaceManager
                 cachedWorkingDirectoryRelative);
         }
 
+        WorkspaceMaterializer.ValidateHardLinkSupport(
+            WorkspaceMaterializer.FindSameVolumeHardLinkSource(fileLayerPlan, workspaceRoot, sourceSnapshot, cancellationToken),
+            workspaceRoot);
         WorkspaceMaterializer.ValidateLinkSupport(
             WorkspaceMaterializer.FindCrossVolumeLinkSources(fileLayerPlan, workspaceRoot, sourceSnapshot, cancellationToken),
             workspaceRoot, progress);
 
         progress.Report(Strings.Workspace_Preparing);
         var cleanupTimer = Stopwatch.StartNew();
-        if (fileLayerPlan.UsesAnomalyAppDataAlias)
-            AnomalyAppDataAlias.ArchiveLegacyUserFiles(workspaceRoot, fileLayerPlan.GameDataRoot, includeCurrent: true);
-        cancellationToken.ThrowIfCancellationRequested();
-        File.Delete(Path.Combine(workspaceRoot, ManifestFileName));
-        WorkspaceMaterializer.DeleteWorkspaceContents(currentWorkspace, workspaceRoot, progress);
-        Directory.CreateDirectory(currentWorkspace);
-        cleanupTimer.Stop();
-
         var stats = new WorkspaceBuildStats();
+        var canApplyIncremental = CanApplyIncrementalRebuild(
+            cacheInspection.Manifest?.Fingerprint,
+            buildFingerprint,
+            currentWorkspace,
+            fileLayerPlan,
+            needsOverwriteRebuild);
 
-        progress.Report(Strings.Workspace_ConnectingGame);
-        var baseGameTimer = Stopwatch.StartNew();
-        WorkspaceMaterializer.MirrorBaseGame(sourceSnapshot.Game, currentWorkspace, trackedPaths, progress, stats, cancellationToken);
-        baseGameTimer.Stop();
-
-        var modsTimer = Stopwatch.StartNew();
-        foreach (var layer in fileLayerPlan.Mods)
+        var materializeTimer = Stopwatch.StartNew();
+        materializeTimer.Reset();
+        if (canApplyIncremental)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            WorkspaceMaterializer.ApplyMod(currentWorkspace, layer, sourceSnapshot.Mods[layer.Id], trackedPaths, progress, stats, cancellationToken);
+            cleanupTimer.Stop();
+            materializeTimer.Start();
+            WorkspaceMaterializer.ApplyIncrementalWorkspace(
+                workspaceRoot,
+                currentWorkspace,
+                ManifestFileName,
+                fileLayerPlan,
+                sourceSnapshot,
+                cacheInspection.Manifest!.Fingerprint!,
+                cacheInspection.ExistingDirectories,
+                cacheInspection.ExistingFiles,
+                trackedPaths,
+                progress,
+                stats,
+                cancellationToken);
+            materializeTimer.Stop();
         }
-        modsTimer.Stop();
+        else
+        {
+            if (fileLayerPlan.UsesAnomalyAppDataAlias)
+                AnomalyAppDataAlias.ArchiveLegacyUserFiles(workspaceRoot, fileLayerPlan.GameDataRoot, includeCurrent: true);
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Delete(Path.Combine(workspaceRoot, ManifestFileName));
+            WorkspaceMaterializer.DeleteWorkspaceContents(currentWorkspace, workspaceRoot, progress);
+            Directory.CreateDirectory(currentWorkspace);
+            cleanupTimer.Stop();
+
+            progress.Report(Strings.Workspace_ConnectingGame);
+            materializeTimer.Start();
+            WorkspaceMaterializer.MaterializeResolvedWorkspace(
+                currentWorkspace,
+                fileLayerPlan,
+                sourceSnapshot,
+                trackedPaths,
+                progress,
+                stats,
+                cancellationToken);
+            materializeTimer.Stop();
+        }
 
         var configurationTimer = Stopwatch.StartNew();
         var workingDirectoryRelative = ProfileDataConfigurator.Configure(
@@ -201,8 +235,8 @@ public sealed class WorkspaceBuilder : IProfileWorkspaceManager
             Strings.Workspace_TimingFormat,
             FormatElapsed(scanTimer.Elapsed),
             FormatElapsed(cleanupTimer.Elapsed),
-            FormatElapsed(baseGameTimer.Elapsed),
-            FormatElapsed(modsTimer.Elapsed),
+            FormatElapsed(materializeTimer.Elapsed),
+            FormatElapsed(TimeSpan.Zero),
             FormatElapsed(configurationTimer.Elapsed),
             FormatElapsed(totalTimer.Elapsed)));
         ProfileWritableGameFileStore.RecordBootstrapState(currentWorkspace, trackedPaths);
@@ -213,6 +247,44 @@ public sealed class WorkspaceBuilder : IProfileWorkspaceManager
             workspaceRoot,
             executableRelativePath,
             workingDirectoryRelative);
+    }
+
+    private static bool CanApplyIncrementalRebuild(
+        WorkspaceBuildFingerprint? previous,
+        WorkspaceBuildFingerprint current,
+        string currentWorkspace,
+        FileLayerPlan fileLayerPlan,
+        bool needsOverwriteRebuild)
+    {
+        if (previous is null || needsOverwriteRebuild || !Directory.Exists(currentWorkspace))
+        {
+            return false;
+        }
+
+        if (!string.Equals(previous.FormatVersion, current.FormatVersion, StringComparison.Ordinal) ||
+            !string.Equals(previous.ProfileMode, current.ProfileMode, StringComparison.Ordinal) ||
+            !FileSystemSafety.IsSameDirectory(previous.WorkspacePath, current.WorkspacePath) ||
+            !string.Equals(previous.FsgameLaunchRelativePath, current.FsgameLaunchRelativePath, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(previous.FsgameSourcePath, current.FsgameSourcePath, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(previous.ExecutableRelativePath, current.ExecutableRelativePath, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(previous.ExecutableSourcePath, current.ExecutableSourcePath, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (fileLayerPlan.UsesAnomalyAppDataAlias)
+        {
+            var alias = new DirectoryInfo(Path.Combine(currentWorkspace, "appdata"));
+            if (alias.LinkTarget is not { } linkTarget ||
+                !FileSystemSafety.IsSameDirectory(
+                    Path.GetFullPath(linkTarget, currentWorkspace),
+                    Path.GetFullPath(fileLayerPlan.GameDataRoot)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static void ApplyPinnedExecutableSource(
@@ -623,10 +695,10 @@ public sealed class WorkspaceBuilder : IProfileWorkspaceManager
 
     internal static bool HasDirectoryLinks(string path)
     {
-        // Never authorize future recursive deletion through a link to another directory.
+        // Never authorize future recursive deletion through a link to another directory,
+        // while allowing non-link reparse points such as OneDrive Files On-Demand placeholders.
         for (var directory = new DirectoryInfo(path); directory is not null; directory = directory.Parent)
-            if (directory.Attributes != (FileAttributes)(-1) &&
-                (directory.Attributes & FileAttributes.ReparsePoint) != 0) return true;
+            if (FileSystemSafety.IsLinkReparsePoint(directory.FullName)) return true;
         return false;
     }
 }

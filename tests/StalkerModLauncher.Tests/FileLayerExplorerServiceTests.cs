@@ -52,6 +52,21 @@ public sealed class FileLayerExplorerServiceTests : IDisposable
         Assert.Equal(["базовая игра", "профильный overwrite"], shared.Providers);
     }
 
+    [Fact]
+    public async Task BuildFinalTreeAsyncIncludesDynamicWritableFiles()
+    {
+        CreateFile("game", "shared.ltx");
+        var workspace = Path.Combine(_root, "writable-workspace");
+        CreateFile(Path.Combine("writable-workspace", "userdata", "writable-game-files"), Path.Combine("gamedata", "configs", "custom.ltx"));
+        var profile = new ModProfile { GameInstallPath = Path.Combine(_root, "game") };
+        var plan = FileLayerPlan.CreateForProfile(profile.GameInstallPath, profile, workspace);
+
+        var files = await FileLayerExplorerService.BuildFinalTreeAsync(plan, workspace);
+
+        Assert.Contains(files, entry => entry.RelativePath == Path.Combine("gamedata", "configs", "custom.ltx") &&
+                                        entry.FinalProvider == Resources.Strings.Layer_ProfileWritableData);
+    }
+
     private string CreateFile(string folder, string relativePath)
     {
         var path = Path.Combine(_root, folder, relativePath);

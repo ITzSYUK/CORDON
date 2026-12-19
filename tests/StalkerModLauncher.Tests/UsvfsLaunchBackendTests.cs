@@ -103,6 +103,9 @@ public sealed class UsvfsLaunchBackendTests : IDisposable
         var game = CreateDirectory("ascii-game");
         var workspace = CreateDirectory(Path.Combine("Документы", "profile-test"));
         File.WriteAllText(Path.Combine(game, "fsgame.ltx"), "$app_data_root$ = true | false | $fs_root$ | appdata");
+        CopyExecutable(Path.Combine(game, "AnomalyLauncher.exe"), WindowsExecutableArchitecture.X64);
+        CopyExecutable(Path.Combine(game, "bin", "AnomalyDX11.exe"), WindowsExecutableArchitecture.X64);
+        CreateX64RuntimeFiles(game);
         var profile = new ModProfile { GameInstallPath = game, WorkspacePath = workspace };
         var layers = FileLayerPlan.CreateForProfile(game, profile, workspace);
         var manifest = OverlayManifestBuilder.BuildVirtualFileSystem(profile, layers, workspace);
@@ -115,6 +118,168 @@ public sealed class UsvfsLaunchBackendTests : IDisposable
         Assert.Empty(Directory.EnumerateFileSystemEntries(workspace));
         Assert.Equal(workspace, profile.WorkspacePath);
         Assert.Null(runtime.MappingPlan);
+    }
+
+    [Fact]
+    public async Task CyrillicWorkspaceIsAllowedWhenPhysicalBaseGameRootIsUsed()
+    {
+        var game = CreateDirectory("cyrillic-physical-game");
+        var mod = CreateDirectory("cyrillic-physical-mod");
+        var workspace = CreateDirectory(Path.Combine("Документы", "профиль-тест"));
+        File.WriteAllText(Path.Combine(game, "fsgame.ltx"), "$app_data_root$ = true | false | $fs_root$ | appdata\\");
+        CopyExecutable(Path.Combine(game, "bin_x64", "xrEngine.exe"), WindowsExecutableArchitecture.X64);
+        Directory.CreateDirectory(Path.Combine(mod, "gamedata", "configs"));
+        File.WriteAllText(Path.Combine(mod, "gamedata", "configs", "mod.ltx"), "ok=1");
+        CreateUsvfsRuntimeFiles(game);
+        var profile = new ModProfile
+        {
+            GameInstallPath = game,
+            WorkspacePath = workspace,
+            ExecutableRelativePath = @"bin_x64\xrEngine.exe"
+        };
+        profile.Mods.Add(new ModEntry { Name = "Mod", SourcePath = mod, IsEnabled = true, Order = 1 });
+        var layers = FileLayerPlan.CreateForProfile(game, profile, workspace);
+        var manifest = OverlayManifestBuilder.BuildVirtualFileSystem(profile, layers, workspace);
+        var runtime = new RecordingUsvfsRuntime();
+
+        var plan = await new UsvfsLaunchBackend(runtime, game).PrepareAsync(
+            new ProfileLaunchBackendContext(game, profile, layers, manifest),
+            new Progress<string>());
+
+        Assert.Equal(Path.Combine(game, @"bin_x64\xrEngine.exe"), plan.ExecutablePath);
+        Assert.NotNull(runtime.MappingPlan);
+        await plan.RuntimeLease!.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task IsolatedBootstrapMaterializesCustomFsltxWithoutRootFsgame()
+    {
+        var game = CreateDirectory("custom-fsltx-game");
+        var mod = CreateDirectory("custom-fsltx-mod");
+        var workspace = CreateDirectory("custom-fsltx-workspace");
+        Directory.CreateDirectory(Path.Combine(game, "configs"));
+        File.WriteAllText(Path.Combine(game, "configs", "custom.ltx"), "$app_data_root$ = true | false | $fs_root$ | appdata\\");
+        CopyExecutable(Path.Combine(game, "bin", "xr_3da.exe"), WindowsExecutableArchitecture.X64);
+        Directory.CreateDirectory(Path.Combine(mod, "bin"));
+        File.WriteAllBytes(Path.Combine(mod, "bin", "modloader.dll"), [1, 2, 3]);
+        CreateUsvfsRuntimeFiles(game);
+        var profile = new ModProfile
+        {
+            GameInstallPath = game,
+            WorkspacePath = workspace,
+            ExecutableRelativePath = @"bin\xr_3da.exe",
+            LaunchArguments = @"-fsltx configs\custom.ltx"
+        };
+        profile.Mods.Add(new ModEntry { Name = "Loader", SourcePath = mod, IsEnabled = true, Order = 1 });
+        var layers = FileLayerPlan.CreateForProfile(game, profile, workspace);
+        var manifest = OverlayManifestBuilder.BuildVirtualFileSystem(profile, layers, workspace);
+        var runtime = new RecordingUsvfsRuntime();
+
+        var plan = await new UsvfsLaunchBackend(runtime, game).PrepareAsync(
+            new ProfileLaunchBackendContext(game, profile, layers, manifest),
+            new Progress<string>());
+
+        var stagedCustom = Path.Combine(workspace, ".usvfs-bootstrap", "configs", "custom.ltx");
+        Assert.True(File.Exists(stagedCustom));
+        Assert.False(File.Exists(Path.Combine(workspace, ".usvfs-bootstrap", "fsgame.ltx")));
+        await plan.RuntimeLease!.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task WorkingTreeWithSharedGameDataRedirectsAppDataToSharedRoot()
+    {
+        var game = CreateDirectory("shared-working-tree-game");
+        var mod = CreateDirectory("shared-working-tree-mod");
+        var workspace = CreateDirectory("shared-working-tree-workspace");
+        Directory.CreateDirectory(Path.Combine(mod, "nested"));
+        var manualFsgame = Path.Combine(mod, "nested", "fsgame.ltx");
+        File.WriteAllText(manualFsgame, "$app_data_root$ = true | false | $fs_root$ | _appdata_\\");
+        File.WriteAllText(Path.Combine(game, "fsgame.ltx"), "$app_data_root$ = true | false | $fs_root$ | _appdata_\\");
+        Directory.CreateDirectory(Path.Combine(game, "bin_x64"));
+        CopyExecutable(Path.Combine(mod, "custom_bin", "xrEngine.exe"), WindowsExecutableArchitecture.X64);
+        CreateUsvfsRuntimeFiles(game);
+        var profile = new ModProfile
+        {
+            GameInstallPath = game,
+            WorkspacePath = workspace,
+            UseBaseGameData = true,
+            FsgameSourcePath = manualFsgame,
+            ExecutableRelativePath = @"custom_bin\xrEngine.exe"
+        };
+        profile.Mods.Add(new ModEntry { Name = "ModEngine", SourcePath = mod, IsEnabled = true, Order = 1 });
+        var layers = FileLayerPlan.CreateForProfile(game, profile, workspace);
+        var manifest = OverlayManifestBuilder.BuildVirtualFileSystem(profile, layers, workspace);
+        var runtime = new RecordingUsvfsRuntime();
+
+        var plan = await new UsvfsLaunchBackend(runtime, game).PrepareAsync(
+            new ProfileLaunchBackendContext(game, profile, layers, manifest),
+            new Progress<string>());
+
+        var sharedDataRoot = Path.Combine(game, "_appdata_");
+        var workingTreeTarget = Path.Combine(workspace, ".usvfs-bootstrap", "working-tree", "_appdata_");
+        Assert.Contains(runtime.MappingPlan!.Operations, op =>
+            FileSystemSafety.IsSameDirectory(op.SourcePath, sharedDataRoot) &&
+            FileSystemSafety.IsSameDirectory(op.DestinationPath, workingTreeTarget));
+        await plan.RuntimeLease!.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task PrepareAsyncSnapshotsExcludedFilesAndProfileFields()
+    {
+        var game = CreateDirectory("snapshot-fields-game");
+        var mod = CreateDirectory("snapshot-fields-mod");
+        var workspace = CreateDirectory("snapshot-fields-workspace");
+        File.WriteAllText(Path.Combine(game, "fsgame.ltx"), "$app_data_root$ = true | false | $fs_root$ | appdata\\");
+        var baseExe = CopyExecutableAndReturnPath(Path.Combine(game, "bin_x64", "xrEngine.exe"), WindowsExecutableArchitecture.X64);
+        var excludedModExe = CopyExecutableAndReturnPath(Path.Combine(mod, "bin_x64", "xrEngine.exe"), WindowsExecutableArchitecture.X64);
+        CreateUsvfsRuntimeFiles(game);
+        var profile = new ModProfile
+        {
+            Id = "snapshot-fields",
+            GameInstallPath = game,
+            WorkspacePath = workspace,
+            ExecutableRelativePath = @"bin_x64\xrEngine.exe"
+        };
+        var modEntry = new ModEntry
+        {
+            Id = "mod-1",
+            Name = "Mod",
+            SourcePath = mod,
+            IsEnabled = true,
+            Order = 1,
+            ExcludedFiles = [@"bin_x64\xrEngine.exe"]
+        };
+        profile.Mods.Add(modEntry);
+        var layers = FileLayerPlan.CreateForProfile(game, profile, workspace);
+        var manifest = OverlayManifestBuilder.BuildVirtualFileSystem(profile, layers, workspace);
+        var runtime = new RecordingUsvfsRuntime();
+        var backend = new UsvfsLaunchBackend(runtime, game);
+
+        // Mutate live collections while PrepareAsync progress callback fires.
+        var mutated = false;
+        var progress = new InlineProgress<string>(_ =>
+        {
+            if (mutated) return;
+            mutated = true;
+            modEntry.ExcludedFiles.Clear();
+            profile.FsgameSourcePath = @"C:\nonexistent\fsgame.ltx";
+            profile.Mo2OverwritePath = @"C:\nonexistent\overwrite";
+            profile.UseBaseGameData = !profile.UseBaseGameData;
+        });
+
+        var plan = await backend.PrepareAsync(
+            new ProfileLaunchBackendContext(game, profile, layers, manifest),
+            progress);
+
+        Assert.Equal(baseExe, plan.ExecutablePath);
+        Assert.NotEqual(excludedModExe, plan.ExecutablePath);
+        await plan.RuntimeLease!.DisposeAsync();
+    }
+
+    private static string CopyExecutableAndReturnPath(string destination, WindowsExecutableArchitecture architecture)
+    {
+        CopyExecutable(destination, architecture);
+        return destination;
     }
 
     [Fact]

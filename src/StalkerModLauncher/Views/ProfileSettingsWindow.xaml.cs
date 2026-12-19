@@ -22,10 +22,12 @@ public partial class ProfileSettingsWindow : Window
 
     private async void CloseButton_OnClick(object sender, RoutedEventArgs e)
     {
-        if (await _viewModel.TrySaveAsync())
+        await App.RunSafelyAsync(async () =>
         {
-            Close();
-        }
+            if (await _viewModel.TrySaveAsync())
+            {
+                Close();
+            }
+        });
     }
-
 }

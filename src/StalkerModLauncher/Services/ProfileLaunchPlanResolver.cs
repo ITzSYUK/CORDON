@@ -225,14 +225,16 @@ internal static class ProfileLaunchPlanResolver
         var exact = roots
             .Where(root => Directory.Exists(root.RootPath))
             .Where(root => !FileLayerPlan.IsExcluded(root.Mod, requestedRelativePath))
-            .Select(root => new
+            .Select((root, index) => new
             {
                 FullPath = Path.Combine(root.RootPath, requestedRelativePath),
                 root.DisplayName,
-                root.Order
+                root.Order,
+                Index = index
             })
             .Where(candidate => File.Exists(candidate.FullPath))
             .OrderByDescending(candidate => candidate.Order)
+            .ThenByDescending(candidate => candidate.Index)
             .FirstOrDefault();
         if (exact is not null)
         {

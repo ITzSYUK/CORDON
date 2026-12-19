@@ -6,6 +6,7 @@ namespace StalkerModLauncher.Services;
 
 public sealed partial class FileLayerPlan
 {
+    private readonly FileLayer[] _sourceLayers;
     private string _automaticFsgameRelativePath = "fsgame.ltx";
     private bool _useWorkspaceFsgameSearch;
 
@@ -18,6 +19,7 @@ public sealed partial class FileLayerPlan
             .Where(layer => layer.Kind == FileLayerKind.Mod)
             .OrderBy(layer => layer.Order)
             .ToArray();
+        _sourceLayers = [BaseGame, .. Mods];
     }
 
     public IReadOnlyList<FileLayer> Layers { get; }
@@ -34,19 +36,83 @@ public sealed partial class FileLayerPlan
     internal bool UsesFsgameLaunchArgument { get; private set; }
     internal string FsgameLaunchRelativePath => _automaticFsgameRelativePath;
 
-    public IEnumerable<FileLayer> SourceLayers => new[] { BaseGame }.Concat(Mods);
+    internal FileLayerPlan WithSnapshot(ModProfile snapshot)
+    {
+        var snapshotModsById = new Dictionary<string, ModEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var mod in snapshot.Mods)
+        {
+            if (!string.IsNullOrEmpty(mod.Id))
+            {
+                snapshotModsById.TryAdd(mod.Id, mod);
+            }
+        }
+        var clonedLayers = Layers
+            .Select(layer =>
+            {
+                if (layer.Mod is null)
+                {
+                    return layer;
+                }
+
+                var modSnapshot = snapshotModsById.GetValueOrDefault(layer.Mod.Id) ?? new ModEntry
+                {
+                    Id = layer.Mod.Id,
+                    Name = layer.Mod.Name,
+                    SourcePath = layer.Mod.SourcePath,
+                    Order = layer.Mod.Order,
+                    IsEnabled = layer.Mod.IsEnabled,
+                    ExcludedFiles = [.. layer.Mod.ExcludedFiles]
+                };
+                return layer with { Mod = modSnapshot };
+            })
+            .ToArray();
+
+        return new FileLayerPlan(clonedLayers)
+        {
+            _automaticFsgameRelativePath = _automaticFsgameRelativePath,
+            _useWorkspaceFsgameSearch = _useWorkspaceFsgameSearch,
+            GameDataRoot = GameDataRoot,
+            UsesSharedGameData = UsesSharedGameData,
+            UsesAnomalyAppDataAlias = UsesAnomalyAppDataAlias,
+            ManualFsgameSource = ManualFsgameSource,
+            UsesFsgameLaunchArgument = UsesFsgameLaunchArgument
+        };
+    }
+
+    public IReadOnlyList<FileLayer> SourceLayers => _sourceLayers;
 
     public IReadOnlyList<LaunchExecutableSearchRoot> CreateExecutableRoots()
     {
         return SourceLayers
-            .Select(layer => new LaunchExecutableSearchRoot(layer.RootPath, GetDisplayName(layer), layer.Order, Mod: layer.Mod))
+            .Select(layer => new LaunchExecutableSearchRoot(
+                layer.RootPath,
+                GetDisplayName(layer),
+                layer.Order,
+                IsBaseGameRoot: layer.Kind == FileLayerKind.BaseGame,
+                Mod: layer.Mod))
             .ToArray();
     }
 
     public FileLayerFile? FindFinalFile(string relativePath)
     {
-        var providers = FindAllProviders(relativePath);
-        return providers.Count == 0 ? null : providers[^1];
+        FileSystemSafety.EnsureRelativePath(relativePath, Strings.Safety_LayerFile);
+        var normalizedRelativePath = NormalizeRelativePath(relativePath);
+        for (var i = _sourceLayers.Length - 1; i >= 0; i--)
+        {
+            var layer = _sourceLayers[i];
+            if (IsExcludedNormalized(layer.Mod, normalizedRelativePath))
+            {
+                continue;
+            }
+
+            var candidate = Path.Combine(layer.RootPath, normalizedRelativePath);
+            if (File.Exists(candidate))
+            {
+                return new FileLayerFile(candidate, normalizedRelativePath, GetDisplayName(layer), layer);
+            }
+        }
+
+        return null;
     }
 
     internal ProfileFsgameSource? FindFsgameSource()
@@ -130,6 +196,56 @@ public sealed partial class FileLayerPlan
             .ToArray();
     }
 
+    public IReadOnlyList<FileLayerOverwrite> GetAllOverwrittenFiles(CancellationToken cancellationToken = default)
+    {
+        var currentProviders = new Dictionary<string, FileLayerFile>(StringComparer.OrdinalIgnoreCase);
+        if (Directory.Exists(BaseGame.RootPath))
+        {
+            foreach (var baseFile in EnumerateLayerFiles(BaseGame, cancellationToken))
+            {
+                currentProviders[baseFile.RelativePath] = baseFile;
+            }
+        }
+
+        var allOverwrites = new List<FileLayerOverwrite>();
+        var modFiles = new List<FileLayerFile>();
+        var modOverwrites = new List<FileLayerOverwrite>();
+        foreach (var layer in Mods)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!Directory.Exists(layer.RootPath))
+            {
+                continue;
+            }
+
+            modFiles.Clear();
+            modOverwrites.Clear();
+            foreach (var replacingFile in EnumerateLayerFiles(layer, cancellationToken))
+            {
+                modFiles.Add(replacingFile);
+                if (currentProviders.TryGetValue(replacingFile.RelativePath, out var replacedFile))
+                {
+                    modOverwrites.Add(new FileLayerOverwrite(replacingFile.RelativePath, replacedFile, replacingFile));
+                }
+            }
+
+            foreach (var replacingFile in modFiles)
+            {
+                currentProviders[replacingFile.RelativePath] = replacingFile;
+            }
+
+            if (modOverwrites.Count > 1)
+            {
+                modOverwrites.Sort(static (left, right) =>
+                    StringComparer.OrdinalIgnoreCase.Compare(left.RelativePath, right.RelativePath));
+            }
+
+            allOverwrites.AddRange(modOverwrites);
+        }
+
+        return allOverwrites.ToArray();
+    }
+
     public IReadOnlyList<FileLayerOverwrite> GetOverwrittenFiles(FileLayer replacingLayer, CancellationToken cancellationToken = default)
     {
         if (replacingLayer.Kind is not FileLayerKind.Mod)
@@ -138,7 +254,9 @@ public sealed partial class FileLayerPlan
         }
 
         var previousFiles = new Dictionary<string, FileLayerFile>(StringComparer.OrdinalIgnoreCase);
-        foreach (var layer in SourceLayers.Where(layer => layer.Order < replacingLayer.Order && Directory.Exists(layer.RootPath)))
+        foreach (var layer in SourceLayers
+                     .TakeWhile(layer => !ReferenceEquals(layer, replacingLayer))
+                     .Where(layer => Directory.Exists(layer.RootPath)))
         {
             foreach (var file in EnumerateLayerFiles(layer, cancellationToken))
             {
@@ -350,21 +468,29 @@ public sealed partial class FileLayerPlan
     {
         FileSystemSafety.EnsureRelativePath(relativePath, Strings.Safety_ProfileFsgame);
         var available = layers
-            .Where(layer => layer.Kind != FileLayerKind.UserData && Directory.Exists(layer.RootPath));
-        var exact = available
-            .Where(layer => !IsExcluded(layer, relativePath))
+            .Where(layer => layer.Kind != FileLayerKind.UserData && Directory.Exists(layer.RootPath))
             .OrderBy(layer => layer.Order)
-            .Select(layer => new ProfileFsgameSource(
-                Path.Combine(layer.RootPath, relativePath),
-                relativePath,
-                GetDisplayName(layer)))
-            .LastOrDefault(source => File.Exists(source.FullPath) &&
-                (!searchNested || (File.GetAttributes(source.FullPath) & FileAttributes.ReparsePoint) == 0));
-        if (exact is not null || !searchNested)
-            return exact;
+            .ToArray();
+        var normalizedRelativePath = NormalizeRelativePath(relativePath);
+        for (var i = available.Length - 1; i >= 0; i--)
+        {
+            var layer = available[i];
+            if (IsExcludedNormalized(layer.Mod, normalizedRelativePath))
+            {
+                continue;
+            }
+
+            var fullPath = Path.Combine(layer.RootPath, normalizedRelativePath);
+            if (File.Exists(fullPath) && (!searchNested || !FileSystemSafety.IsLinkReparsePoint(fullPath)))
+            {
+                return new ProfileFsgameSource(fullPath, normalizedRelativePath, GetDisplayName(layer));
+            }
+        }
+
+        if (!searchNested)
+            return null;
 
         return available
-            .OrderBy(layer => layer.Order)
             .Reverse()
             .SelectMany(layer => EnumerateNestedFsgamePaths(layer.RootPath, skipAppData)
                 .Where(path => !IsExcluded(layer, path))
@@ -377,16 +503,41 @@ public sealed partial class FileLayerPlan
 
     private static IEnumerable<string> EnumerateNestedFsgamePaths(string root, bool skipAppData)
     {
-        var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint };
-        foreach (var directory in Directory.EnumerateDirectories(root, "*", options))
+        var options = new EnumerationOptions
+        {
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint
+        };
+
+        IEnumerable<string> topDirectories;
+        try
+        {
+            topDirectories = Directory.EnumerateDirectories(root, "*", options);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            yield break;
+        }
+
+        foreach (var directory in topDirectories)
         {
             if (skipAppData && Path.GetFileName(directory).Equals("appdata", StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            foreach (var candidate in new[] { directory }.Concat(Directory.EnumerateDirectories(directory, "*", options)))
+            IEnumerable<string> subDirectories;
+            try
+            {
+                subDirectories = Directory.EnumerateDirectories(directory, "*", options).ToArray();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                subDirectories = [];
+            }
+
+            foreach (var candidate in new[] { directory }.Concat(subDirectories))
             {
                 var file = new FileInfo(Path.Combine(candidate, "fsgame.ltx"));
-                if (file.Exists && (file.Attributes & FileAttributes.ReparsePoint) == 0)
+                if (file.Exists && !FileSystemSafety.IsLinkReparsePoint(file.FullName))
                     yield return Path.GetRelativePath(root, file.FullName);
             }
         }
@@ -404,11 +555,13 @@ public sealed partial class FileLayerPlan
             yield break;
         }
 
+        var excludedSet = CreateExcludedSet(layer);
+        var displayName = GetDisplayName(layer);
         foreach (var file in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var relativePath = Path.GetRelativePath(layer.RootPath, file);
-            if (IsExcluded(layer, relativePath))
+            if (excludedSet is not null && excludedSet.Contains(NormalizeRelativePath(relativePath)))
             {
                 continue;
             }
@@ -416,9 +569,27 @@ public sealed partial class FileLayerPlan
             yield return new FileLayerFile(
                 file,
                 relativePath,
-                GetDisplayName(layer),
+                displayName,
                 layer);
         }
+    }
+
+    internal static HashSet<string>? CreateExcludedSet(FileLayer layer) => CreateExcludedSet(layer.Mod);
+
+    internal static HashSet<string>? CreateExcludedSet(ModEntry? mod)
+    {
+        if (mod is null || mod.ExcludedFiles.Count == 0)
+        {
+            return null;
+        }
+
+        var set = new HashSet<string>(mod.ExcludedFiles.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var excluded in mod.ExcludedFiles)
+        {
+            set.Add(NormalizeRelativePath(excluded));
+        }
+
+        return set;
     }
 
     public static bool IsExcluded(FileLayer layer, string relativePath)
@@ -426,15 +597,48 @@ public sealed partial class FileLayerPlan
 
     internal static bool IsExcluded(ModEntry? mod, string relativePath)
     {
-        return mod?.ExcludedFiles.Any(excluded =>
-            NormalizeRelativePath(excluded).Equals(
-                NormalizeRelativePath(relativePath),
-                StringComparison.OrdinalIgnoreCase)) == true;
+        if (mod is null || mod.ExcludedFiles.Count == 0)
+        {
+            return false;
+        }
+
+        return IsExcludedNormalized(mod, NormalizeRelativePath(relativePath));
     }
 
+    private static bool IsExcludedNormalized(ModEntry? mod, string normalizedRelativePath)
+    {
+        if (mod is null || mod.ExcludedFiles.Count == 0)
+        {
+            return false;
+        }
+
+        var cached = ExclusionCache.GetValue(mod.ExcludedFiles, static list => CreateCacheEntry(list));
+        if (cached.Count != mod.ExcludedFiles.Count)
+        {
+            cached = CreateCacheEntry(mod.ExcludedFiles);
+            ExclusionCache.AddOrUpdate(mod.ExcludedFiles, cached);
+        }
+
+        return cached.Paths.Contains(normalizedRelativePath);
+    }
+
+    private static CachedExcludedFiles CreateCacheEntry(IReadOnlyList<string> list)
+    {
+        var set = new HashSet<string>(list.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var item in list)
+        {
+            set.Add(NormalizeRelativePath(item));
+        }
+
+        return new CachedExcludedFiles(list.Count, set);
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<string>, CachedExcludedFiles> ExclusionCache = new();
+
+    private sealed record CachedExcludedFiles(int Count, HashSet<string> Paths);
+
     private static string NormalizeRelativePath(string path) =>
-        path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar)
-            .TrimStart(Path.DirectorySeparatorChar);
+        FileSystemSafety.NormalizeRelativePath(path);
 
     private static EnumerationOptions SafeEnumerationOptions { get; } = new()
     {

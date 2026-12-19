@@ -3,17 +3,48 @@ using StalkerModLauncher.Resources;
 
 namespace StalkerModLauncher.Services;
 
+internal interface IDiscordRpcClient : IDisposable
+{
+    bool IsInitialized { get; }
+    bool Initialize();
+    void SetPresence(RichPresence presence);
+    void ClearPresence();
+}
+
+internal sealed class DiscordRpcClientAdapter(string clientId) : IDiscordRpcClient
+{
+    private readonly DiscordRpcClient _inner = new(clientId);
+
+    public bool IsInitialized => _inner.IsInitialized;
+    public bool Initialize() => _inner.Initialize();
+    public void SetPresence(RichPresence presence) => _inner.SetPresence(presence);
+    public void ClearPresence() => _inner.ClearPresence();
+    public void Dispose() => _inner.Dispose();
+}
+
 public sealed class DiscordPresenceService : IDisposable
 {
-    private DiscordRpcClient? _client;
+    private readonly object _sync = new();
     private readonly string _clientId;
     private readonly Action<string>? _diagnostic;
+    private readonly Func<string, IDiscordRpcClient> _clientFactory;
+    private IDiscordRpcClient? _client;
     private bool _failureReported;
+    private bool _disposed;
 
     public DiscordPresenceService(string clientId, Action<string>? diagnostic = null)
+        : this(clientId, diagnostic, id => new DiscordRpcClientAdapter(id))
+    {
+    }
+
+    internal DiscordPresenceService(
+        string clientId,
+        Action<string>? diagnostic,
+        Func<string, IDiscordRpcClient> clientFactory)
     {
         _clientId = clientId;
         _diagnostic = diagnostic;
+        _clientFactory = clientFactory;
     }
 
     public bool IsEnabled => !string.IsNullOrWhiteSpace(_clientId);
@@ -21,70 +52,119 @@ public sealed class DiscordPresenceService : IDisposable
 
     public void Initialize()
     {
-        if (!IsEnabled || _client is not null)
+        if (!IsEnabled)
         {
             return;
         }
 
-        try
+        string? failureMessage = null;
+        lock (_sync)
         {
-            _client = new DiscordRpcClient(_clientId);
-            _client.Initialize();
+            if (_disposed || _client is not null)
+            {
+                return;
+            }
+
+            try
+            {
+                _client = _clientFactory(_clientId);
+                _client.Initialize();
+            }
+            catch (Exception ex)
+            {
+                failureMessage = HandleFailureLocked(ex);
+            }
         }
-        catch (Exception ex)
+
+        if (failureMessage is not null)
         {
-            HandleFailure(ex);
+            _diagnostic?.Invoke(failureMessage);
         }
     }
 
     public void SetPlaying(string profileName)
     {
-        if (_client is null || !_client.IsInitialized)
+        string? failureMessage = null;
+        lock (_sync)
         {
-            return;
+            if (_disposed || _client is null || !_client.IsInitialized)
+            {
+                return;
+            }
+
+            try
+            {
+                _client.SetPresence(new RichPresence
+                {
+                    Details = profileName,
+                    State = null,
+                    Assets = new Assets
+                    {
+                        LargeImageText = "CORDON — S.T.A.L.K.E.R. Mod Launcher"
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                failureMessage = HandleFailureLocked(ex);
+            }
         }
 
-        try
+        if (failureMessage is not null)
         {
-            _client.SetPresence(new RichPresence
-            {
-                Details = profileName,
-                State = null,
-                Assets = new Assets
-                {
-                    LargeImageText = "CORDON — S.T.A.L.K.E.R. Mod Launcher"
-                }
-            });
-        }
-        catch (Exception ex)
-        {
-            HandleFailure(ex);
+            _diagnostic?.Invoke(failureMessage);
         }
     }
 
     public void Clear()
     {
-        if (_client is null || !_client.IsInitialized)
+        string? failureMessage = null;
+        lock (_sync)
         {
-            return;
+            if (_disposed || _client is null || !_client.IsInitialized)
+            {
+                return;
+            }
+
+            try
+            {
+                _client.ClearPresence();
+            }
+            catch (Exception ex)
+            {
+                failureMessage = HandleFailureLocked(ex);
+            }
         }
 
-        try
+        if (failureMessage is not null)
         {
-            _client.ClearPresence();
-        }
-        catch (Exception ex)
-        {
-            HandleFailure(ex);
+            _diagnostic?.Invoke(failureMessage);
         }
     }
 
     public void Dispose()
     {
+        IDiscordRpcClient? client;
+        lock (_sync)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            client = _client;
+            _client = null;
+        }
+
         try
         {
-            Clear();
-            _client?.Dispose();
+            if (client is { IsInitialized: true })
+            {
+                client.ClearPresence();
+            }
+
+            client?.Dispose();
         }
         catch
         {
@@ -92,7 +172,7 @@ public sealed class DiscordPresenceService : IDisposable
         }
     }
 
-    private void HandleFailure(Exception ex)
+    private string? HandleFailureLocked(Exception ex)
     {
         try
         {
@@ -104,12 +184,12 @@ public sealed class DiscordPresenceService : IDisposable
         }
 
         _client = null;
-        if (_failureReported)
+        if (_failureReported || _disposed)
         {
-            return;
+            return null;
         }
 
         _failureReported = true;
-        _diagnostic?.Invoke(LocalizedText.Format(Strings.Discord_UnavailableFormat, ex.Message));
+        return LocalizedText.Format(Strings.Discord_UnavailableFormat, ex.Message);
     }
 }

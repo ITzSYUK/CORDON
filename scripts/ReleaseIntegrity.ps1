@@ -148,36 +148,37 @@ function Get-UsvfsPendingPatches {
 
     $repositoryRoot = Split-Path -Parent $PSScriptRoot
     $patchPaths = @($Manifest.SourcePatches | ForEach-Object { Join-Path $repositoryRoot $_ })
-    $actualRevision = & git -C $SourceRoot rev-parse HEAD
-    if ($LASTEXITCODE -ne 0 -or $actualRevision -ne $Manifest.SourceRevision) {
+    $revisionResult = Invoke-RepositoryGit -SourceRoot $SourceRoot -CommandArguments @('rev-parse', 'HEAD')
+    $actualRevision = ($revisionResult.Output -join '').Trim()
+    if ($revisionResult.ExitCode -ne 0 -or $actualRevision -ne $Manifest.SourceRevision) {
         throw "Expected USVFS revision $($Manifest.SourceRevision) in $SourceRoot. No existing source was reset."
     }
-    $extraFiles = & git -C $SourceRoot ls-files --others --exclude-standard -- . ':!runtime/'
-    if ($LASTEXITCODE -ne 0 -or $extraFiles) {
+    $extraResult = Invoke-RepositoryGit -SourceRoot $SourceRoot -CommandArguments @('ls-files', '--others', '--exclude-standard', '--', '.', ':!runtime/')
+    if ($extraResult.ExitCode -ne 0 -or @($extraResult.Output).Count -gt 0) {
         throw 'USVFS source contains unexpected untracked files. No files were removed.'
     }
-    $diffArguments = @('-C', $SourceRoot, '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', 'diff', '--unified=0', '--binary', '--ignore-space-at-eol', '--no-ext-diff', 'HEAD')
+    $diffArguments = @('-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', 'diff', '--unified=0', '--binary', '--ignore-space-at-eol', '--no-ext-diff', 'HEAD')
     $allPatchFiles = @()
     $pendingPatches = @()
     foreach ($patchPath in $patchPaths) {
-        $statistics = & git -C $SourceRoot apply --numstat $patchPath
-        if ($LASTEXITCODE -ne 0) { throw "Cannot inspect patch $patchPath" }
-        $patchFiles = @($statistics | ForEach-Object { ($_ -split "`t", 3)[2] })
+        $statsResult = Invoke-RepositoryGit -SourceRoot $SourceRoot -CommandArguments @('apply', '--numstat', $patchPath)
+        if ($statsResult.ExitCode -ne 0) { throw "Cannot inspect patch $patchPath" }
+        $patchFiles = @($statsResult.Output | ForEach-Object { ($_ -split "`t", 3)[2] })
         if ($patchFiles.Count -eq 0) { throw "Empty patch: $patchPath" }
         $allPatchFiles += $patchFiles
-        $sourceDiff = & git @diffArguments -- @patchFiles
-        if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect USVFS source changes.' }
+        $diffResult = Invoke-RepositoryGit -SourceRoot $SourceRoot -CommandArguments ($diffArguments + @('--') + $patchFiles)
+        if ($diffResult.ExitCode -ne 0) { throw 'Cannot inspect USVFS source changes.' }
         $expectedDiff = [IO.File]::ReadAllText($patchPath).Replace("`r`n", "`n").TrimEnd()
-        if (-not $sourceDiff) {
+        if (@($diffResult.Output).Count -eq 0) {
             $check = Invoke-RepositoryGit -SourceRoot $SourceRoot -CommandArguments @('apply', '--unidiff-zero', '--check', $patchPath)
             if ($check.ExitCode -ne 0) { throw "Cannot apply tracked USVFS patch: $patchPath" }
             $pendingPatches += $patchPath
-        } elseif (($sourceDiff -join "`n").TrimEnd() -cne $expectedDiff) {
+        } elseif ((@($diffResult.Output) -join "`n").TrimEnd() -cne $expectedDiff) {
             throw 'USVFS source contains changes other than the tracked patches. No changes were overwritten.'
         }
     }
-    $changedFiles = & git -C $SourceRoot -c core.safecrlf=false diff --name-only HEAD
-    if ($LASTEXITCODE -ne 0 -or @($changedFiles | Where-Object { $_ -notin $allPatchFiles }).Count -gt 0) {
+    $changedResult = Invoke-RepositoryGit -SourceRoot $SourceRoot -CommandArguments @('-c', 'core.safecrlf=false', 'diff', '--name-only', 'HEAD')
+    if ($changedResult.ExitCode -ne 0 -or @($changedResult.Output | Where-Object { $_ -notin $allPatchFiles }).Count -gt 0) {
         throw 'USVFS source contains changes outside the tracked patches. No changes were overwritten.'
     }
     return $pendingPatches

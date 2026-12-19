@@ -15,9 +15,12 @@ public partial class PdaProfileSettingsView : UserControl
 
     private async void SaveButton_OnClick(object sender, RoutedEventArgs e)
     {
-        if (DataContext is ProfileSettingsViewModel viewModel && await viewModel.TrySaveAsync())
+        await App.RunSafelyAsync(async () =>
         {
-            Saved?.Invoke(this, EventArgs.Empty);
-        }
+            if (DataContext is ProfileSettingsViewModel viewModel && await viewModel.TrySaveAsync())
+            {
+                Saved?.Invoke(this, EventArgs.Empty);
+            }
+        });
     }
 }

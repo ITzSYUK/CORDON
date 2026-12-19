@@ -359,6 +359,79 @@ public sealed class ProfileHealthServiceTests : IDisposable
         Assert.DoesNotContain(disabledPatch, executableCheck.Details);
     }
 
+    [Fact]
+    public async Task AnalyzeAsyncShortCircuitsWhenProfileHasSettingsLoadError()
+    {
+        var profile = new ModProfile
+        {
+            Name = "Damaged",
+            SettingsLoadError = "Profile JSON corrupted"
+        };
+
+        var report = await _service.AnalyzeAsync(profile);
+
+        Assert.False(report.IsReady);
+        var check = Assert.Single(report.Checks);
+        Assert.Equal(ProfileHealthStatus.Error, check.Status);
+        Assert.Equal("Profile JSON corrupted", check.Details);
+    }
+
+    [Fact]
+    public async Task AnalyzeAsyncFindsLatestLogDespiteInaccessibleSubfolder()
+    {
+        var modRoot = Path.Combine(_root, "standalone-with-link");
+        var logsDir = Directory.CreateDirectory(Path.Combine(modRoot, "appdata", "logs")).FullName;
+        var validLog = CreateFileAtPath(Path.Combine(logsDir, "xray_stalker.log"), "log ok");
+        var restrictedDir = Directory.CreateDirectory(Path.Combine(logsDir, "restricted")).FullName;
+        var junctionTarget = Directory.CreateDirectory(Path.Combine(_root, "junction-target")).FullName;
+        var junctionPath = Path.Combine(logsDir, "broken-junction");
+        var startInfo = new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junctionPath}\" \"{junctionTarget}\"")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        using (var process = System.Diagnostics.Process.Start(startInfo)!)
+        {
+            process.WaitForExit();
+            Assert.Equal(0, process.ExitCode);
+        }
+
+        Directory.Delete(junctionTarget);
+        var info = new DirectoryInfo(restrictedDir);
+        var acl = info.GetAccessControl();
+        var identity = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+        var denyRule = new System.Security.AccessControl.FileSystemAccessRule(
+            identity,
+            System.Security.AccessControl.FileSystemRights.ListDirectory,
+            System.Security.AccessControl.AccessControlType.Deny);
+        acl.AddAccessRule(denyRule);
+        info.SetAccessControl(acl);
+
+        try
+        {
+            var profile = new ModProfile
+            {
+                IsStandalone = true,
+                ExecutableRelativePath = @"bin\xrEngine.exe"
+            };
+            CreateFileAtPath(Path.Combine(modRoot, "bin", "xrEngine.exe"));
+            profile.Mods.Add(new ModEntry { Name = "Standalone", SourcePath = modRoot, IsEnabled = true, Order = 1 });
+
+            var report = await _service.AnalyzeAsync(profile);
+
+            Assert.Equal(validLog, report.LatestLogPath);
+        }
+        finally
+        {
+            acl.RemoveAccessRule(denyRule);
+            info.SetAccessControl(acl);
+            if (Directory.Exists(junctionPath))
+            {
+                Directory.Delete(junctionPath);
+            }
+        }
+    }
+
     private string CreateGame()
     {
         var path = Path.Combine(_root, "game");

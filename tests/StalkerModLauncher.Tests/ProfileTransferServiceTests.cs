@@ -154,6 +154,31 @@ public sealed class ProfileTransferServiceTests : IDisposable
     }
 
     [Theory]
+    [InlineData("""{"Name":"Unsafe","WorkingDirectoryRelative":"..\\outside"}""")]
+    [InlineData("""{"Name":"Unsafe","UsvfsExecutableOverrideRelativePath":"..\\outside.exe"}""")]
+    [InlineData("""{"Name":"Unsafe","Mods":[{"Name":"Mod","SourcePath":"D:\\Mods\\Mod","ExcludedFiles":["..\\outside.ltx"]}]}""")]
+    [InlineData("""{"Name":"Unsafe","Mods":[{"Name":"Mod","SourcePath":"D:\\Mods\\Mod","ExcludedFiles":["gamedata\\CON.ltx"]}]}""")]
+    public void ImportRejectsUnsafeRelativePathsInOptionalFields(string json)
+    {
+        Directory.CreateDirectory(_root);
+        var filePath = Path.Combine(_root, "unsafe-relative.stalkerprofile");
+        File.WriteAllText(filePath, json);
+
+        Assert.Throws<InvalidDataException>(() => ProfileTransferService.Import(filePath));
+    }
+
+    [Fact]
+    public void ImportRejectsOversizedProfileFile()
+    {
+        Directory.CreateDirectory(_root);
+        var filePath = Path.Combine(_root, "huge.stalkerprofile");
+        File.WriteAllText(filePath, "{\"Name\":\"" + new string('a', 5 * 1024 * 1024) + "\"}");
+
+        var error = Assert.Throws<InvalidDataException>(() => ProfileTransferService.Import(filePath));
+        Assert.Equal(Strings.Profile_ImportInvalid, error.Message);
+    }
+
+    [Theory]
     [InlineData(LaunchBackendKind.LinkedWorkspace)]
     [InlineData(LaunchBackendKind.VirtualFileSystem)]
     public void ExportThenImportPreservesLaunchBackend(LaunchBackendKind backend)

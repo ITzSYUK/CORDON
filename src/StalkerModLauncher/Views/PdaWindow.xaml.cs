@@ -44,7 +44,8 @@ public partial class PdaWindow : Window
 
     public bool UsesNewTheme { get; }
 
-    private async void ViewModel_StorageMigrationRequested(object? sender, EventArgs e) => await ShowStorageMigrationAsync();
+    private async void ViewModel_StorageMigrationRequested(object? sender, EventArgs e) =>
+        await App.RunSafelyAsync(ShowStorageMigrationAsync);
 
     internal async Task<bool> ShowStorageMigrationAsync()
     {
@@ -199,8 +200,11 @@ public partial class PdaWindow : Window
         var page = new SavesView(profile, viewModel.CanLaunchProfile(profile), usePdaTheme: true);
         page.LaunchRequested += async (_, path) =>
         {
-            PdaView.ShowProfilePage();
-            await viewModel.LaunchProfileAsync(profile, path);
+            await App.RunSafelyAsync(async () =>
+            {
+                PdaView.ShowProfilePage();
+                await viewModel.LaunchProfileAsync(profile, path);
+            });
         };
         PdaView.ShowPage(page, LocalizedText.Format(Strings.Saves_TitleFormat, profile.Name), showProfileTypeIcon: true);
     }

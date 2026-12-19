@@ -18,6 +18,7 @@ public sealed class ScreenshotsViewModel : ObservableObject, IDisposable
     private bool _isLoading = true;
     private bool _isDisposed;
     private int _selectedIndex = -1;
+    private int _openGeneration;
     private string _statusText = string.Empty;
 
     public ScreenshotsViewModel(
@@ -32,14 +33,14 @@ public sealed class ScreenshotsViewModel : ObservableObject, IDisposable
                 var index = Screenshots.IndexOf(item);
                 if (index >= 0)
                 {
-                    OpenScreenshot(index);
+                    _ = TryOpenScreenshotAsync(index);
                 }
             }
         });
 
         CloseFullScreenCommand = new RelayCommand(CloseFullScreen);
-        GoPreviousCommand = new RelayCommand(_ => GoPrevious(), _ => CanGoPrevious);
-        GoNextCommand = new RelayCommand(_ => GoNext(), _ => CanGoNext);
+        GoPreviousCommand = new AsyncRelayCommand(() => StepScreenshotAsync(-1), () => CanGoPrevious);
+        GoNextCommand = new AsyncRelayCommand(() => StepScreenshotAsync(1), () => CanGoNext);
         CopyScreenshotCommand = new RelayCommand(parameter =>
         {
             if (parameter is ScreenshotItem item)
@@ -103,6 +104,64 @@ public sealed class ScreenshotsViewModel : ObservableObject, IDisposable
     public ICommand CopyScreenshotCommand { get; }
 
     public void OpenScreenshot(int index) => TryOpenScreenshot(index);
+
+    private async Task<bool> TryOpenScreenshotAsync(int index)
+    {
+        if (index < 0 || index >= Screenshots.Count || _isDisposed)
+        {
+            return false;
+        }
+
+        var generation = Interlocked.Increment(ref _openGeneration);
+        var item = Screenshots[index];
+        BitmapImage image;
+        try
+        {
+            image = await Task.Run(item.LoadForDisplay, _loadCancellation.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FormatException or System.Runtime.InteropServices.COMException)
+        {
+            if (!_isDisposed && generation == _openGeneration)
+            {
+                ShowTemporaryStatus(LocalizedText.Format(Strings.Screenshots_OpenFailedFormat, ex.Message));
+            }
+
+            return false;
+        }
+
+        if (_isDisposed || generation != _openGeneration || index >= Screenshots.Count || !ReferenceEquals(Screenshots[index], item))
+        {
+            return false;
+        }
+
+        _selectedIndex = index;
+        SelectedScreenshot = image;
+        if (!_isFullScreen)
+        {
+            IsFullScreen = true;
+        }
+        else
+        {
+            RefreshNavigationState();
+        }
+
+        return true;
+    }
+
+    private async Task StepScreenshotAsync(int direction)
+    {
+        for (var index = _selectedIndex + direction; index >= 0 && index < Screenshots.Count; index += direction)
+        {
+            if (await TryOpenScreenshotAsync(index))
+            {
+                break;
+            }
+        }
+    }
 
     private bool TryOpenScreenshot(int index)
     {
@@ -191,8 +250,8 @@ public sealed class ScreenshotsViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(CanGoPrevious));
         OnPropertyChanged(nameof(CanGoNext));
-        ((RelayCommand)GoPreviousCommand).RaiseCanExecuteChanged();
-        ((RelayCommand)GoNextCommand).RaiseCanExecuteChanged();
+        ((AsyncRelayCommand)GoPreviousCommand).RaiseCanExecuteChanged();
+        ((AsyncRelayCommand)GoNextCommand).RaiseCanExecuteChanged();
     }
 
     public void CopyScreenshot(ScreenshotItem item)
@@ -227,19 +286,32 @@ public sealed class ScreenshotsViewModel : ObservableObject, IDisposable
 
     private async void ShowTemporaryStatus(string message)
     {
-        _statusCancellation?.Cancel();
-        _statusCancellation?.Dispose();
-        _statusCancellation = new CancellationTokenSource();
-        var cancellationToken = _statusCancellation.Token;
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        var cancellation = new CancellationTokenSource();
+        var previous = Interlocked.Exchange(ref _statusCancellation, cancellation);
+        previous?.Cancel();
+        previous?.Dispose();
+        var cancellationToken = cancellation.Token;
 
         StatusText = message;
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken);
-            StatusText = string.Empty;
+            if (!_isDisposed && !cancellationToken.IsCancellationRequested)
+            {
+                StatusText = string.Empty;
+            }
         }
         catch (OperationCanceledException)
         {
+        }
+        catch (Exception ex)
+        {
+            App.ReportUnhandledException(ex);
         }
     }
 

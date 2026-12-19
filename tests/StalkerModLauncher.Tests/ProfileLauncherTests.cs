@@ -249,6 +249,41 @@ public sealed class ProfileLauncherTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public async Task LaunchAsyncPreservesTerminateDelegateAndIncludeRootProcessWhenWrappingCompletion()
+    {
+        var runtimeLease = new RecordingRuntimeLease();
+        var completionSource = new TaskCompletionSource<int>();
+        var terminatedCalled = false;
+        using var process = Process.GetCurrentProcess();
+        var launcher = new ProfileLauncher(
+            [new RuntimeLeaseLaunchBackend(runtimeLease, completionSource.Task)],
+            new CustomHandleExecutor(_ => new ProfileLaunchHandle(
+                process,
+                completion: Task.FromResult(0),
+                activeProcessIds: () => [987654],
+                terminate: () =>
+                {
+                    terminatedCalled = true;
+                    return true;
+                },
+                includeRootProcess: false)));
+
+        var handle = await launcher.LaunchAsync("game", new ModProfile(), new Progress<string>());
+        Assert.Equal([987654], handle.GetActiveProcessIds());
+        Assert.True(handle.TryTerminate());
+        Assert.True(terminatedCalled);
+        completionSource.SetResult(0);
+        Assert.NotNull(handle.Completion);
+        await handle.Completion!;
+        Assert.True(runtimeLease.IsDisposed);
+    }
+
+    private sealed class CustomHandleExecutor(Func<LaunchPlan, ProfileLaunchHandle> factory) : ILaunchPlanExecutor
+    {
+        public ProfileLaunchHandle Start(LaunchPlan plan, IProgress<string>? progress = null) => factory(plan);
+    }
+
     private sealed class RecordingLaunchBackend(LaunchBackendKind kind) : IProfileLaunchBackend
     {
         public LaunchBackendKind Kind { get; } = kind;

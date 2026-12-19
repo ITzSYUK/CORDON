@@ -80,7 +80,7 @@ public sealed partial class SettingsStore : IDisposable
     public async Task SaveAsync(AppSettings settings)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var snapshot = SerializeSettings(settings);
+        var snapshot = CreateSaveSnapshot(settings);
         await _ioLock.WaitAsync();
         try
         {
@@ -127,7 +127,33 @@ public sealed partial class SettingsStore : IDisposable
         }
 
         var loaded = await LoadProfilesAsync(imported.Settings, sourcePaths, restore: false);
-        await SaveSnapshotCoreAsync(SerializeSettings(loaded.Settings));
+        if (!sourcePaths.IsPortable)
+        {
+            TransformPaths(loaded.Settings, path => ResolveImportedPath(path, sourcePaths.ConfigDirectory));
+        }
+
+        await SaveSnapshotCoreAsync(CreateSaveSnapshot(loaded.Settings));
+    }
+
+    private static string ResolveImportedPath(string path, string baseDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(path) || Path.IsPathFullyQualified(path))
+        {
+            return path;
+        }
+
+        if (Path.IsPathRooted(path))
+        {
+            throw new InvalidDataException(Strings.Portable_PathEscapes);
+        }
+
+        var fullPath = Path.GetFullPath(path, baseDirectory);
+        if (!FileSystemSafety.IsDirectoryInside(fullPath, baseDirectory))
+        {
+            throw new InvalidDataException(Strings.Portable_PathEscapes);
+        }
+
+        return fullPath;
     }
 
     internal Task<IReadOnlyList<ModProfile>> ReadLegacyProfilesAsync() => ReadProfilesFromDirectoryAsync(_paths.LegacyConfigDirectory);
@@ -190,15 +216,20 @@ public sealed partial class SettingsStore : IDisposable
         try
         {
             EnsureWritesAllowed();
-            var current = await LoadCoreAsync();
+            SettingsLoadResult current;
+            try
+            {
+                current = await LoadCoreAsync();
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                _writeBlockReason = ex.Message;
+                throw new SettingsPersistenceException(ex.Message, ex);
+            }
+
             recovery = current.Recovery;
             updated = update(current.Settings);
-            await SaveSnapshotCoreAsync(SerializeSettings(updated));
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
-        {
-            _writeBlockReason = ex.Message;
-            throw new SettingsPersistenceException(ex.Message, ex);
+            await SaveSnapshotCoreAsync(CreateSaveSnapshot(updated));
         }
         finally
         {
@@ -226,7 +257,7 @@ public sealed partial class SettingsStore : IDisposable
             if (legacy)
             {
                 PreserveLegacySettings(_paths.SettingsFile);
-                await SaveSnapshotCoreAsync(SerializeSettings(loaded.Settings));
+                await SaveSnapshotCoreAsync(CreateSaveSnapshot(loaded.Settings));
             }
             return loaded;
         }
@@ -239,7 +270,7 @@ public sealed partial class SettingsStore : IDisposable
             var loaded = await LoadProfilesAsync(backup.Settings, _paths);
             if (legacy) PreserveLegacySettings(_paths.SettingsBackupFile);
             var damagedFiles = PreserveInvalidFiles([primary, backup]);
-            await ApplySnapshotCoreAsync(SerializeSettings(loaded.Settings), preserveSettingsBackup: true);
+            await ApplySnapshotCoreAsync(CreateSaveSnapshot(loaded.Settings), [], preserveSettingsBackup: true);
             return new SettingsLoadResult(loaded.Settings, new SettingsRecoveryInfo(
                 SettingsRecoveryMode.Backup, damagedFiles.Concat(loaded.Recovery?.Files ?? []).ToArray()));
         }
@@ -251,37 +282,51 @@ public sealed partial class SettingsStore : IDisposable
         if (damaged.Count == 0 && defaults.Profiles.Count == 0)
             return new SettingsLoadResult(defaults, null);
 
-        await SaveSnapshotCoreAsync(SerializeSettings(defaults));
+        await SaveSnapshotCoreAsync(CreateSaveSnapshot(defaults));
         return new SettingsLoadResult(defaults, new SettingsRecoveryInfo(SettingsRecoveryMode.Defaults, damaged));
     }
 
-    private static async Task<SettingsFileLoadResult<T>> TryLoadFileAsync<T>(string path) where T : class
+    private static async Task<SettingsFileLoadResult<T>> TryLoadFileAsync<T>(
+        string path,
+        bool retryTransientLocks = false) where T : class
     {
         if (!File.Exists(path))
             return new SettingsFileLoadResult<T>(path, null, null);
 
-        try
+        var maxAttempts = retryTransientLocks ? TransientRetryDelaysMs.Length + 1 : 1;
+        for (var attempt = 0; ; attempt++)
         {
-            await using var stream = File.OpenRead(path);
-            var value = await JsonSerializer.DeserializeAsync<T>(stream, JsonOptions);
-            return value is null
-                ? new SettingsFileLoadResult<T>(path, null, Strings.Settings_EmptyJson, SettingsFileLoadKind.Corrupted)
-                : new SettingsFileLoadResult<T>(path, value, null, SettingsFileLoadKind.Loaded);
-        }
-        catch (JsonException ex)
-        {
-            return new SettingsFileLoadResult<T>(path, null,
-                LocalizedText.Format(Strings.Settings_InvalidJsonFormat, ex.Message), SettingsFileLoadKind.Corrupted);
-        }
-        catch (IOException ex)
-        {
-            return new SettingsFileLoadResult<T>(path, null,
-                LocalizedText.Format(Strings.Settings_ReadErrorFormat, ex.Message), SettingsFileLoadKind.Unavailable);
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            return new SettingsFileLoadResult<T>(path, null,
-                LocalizedText.Format(Strings.Settings_AccessDeniedFormat, ex.Message), SettingsFileLoadKind.Unavailable);
+            try
+            {
+                await using var stream = File.OpenRead(path);
+                var value = await JsonSerializer.DeserializeAsync<T>(stream, JsonOptions);
+                return value is null
+                    ? new SettingsFileLoadResult<T>(path, null, Strings.Settings_EmptyJson, SettingsFileLoadKind.Corrupted)
+                    : new SettingsFileLoadResult<T>(path, value, null, SettingsFileLoadKind.Loaded);
+            }
+            catch (JsonException ex)
+            {
+                return new SettingsFileLoadResult<T>(path, null,
+                    LocalizedText.Format(Strings.Settings_InvalidJsonFormat, ex.Message), SettingsFileLoadKind.Corrupted);
+            }
+            catch (IOException ex) when (attempt + 1 < maxAttempts && IsTransientFileAccessException(ex))
+            {
+                await Task.Delay(TransientRetryDelaysMs[attempt]);
+            }
+            catch (UnauthorizedAccessException) when (attempt + 1 < maxAttempts)
+            {
+                await Task.Delay(TransientRetryDelaysMs[attempt]);
+            }
+            catch (IOException ex)
+            {
+                return new SettingsFileLoadResult<T>(path, null,
+                    LocalizedText.Format(Strings.Settings_ReadErrorFormat, ex.Message), SettingsFileLoadKind.Unavailable);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return new SettingsFileLoadResult<T>(path, null,
+                    LocalizedText.Format(Strings.Settings_AccessDeniedFormat, ex.Message), SettingsFileLoadKind.Unavailable);
+            }
         }
     }
 
@@ -339,7 +384,9 @@ public sealed partial class SettingsStore : IDisposable
         }
 
         throw new SettingsPersistenceException(
-                LocalizedText.Format(Strings.Settings_TemporarilyUnavailableFormat, unavailable.Path, unavailable.Error));
+            LocalizedText.Format(Strings.Settings_TemporarilyUnavailableFormat, unavailable.Path, unavailable.Error),
+            innerException: null,
+            isTransientLock: true);
     }
 
     private void EnsureWritesAllowed()
@@ -371,20 +418,50 @@ public sealed partial class SettingsStore : IDisposable
         }
     }
 
-    private byte[] SerializeSettings(AppSettings settings)
+    private SettingsSaveSnapshot CreateSaveSnapshot(AppSettings settings)
     {
-        // Snapshot only: never mutate the IDs or absolute paths observed by WPF.
-        var snapshot = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.SerializeToUtf8Bytes(settings, JsonOptions), JsonOptions)!;
+        // Snapshot in C# only: never mutate the IDs or absolute paths observed by WPF.
+        var unavailableIds = (settings.Profiles ?? [])
+            .Where(profile => profile is not null && profile.SettingsLoadError.Length > 0)
+            .Select(profile => profile.Id)
+            .ToArray();
+        var snapshot = CloneAppSettings(settings, includeProfiles: true);
         snapshot.ProfileIds = null;
         AppSettingsNormalizer.Normalize(snapshot);
-        if (_paths.IsPortable) TransformPaths(snapshot, _paths.ToStoredPath);
-        var unavailableIds = (settings.Profiles ?? []).Where(profile => profile is not null && profile.SettingsLoadError.Length > 0)
-            .Select(profile => profile.Id).ToArray();
-        if (unavailableIds.Length == 0) return JsonSerializer.SerializeToUtf8Bytes(snapshot, JsonOptions);
-        var document = JsonSerializer.SerializeToNode(snapshot, JsonOptions)!.AsObject();
-        document[UnavailableProfileIdsKey] = JsonSerializer.SerializeToNode(unavailableIds);
-        return System.Text.Encoding.UTF8.GetBytes(document.ToJsonString(JsonOptions));
+        if (_paths.IsPortable)
+        {
+            TransformPaths(snapshot, _paths.ToStoredPath);
+        }
+
+        return new SettingsSaveSnapshot(snapshot, unavailableIds);
     }
+
+    private static AppSettings CloneAppSettings(AppSettings source, bool includeProfiles) => new()
+    {
+        SchemaVersion = source.SchemaVersion,
+        LastBrowsedGamePath = source.LastBrowsedGamePath,
+        LastMo2SourcePath = source.LastMo2SourcePath,
+        LegacyGameInstallPath = source.LegacyGameInstallPath,
+        Profiles = includeProfiles
+            ? (source.Profiles ?? []).Where(profile => profile is not null).Select(profile => profile.CreateInspectionSnapshot()).ToList()
+            : [],
+        ProfileIds = source.ProfileIds is null ? null : [.. source.ProfileIds],
+        DontShowAboutOnStartup = source.DontShowAboutOnStartup,
+        IsLogVisible = source.IsLogVisible,
+        IsPdaInterfaceEnabled = source.IsPdaInterfaceEnabled,
+        UseNewPdaInterface = source.UseNewPdaInterface,
+        ShowTrayIcon = source.ShowTrayIcon,
+        StartWithWindows = source.StartWithWindows,
+        StartMinimizedToTrayOnWindowsStartup = source.StartMinimizedToTrayOnWindowsStartup,
+        MinimizeToTrayOnClose = source.MinimizeToTrayOnClose,
+        AutoCheckForUpdates = source.AutoCheckForUpdates,
+        ShowUpdateNotifications = source.ShowUpdateNotifications,
+        LogLevel = source.LogLevel,
+        UiLanguage = source.UiLanguage,
+        DiscordClientId = source.DiscordClientId
+    };
+
+    private sealed record SettingsSaveSnapshot(AppSettings Settings, string[] UnavailableProfileIds);
 
     private static void TransformPaths(AppSettings settings, Func<string, string> transform)
     {
@@ -450,6 +527,14 @@ public sealed class SettingsPersistenceException : IOException
         : base(message, innerException)
     {
     }
+
+    internal SettingsPersistenceException(string message, Exception? innerException, bool isTransientLock)
+        : base(message, innerException)
+    {
+        IsTransientLock = isTransientLock;
+    }
+
+    internal bool IsTransientLock { get; }
 }
 
 public enum SettingsRecoveryMode

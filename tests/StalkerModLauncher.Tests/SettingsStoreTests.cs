@@ -354,6 +354,39 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.All(loaded.Profiles, profile => Assert.Equal(50, profile.Mods.Count));
     }
 
+    [Fact]
+    public async Task SaveAsyncRecoversFromTransientFileShareNoneLock()
+    {
+        await _store.SaveAsync(new AppSettings { LastBrowsedGamePath = "initial" });
+
+        var lockedStream = new FileStream(_paths.SettingsFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var releaser = Task.Run(async () =>
+        {
+            await Task.Delay(120);
+            await lockedStream.DisposeAsync();
+        });
+
+        await _store.SaveAsync(new AppSettings { LastBrowsedGamePath = "after-transient-lock" });
+        await releaser;
+
+        Assert.Equal("after-transient-lock", (await _store.LoadAsync()).LastBrowsedGamePath);
+    }
+
+    [Fact]
+    public async Task SaveAsyncDoesNotPermanentlyBlockSessionAfterSharingViolation()
+    {
+        await _store.SaveAsync(new AppSettings { LastBrowsedGamePath = "initial" });
+
+        await using (new FileStream(_paths.SettingsFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            await Assert.ThrowsAsync<SettingsPersistenceException>(() =>
+                _store.SaveAsync(new AppSettings { LastBrowsedGamePath = "blocked-save" }));
+        }
+
+        await _store.SaveAsync(new AppSettings { LastBrowsedGamePath = "recovered-without-reload" });
+        Assert.Equal("recovered-without-reload", (await _store.LoadAsync()).LastBrowsedGamePath);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root))

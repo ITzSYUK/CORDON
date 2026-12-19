@@ -333,6 +333,34 @@ public sealed class LaunchExecutableDetectorTests : IDisposable
         Assert.Null(selection);
     }
 
+    [Fact]
+    public void DetectBestPrefersBaseKnownEngineOverHigherPriorityHeuristicToolAndPropagatesBaseFlag()
+    {
+        var game = CreateDirectory("tier-game");
+        var toolMod = CreateDirectory("tier-tool-mod");
+        var engine = CreateFile(game, "bin_x64/xrEngine.exe");
+        CreateFile(game, "fsgame.ltx");
+        CreateFile(toolMod, "tools/xrCompress.exe");
+        CreateFile(toolMod, "tools/xrEngine_updater.exe");
+        CreateFile(toolMod, "tools/OGSR_Setup.exe");
+        CreateFile(toolMod, "tools/AnomalyUnpacker.exe");
+
+        var detected = LaunchExecutableDetector.DetectBest(
+            [
+                new LaunchExecutableSearchRoot(game, "базовая игра", 0, IsBaseGameRoot: true),
+                new LaunchExecutableSearchRoot(toolMod, "мод: utils", 1)
+            ],
+            requestedRelativePath: null);
+
+        Assert.NotNull(detected);
+        Assert.Equal(engine, detected.FullPath);
+
+        var profile = new ModProfile { GameInstallPath = game };
+        profile.Mods.Add(new ModEntry { Name = "Utils", SourcePath = toolMod, IsEnabled = true, Order = 1 });
+        var plan = FileLayerPlan.CreateForProfile(game, profile, Path.Combine(_root, "tier-workspace"));
+        Assert.True(Assert.Single(plan.CreateExecutableRoots(), root => root.Order == 0).IsBaseGameRoot);
+    }
+
     private string CreateDirectory(string relativePath)
     {
         var path = Path.Combine(_root, relativePath.Replace('/', Path.DirectorySeparatorChar));

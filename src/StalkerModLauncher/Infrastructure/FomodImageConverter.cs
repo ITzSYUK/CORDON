@@ -13,6 +13,9 @@ public sealed class FomodImageConverter : IValueConverter
 {
     private const long MaximumFileBytes = 8L * 1024 * 1024;
     private const int MaximumDecodeDimension = 480;
+    private const int MaxCacheEntries = 64;
+    private static readonly object CacheSync = new();
+    private static readonly Dictionary<string, CachedImage> ImageCache = new(StringComparer.OrdinalIgnoreCase);
 
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
@@ -29,6 +32,18 @@ public sealed class FomodImageConverter : IValueConverter
                 return DependencyProperty.UnsetValue;
             }
 
+            var length = info.Length;
+            var lastWriteTicks = info.LastWriteTimeUtc.Ticks;
+            lock (CacheSync)
+            {
+                if (ImageCache.TryGetValue(info.FullName, out var cached) &&
+                    cached.Length == length &&
+                    cached.LastWriteUtcTicks == lastWriteTicks)
+                {
+                    return cached.Image;
+                }
+            }
+
             using var stream = File.OpenRead(path);
             var frame = BitmapFrame.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
             var image = new BitmapImage();
@@ -42,6 +57,17 @@ public sealed class FomodImageConverter : IValueConverter
             image.StreamSource = stream;
             image.EndInit();
             image.Freeze();
+
+            lock (CacheSync)
+            {
+                if (ImageCache.Count >= MaxCacheEntries)
+                {
+                    ImageCache.Clear();
+                }
+
+                ImageCache[info.FullName] = new CachedImage(length, lastWriteTicks, image);
+            }
+
             return image;
         }
         catch (IOException)
@@ -68,4 +94,6 @@ public sealed class FomodImageConverter : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
+
+    private sealed record CachedImage(long Length, long LastWriteUtcTicks, BitmapImage Image);
 }

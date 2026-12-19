@@ -244,6 +244,44 @@ public sealed class UsvfsMappingPlanBuilderTests : IDisposable
         }
     }
 
+    [Fact]
+    public void BuildSkipsCyclicDirectoryJunctionInsideLayer()
+    {
+        var game = CreateDirectory("junction-game");
+        var mod = CreateDirectory("junction-mod");
+        var workspace = CreateDirectory("junction-workspace");
+        Directory.CreateDirectory(Path.Combine(mod, "gamedata", "configs"));
+        File.WriteAllText(Path.Combine(mod, "gamedata", "configs", "keep.ltx"), "ok");
+        File.WriteAllText(Path.Combine(mod, "gamedata", "configs", "skip.ltx"), "skip");
+        var loopPath = Path.Combine(mod, "gamedata", "configs", "loop");
+        var junctionInfo = Directory.CreateSymbolicLink(loopPath, Path.Combine(mod, "gamedata"));
+        try
+        {
+            Assert.True(junctionInfo.Exists);
+            var profile = new ModProfile { GameInstallPath = game };
+            profile.Mods.Add(new ModEntry
+            {
+                SourcePath = mod,
+                Order = 1,
+                ExcludedFiles = [Path.Combine("gamedata", "configs", "skip.ltx")]
+            });
+            var layers = FileLayerPlan.CreateForProfile(game, profile, workspace);
+            var manifest = OverlayManifestBuilder.BuildVirtualFileSystem(profile, layers, workspace);
+
+            var plan = UsvfsMappingPlanBuilder.Build(layers, manifest);
+
+            Assert.DoesNotContain(plan.Operations, op =>
+                op.SourcePath.Contains("loop", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            if (Directory.Exists(loopPath))
+            {
+                Directory.Delete(loopPath);
+            }
+        }
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root))

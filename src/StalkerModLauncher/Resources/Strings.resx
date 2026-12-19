@@ -1221,4 +1221,10 @@ Original files have been preserved. You can retry.</value></data>
   <data name="Saves_AnomalyLaunchFormat" xml:space="preserve"><value>Launching the save with the configured Anomaly engine: {0}.</value></data>
   <data name="Saves_UseGameMenu" xml:space="preserve"><value>Start the profile and select a save in the game or its launcher.</value></data>
   <data name="Saves_OpenGame" xml:space="preserve"><value>Start profile</value></data>
+  <data name="App_UnhandledExceptionFormat" xml:space="preserve"><value>Unexpected UI error: {0}</value></data>
+  <data name="Fsgame_DataPathSemicolonFormat" xml:space="preserve"><value>The profile or shared data folder path cannot contain a semicolon (;), because X-Ray fsgame.ltx treats it as a comment delimiter: {0}</value></data>
+  <data name="Fsgame_DataPathEncodingUnsupportedFormat" xml:space="preserve"><value>The profile or shared data folder path contains characters that cannot be represented in the Windows ANSI encoding ({0}) required by fsgame.ltx: {1}</value></data>
+  <data name="Materializer_InsufficientSpaceReadOnlyFallbackFormat" xml:space="preserve"><value>Insufficient free disk space on {0} to copy read-only file "{1}" ({2} required, {3} available).{4}{4}Free up disk space or enable Windows Developer Mode so symbolic links can be used instead of copying.</value></data>
+  <data name="Error_UsvfsX86HostFailedFormat" xml:space="preserve"><value>USVFS x86 host failed: {0}</value></data>
+  <data name="Error_UsvfsX86TooManyMappingsFormat" xml:space="preserve"><value>The overlay exceeds the supported limit of {0} USVFS mappings.</value></data>
 </root>

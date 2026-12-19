@@ -72,6 +72,13 @@ internal static class UsvfsBootstrapFileStore
     {
         if (!Directory.Exists(bootstrap)) return;
         FileSystemSafety.EnsureNoDirectoryLinks(bootstrap);
+        ProfileWritableGameFileStore.CaptureFromWorkspace(bootstrap, profileWorkspace);
+        var separateWorkingTree = Path.Combine(bootstrap, "working-tree");
+        if (File.Exists(Path.Combine(separateWorkingTree, ProfileWritableGameFileStore.BaselineFileName)))
+        {
+            ProfileWritableGameFileStore.CaptureFromWorkspace(separateWorkingTree, profileWorkspace);
+        }
+
         if (File.Exists(Path.Combine(bootstrap, ManifestName)))
         {
             Capture(bootstrap, profileWorkspace, cancellationToken);

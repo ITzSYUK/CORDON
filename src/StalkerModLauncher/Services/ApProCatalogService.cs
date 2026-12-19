@@ -141,12 +141,15 @@ public sealed class ApProCatalogService : IDisposable
             throw new HttpRequestException(Strings.Catalog_BrowserCheck);
         }
 
-        var content = ApProCatalogParser.ParsePage(html);
+        var content = await Task.Run(() => ApProCatalogParser.ParsePage(html), cancellationToken);
         var totalPages = Math.Max(pageNumber, content.TotalPageCount ?? pageNumber);
         var page = new ApProCatalogPage(pageNumber, totalPages, content.Items);
         lock (_cacheSync)
         {
-            _cache[key] = new CachedCatalog(DateTimeOffset.UtcNow, page);
+            if (!_disposed)
+            {
+                _cache[key] = new CachedCatalog(DateTimeOffset.UtcNow, page);
+            }
         }
 
         return page;
@@ -172,7 +175,7 @@ public sealed class ApProCatalogService : IDisposable
         }
         finally
         {
-            _thumbnailDownloadLimit.Release();
+            ReleaseSemaphoreQuietly(_thumbnailDownloadLimit);
         }
     }
 
@@ -193,7 +196,7 @@ public sealed class ApProCatalogService : IDisposable
         }
         finally
         {
-            _catalogRequestLock.Release();
+            ReleaseSemaphoreQuietly(_catalogRequestLock);
         }
     }
 
@@ -352,6 +355,22 @@ public sealed class ApProCatalogService : IDisposable
         }
     }
 
+    private void ReleaseSemaphoreQuietly(SemaphoreSlim semaphore)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            semaphore.Release();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -376,7 +395,7 @@ public sealed class ApProCatalogService : IDisposable
 public static class ApProCatalogParser
 {
     private static readonly Regex WhitespaceExpression = new(@"\s+", RegexOptions.CultureInvariant);
-    private static readonly Regex ViewsExpression = new(@"(?<views>[\d\s\u00A0]+просмотров)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex ViewsExpression = new(@"(?<views>\d[\d\s\u00A0]*[\s\u00A0]+просмотр(?:а|ов)?)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     public static int? GetTotalPageCount(string html) => ParsePage(html).TotalPageCount;
 
@@ -405,11 +424,15 @@ public static class ApProCatalogParser
             }
 
             var image = article.QuerySelector(".cCmsRecord_image img");
-            var imageUrl = image?.GetAttribute("src") ?? image?.GetAttribute("data-src");
+            var dataSrc = image?.GetAttribute("data-src");
+            var src = image?.GetAttribute("src");
+            var imageUrl = !string.IsNullOrWhiteSpace(dataSrc)
+                ? dataSrc
+                : (!string.IsNullOrWhiteSpace(src) && !src.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? src : dataSrc ?? src);
             var description = article.QuerySelector("section[data-ipstruncate]");
             var onStars = article.QuerySelectorAll(".ipsRating_on").Length;
             var halfStars = article.QuerySelectorAll(".ipsRating_half").Length;
-            var viewsMatch = ViewsExpression.Match(NormalizeWhitespace(article.TextContent));
+            var viewsMatch = ViewsExpression.Match(article.TextContent);
 
             result.Add(new ApProModListing(
                 NormalizeWhitespace(titleLink.TextContent),

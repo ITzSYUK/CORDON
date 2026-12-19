@@ -302,6 +302,24 @@ public sealed class ModConflictAnalyzerTests : IDisposable
         Assert.Equal(ModConflictKind.None, result["second"].ConflictKind);
     }
 
+    [Fact]
+    public async Task AnalyzeAsyncOrdersEqualOrderModsStablyAndNormalizesForwardSlashExclusions()
+    {
+        var first = CreateMod("eq-first", "shared.ltx", "gamedata/configs/a.ltx");
+        var second = CreateMod("eq-second", "shared.ltx", "gamedata/configs/a.ltx");
+        var analyzer = new ModConflictAnalyzer();
+
+        var result = await analyzer.AnalyzeAsync(
+        [
+            new ModConflictInput("first", "First", first, true, [], Order: 1),
+            new ModConflictInput("second", "Second", second, true, ["gamedata/configs/a.ltx"], Order: 1)
+        ]);
+
+        Assert.Equal(1, result["second"].OverwrittenFileCount);
+        Assert.Equal(ModConflictKind.Overwrite, result["second"].ConflictKind);
+        Assert.Equal(ModConflictKind.Overwritten, result["first"].ConflictKind);
+    }
+
     private string CreateMod(string name, params string[] relativeFiles)
     {
         var modPath = Path.Combine(_root, name);

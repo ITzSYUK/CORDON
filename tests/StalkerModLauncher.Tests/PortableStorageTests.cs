@@ -227,6 +227,35 @@ public sealed class PortableStorageTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => paths.ValidateSourceDirectory(Path.Combine(paths.WorkspaceRoot, "profile-test")));
         paths.ValidateSourceDirectory(Path.Combine(paths.GetDefaultModInstallPath(null), "mod"));
         Assert.Throws<InvalidDataException>(() => paths.FromStoredPath(@"..\outside"));
+        Assert.Throws<InvalidDataException>(() => paths.FromStoredPath(@"\outside"));
+        Assert.Throws<InvalidDataException>(() => paths.FromStoredPath("C:relative"));
+    }
+
+    [Fact]
+    public async Task ImportFromNonStandardDirectoryResolvesRelativePathsAndRejectsEscapes()
+    {
+        var paths = new AppPaths(Path.Combine(_root, "portable"), useLocalSettings: true);
+        using var destination = new SettingsStore(paths);
+        var backupDirectory = Directory.CreateDirectory(Path.Combine(_root, "external-backup")).FullName;
+        var validSource = Path.Combine(backupDirectory, "settings-valid.json");
+        await File.WriteAllTextAsync(validSource, JsonSerializer.Serialize(new AppSettings
+        {
+            LastBrowsedGamePath = Path.Combine("Games", "STALKER"),
+            Profiles = [new ModProfile { Name = "Imported", GameInstallPath = Path.Combine("Games", "STALKER") }]
+        }));
+
+        await destination.ImportAsync(validSource);
+        var loaded = await destination.LoadAsync();
+        Assert.Equal(Path.Combine(backupDirectory, "Games", "STALKER"), loaded.LastBrowsedGamePath);
+        Assert.Equal(Path.Combine(backupDirectory, "Games", "STALKER"), Assert.Single(loaded.Profiles).GameInstallPath);
+
+        var escapingSource = Path.Combine(backupDirectory, "settings-escape.json");
+        await File.WriteAllTextAsync(escapingSource, JsonSerializer.Serialize(new AppSettings
+        {
+            LastBrowsedGamePath = @"..\outside"
+        }));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => destination.ImportAsync(escapingSource));
     }
 
     public void Dispose()

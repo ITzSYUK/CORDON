@@ -15,9 +15,26 @@ internal sealed record SavedGameCatalog(string DirectoryPath, string? Extension,
         .OrderByDescending(file => file.LastWriteTimeUtc)
         .ThenBy(file => file.Name, StringComparer.OrdinalIgnoreCase);
 
-    public bool Contains(string path) =>
-        (VirtualDirectories ?? [DirectoryPath]).Contains(Path.GetDirectoryName(path), StringComparer.OrdinalIgnoreCase) &&
-        File.Exists(path) && (IsVisibleVirtualFile is null || IsVisibleVirtualFile(path));
+    public bool Contains(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        var fullPath = Path.GetFullPath(path);
+        var normalizedDirectory = NormalizeDirectory(Path.GetDirectoryName(fullPath));
+        return (VirtualDirectories ?? [DirectoryPath])
+                   .Select(NormalizeDirectory)
+                   .Contains(normalizedDirectory, StringComparer.OrdinalIgnoreCase) &&
+               File.Exists(fullPath) &&
+               (IsVisibleVirtualFile is null || IsVisibleVirtualFile(fullPath));
+    }
+
+    private static string NormalizeDirectory(string? directoryPath) =>
+        string.IsNullOrWhiteSpace(directoryPath)
+            ? string.Empty
+            : Path.TrimEndingDirectorySeparator(Path.GetFullPath(directoryPath));
 
     public static SavedGameCatalog Preview(ModProfile profile)
     {
@@ -65,8 +82,40 @@ internal sealed record SavedGameCatalog(string DirectoryPath, string? Extension,
     {
         var configArgument = FileLayerPlan.ResolveFsgameLaunchArgument(plan.Arguments, allowAbsolute: plan.BackendKind == LaunchBackendKind.Standalone);
         var config = Path.Combine(plan.WorkingDirectory, configArgument ?? "fsgame.ltx");
+        var module = ExistingFile(Path.Combine(Path.GetDirectoryName(executable)!, "xrGame.dll"));
+        if (plan.BackendKind == LaunchBackendKind.Standalone && !File.Exists(config))
+        {
+            var discoveredDirectory = configArgument is null
+                ? ProfileDataConfigurator.FindFileDirectory(plan.WorkingDirectory, "fsgame.ltx")
+                : null;
+            if (discoveredDirectory is not null)
+            {
+                config = Path.Combine(discoveredDirectory, "fsgame.ltx");
+            }
+            else
+            {
+                return CreateStandaloneFallback(plan, executable, module);
+            }
+        }
+
         return Create(config, plan.WorkingDirectory, null, executable,
-            ExistingFile(Path.Combine(Path.GetDirectoryName(executable)!, "xrGame.dll")), plan.Arguments, ExistingFile);
+            module, plan.Arguments, ExistingFile);
+    }
+
+    private static SavedGameCatalog CreateStandaloneFallback(LaunchPlan plan, string executable, string? module)
+    {
+        string[] candidates =
+        [
+            Path.Combine(plan.WorkingDirectory, "appdata", "savedgames"),
+            Path.Combine(plan.WorkingDirectory, "userdata", "savedgames"),
+            Path.Combine(plan.WorkingDirectory, "_appdata_", "savedgames"),
+            Path.Combine(plan.WorkingDirectory, "bin", "_appdata_", "savedgames"),
+            Path.Combine(plan.WorkingDirectory, "bin_x64", "_appdata_", "savedgames")
+        ];
+        var directory = candidates.FirstOrDefault(Directory.Exists) ?? candidates[0];
+        return new SavedGameCatalog(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)),
+            SavedGameLaunch.ResolveSaveExtension(executable, module, plan.Arguments));
     }
 
     public static SavedGameCatalog ForVirtualTarget(FileLayerPlan layerPlan, UsvfsLaunchTarget target, string? preparedConfig = null)

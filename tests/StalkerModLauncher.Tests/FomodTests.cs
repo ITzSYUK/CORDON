@@ -520,6 +520,71 @@ public sealed class FomodTests : IDisposable
         Assert.Empty(Directory.EnumerateFileSystemEntries(InstallRoot));
     }
 
+    [Fact]
+    public void ParserAllowsEmptyModuleNameTagAndSelectorSkipsHiddenSteps()
+    {
+        var module = ParseInline("""
+            <config>
+              <moduleName/>
+              <installSteps order='Explicit'>
+                <installStep name='Hidden'>
+                  <visible><flagDependency flag='enabled' value='1'/></visible>
+                  <optionalFileGroups order='Explicit'>
+                    <group name='Group' type='SelectAny'>
+                      <plugins order='Explicit'>
+                        <plugin name='HiddenAlways'>
+                          <files><file source='hidden.txt' destination='hidden.txt' alwaysInstall='true'/></files>
+                          <typeDescriptor><type name='Optional'/></typeDescriptor>
+                        </plugin>
+                      </plugins>
+                    </group>
+                  </optionalFileGroups>
+                </installStep>
+                <installStep name='Shown'>
+                  <optionalFileGroups order='Explicit'>
+                    <group name='Group' type='SelectExactlyOne'>
+                      <plugins order='Explicit'>
+                        <plugin name='Visible'>
+                          <files><file source='shown.txt' destination='shown.txt'/></files>
+                          <typeDescriptor><type name='Recommended'/></typeDescriptor>
+                        </plugin>
+                      </plugins>
+                    </group>
+                  </optionalFileGroups>
+                </installStep>
+              </installSteps>
+            </config>
+            """);
+
+        var selection = FomodSelector.CreateDefaults(module);
+        var resolved = FomodSelector.ResolveFiles(module, selection);
+
+        Assert.Equal(string.Empty, module.Name);
+        var file = Assert.Single(resolved);
+        Assert.Equal("shown.txt", file.Source);
+    }
+
+    [Fact]
+    public void MaterializerCopiesSingleFileIntoExistingDirectoryDestination()
+    {
+        var staging = CreateStaging(
+            ("a.txt", "payload"),
+            ("nested/placeholder.txt", "keep"));
+        var target = Path.Combine(_root, "materialized");
+        Directory.CreateDirectory(target);
+
+        FomodMaterializer.CopyToStaging(
+            staging,
+            Path.Combine(target, "out"),
+            target,
+            [
+                new FomodFileEntry("nested", "dir", 0, false, false),
+                new FomodFileEntry("a.txt", "dir", 0, false, false)
+            ]);
+
+        Assert.Equal("payload", File.ReadAllText(Path.Combine(target, "out", "dir", "a.txt")));
+    }
+
     private FomodModule ParseInline(string xml) => FomodParser.Parse(WriteConfig(Guid.NewGuid().ToString("N") + ".xml", xml));
 
     private string WriteConfig(string name, string xml)

@@ -35,7 +35,18 @@ public sealed class LinkedWorkspaceLaunchBackend : IProfileLaunchBackend
         profile.WorkingDirectoryRelative = workspace.WorkingDirectoryRelative;
         RemoveLegacyScriptAutoloadPatch(workspace, profile, progress);
 
-        return ProfileLaunchPlanResolver.CreatePreparedPlan(LaunchBackendKind.LinkedWorkspace, profile, workspace);
+        var plan = ProfileLaunchPlanResolver.CreatePreparedPlan(LaunchBackendKind.LinkedWorkspace, profile, workspace);
+        return new LaunchPlan(
+            plan.BackendKind,
+            plan.ExecutablePath,
+            plan.Arguments,
+            plan.WorkingDirectory,
+            postExitCapture: () => Task.Run(
+                () => ProfileWritableGameFileStore.CaptureLinkedWorkspace(
+                    workspace.ProfileWorkspacePath,
+                    workspace.ProfileWorkspacePath,
+                    includeLegacy: true,
+                    progress)));
     }
 
     private static void RemoveLegacyScriptAutoloadPatch(WorkspaceBuildResult workspace, ModProfile profile, IProgress<string> progress)
@@ -68,11 +79,12 @@ public sealed class LinkedWorkspaceLaunchBackend : IProfileLaunchBackend
         try
         {
             File.WriteAllBytes(temporary, Encoding.Latin1.GetBytes(cleanedText));
+            FileSystemSafety.PrepareOverwriteTarget(scriptPath);
             File.Move(temporary, scriptPath, overwrite: true);
         }
         finally
         {
-            File.Delete(temporary);
+            FileSystemSafety.DeleteFileSafely(temporary);
         }
         progress.Report(Strings.Progress_LegacySaveHookRemoved);
     }

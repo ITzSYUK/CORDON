@@ -131,6 +131,24 @@ public sealed class ProfileDataPathResolverTests : IDisposable
         Assert.Contains(Path.Combine(_root, "bin_x64", "_appdata_", "screenshots"), result);
     }
 
+    [Fact]
+    public void StandaloneDataDiscoveryRespectsFsltxArgument()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(
+            Path.Combine(_root, "fsgame.ltx"),
+            "$app_data_root$ = true | false | $fs_root$ | wrong_data");
+        File.WriteAllText(
+            Path.Combine(_root, "fsgame_coc.ltx"),
+            "$app_data_root$ = true | false | $fs_root$ | coc_data");
+        var profile = CreateStandaloneProfile();
+        profile.LaunchArguments = "-nointro -fsltx fsgame_coc.ltx";
+
+        var result = ProfileDataPathResolver.GetLogDirectories(profile);
+
+        Assert.Contains(Path.Combine(_root, "coc_data", "logs"), result);
+    }
+
     private ModProfile CreateStandaloneProfile()
     {
         var profile = new ModProfile { IsStandalone = true };

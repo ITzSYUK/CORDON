@@ -25,6 +25,9 @@ namespace
 
 constexpr std::uint32_t ConfigMagic = 0x32534656; // VFS2
 constexpr std::uint32_t VirtualExecutableConfigMagic = 0x33534656; // VFS3
+constexpr std::uint32_t ConfigMagicV4 = 0x34534656; // VFS4
+constexpr std::uint32_t VirtualExecutableConfigMagicV4 = 0x35534656; // VFS5
+constexpr std::uint32_t MaxMappingCount = 4000000;
 constexpr std::uintmax_t MaxLogFileBytes = 2 * 1024 * 1024;
 
 struct Mapping
@@ -38,6 +41,8 @@ struct Mapping
 struct Config
 {
   bool startFromVirtualPath{};
+  bool debugMode{};
+  bool logToConsole{};
   std::string instanceName;
   std::wstring executable;
   std::wstring arguments;
@@ -50,6 +55,7 @@ struct DiagnosticLog
 {
   fs::path path;
   std::ofstream output;
+  std::vector<char> buffer = std::vector<char>(8192, '\0');
 };
 
 struct ProcessList
@@ -66,6 +72,17 @@ struct StartedProcess
   UniqueHandle startErrorReader{nullptr, CloseHandle};
   DWORD error{};
 };
+
+std::uint8_t readUInt8(std::ifstream& input)
+{
+  std::uint8_t value{};
+  input.read(reinterpret_cast<char*>(&value), sizeof(value));
+  if (!input) {
+    throw std::runtime_error("Unexpected end of USVFS host configuration");
+  }
+
+  return value;
+}
 
 std::uint32_t readUInt32(std::ifstream& input)
 {
@@ -120,20 +137,28 @@ Config readConfig(const fs::path& path)
   }
 
   const auto magic = readUInt32(input);
-  if (magic != ConfigMagic && magic != VirtualExecutableConfigMagic) {
+  const bool isV4 = magic == ConfigMagicV4 || magic == VirtualExecutableConfigMagicV4;
+  if (magic != ConfigMagic && magic != VirtualExecutableConfigMagic && !isV4) {
     throw std::runtime_error("Unsupported USVFS host configuration format");
   }
 
   Config config;
-  config.startFromVirtualPath = magic == VirtualExecutableConfigMagic;
+  config.startFromVirtualPath =
+      magic == VirtualExecutableConfigMagic || magic == VirtualExecutableConfigMagicV4;
   config.instanceName = readUtf8(input);
   config.executable = fromUtf8(readUtf8(input));
   config.arguments = fromUtf8(readUtf8(input));
   config.workingDirectory = fromUtf8(readUtf8(input));
   config.diagnosticLogPath = fromUtf8(readUtf8(input));
+  if (isV4) {
+    config.debugMode = readUInt8(input) != 0;
+    config.logToConsole = readUInt8(input) != 0;
+  } else {
+    config.logToConsole = config.diagnosticLogPath.empty();
+  }
 
   const auto mappingCount = readUInt32(input);
-  if (mappingCount > 100000) {
+  if (mappingCount > MaxMappingCount) {
     throw std::runtime_error("Invalid mapping count in USVFS host configuration");
   }
 
@@ -141,6 +166,9 @@ Config readConfig(const fs::path& path)
   for (std::uint32_t index = 0; index < mappingCount; ++index) {
     Mapping mapping;
     mapping.kind = readUInt32(input);
+    if (mapping.kind != 0 && mapping.kind != 1) {
+      throw std::runtime_error("Unsupported USVFS mapping kind: " + std::to_string(mapping.kind));
+    }
     mapping.flags = readUInt32(input);
     mapping.source = fromUtf8(readUtf8(input));
     mapping.destination = fromUtf8(readUtf8(input));
@@ -245,12 +273,9 @@ DWORD readVirtualStartError(HANDLE reader)
   }
   DWORD error = ERROR_SUCCESS;
   DWORD bytesRead = 0;
-  if (ReadFile(reader, &error, sizeof(error), &bytesRead, nullptr)) {
-    if (bytesRead == sizeof(error)) {
-      return error;
-    }
-  } else if (GetLastError() == ERROR_BROKEN_PIPE) {
-    return ERROR_SUCCESS;
+  if (ReadFile(reader, &error, sizeof(error), &bytesRead, nullptr) &&
+      bytesRead == sizeof(error)) {
+    return error;
   }
   throw std::runtime_error("Failed to read virtual executable start status");
 }
@@ -276,6 +301,9 @@ int launchVirtualExecutable(HANDLE startErrorWriter, const wchar_t* workingDirec
     return static_cast<int>(error);
   }
 
+  const DWORD success = ERROR_SUCCESS;
+  DWORD bytesWritten = 0;
+  WriteFile(writer.get(), &success, sizeof(success), &bytesWritten, nullptr);
   writer.reset();
   CloseHandle(process.hThread);
   DWORD exitCode;
@@ -313,22 +341,32 @@ void rotateDiagnosticLog(DiagnosticLog& log)
 {
   log.output.close();
   prepareLogFile(log.path);
+  log.output.clear();
   log.output.open(log.path, std::ios::binary | std::ios::app);
 }
 
-void drainLogs(DiagnosticLog* log)
+void drainLogs(DiagnosticLog* log, bool drainAll = false)
 {
   if (log == nullptr || !log->output) {
     return;
   }
 
-  std::vector<char> buffer(8192, '\0');
-  while (usvfsGetLogMessages(buffer.data(), buffer.size(), false)) {
+  constexpr int maxMessagesPerPass = 4096;
+  const int maxMessages = drainAll ? 1000000 : maxMessagesPerPass;
+  if (log->buffer.size() < 8192) {
+    log->buffer.resize(8192, '\0');
+  }
+  for (int messageIndex = 0;
+       messageIndex < maxMessages && usvfsGetLogMessages(log->buffer.data(), log->buffer.size(), false);
+       ++messageIndex) {
     const auto position = log->output.tellp();
     if (position >= 0 && static_cast<std::uintmax_t>(position) >= MaxLogFileBytes) {
       rotateDiagnosticLog(*log);
+      if (!log->output) {
+        return;
+      }
     }
-    log->output << buffer.data() << '\n';
+    log->output << log->buffer.data() << '\n';
   }
   log->output.flush();
 }
@@ -340,20 +378,63 @@ fs::path processListPath(const fs::path& configurationPath)
   return result;
 }
 
-void publishProcessIds(ProcessList& processList)
+fs::path errorFilePath(const fs::path& configurationPath)
 {
-  std::size_t count = 0;
-  if (!usvfsGetVFSProcessList(&count, nullptr)) {
+  fs::path result = configurationPath;
+  result += L".error";
+  return result;
+}
+
+void writeHostErrorFile(const fs::path& configurationPath, const std::string& message)
+{
+  if (configurationPath.empty()) {
     return;
   }
+  const auto target = errorFilePath(configurationPath);
+  const auto temp = fs::path(target.wstring() + L".tmp");
+  std::ofstream output(temp, std::ios::binary | std::ios::trunc);
+  if (!output) {
+    return;
+  }
+  output << message;
+  output.close();
+  if (output) {
+    MoveFileExW(temp.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+  } else {
+    std::error_code error;
+    fs::remove(temp, error);
+  }
+}
 
-  std::vector<DWORD> processIds(count);
-  if (count > 0) {
-    const auto capacity = count;
-    if (!usvfsGetVFSProcessList(&count, processIds.data())) {
+void publishProcessIds(ProcessList& processList)
+{
+  std::vector<DWORD> processIds;
+  constexpr int maxAttempts = 5;
+  bool queried = false;
+  for (int attempt = 0; attempt < maxAttempts; ++attempt) {
+    std::size_t count = 0;
+    if (!usvfsGetVFSProcessList(&count, nullptr)) {
       return;
     }
-    processIds.resize((std::min)(count, capacity));
+
+    processIds.resize(count);
+    if (count == 0) {
+      queried = true;
+      break;
+    }
+
+    const auto capacity = count + 8;
+    processIds.resize(capacity);
+    std::size_t actual = capacity;
+    if (usvfsGetVFSProcessList(&actual, processIds.data()) && actual <= capacity) {
+      processIds.resize(actual);
+      queried = true;
+      break;
+    }
+  }
+
+  if (!queried) {
+    return;
   }
 
   std::sort(processIds.begin(), processIds.end());
@@ -362,15 +443,23 @@ void publishProcessIds(ProcessList& processList)
     return;
   }
 
-  // A failed write may truncate the file, invalidating the previous snapshot.
+  // A failed write may invalidate the previous snapshot.
   processList.published.reset();
-  std::ofstream output(processListPath(processList.configurationPath), std::ios::binary | std::ios::trunc);
+  const auto targetPath = processListPath(processList.configurationPath);
+  const auto tempPath = fs::path(targetPath.wstring() + L".tmp");
+  std::ofstream output(tempPath, std::ios::binary | std::ios::trunc);
   for (const DWORD processId : processIds) {
     output << processId << '\n';
   }
   output.close();
-  if (output) {
+  if (output && MoveFileExW(
+                    tempPath.c_str(),
+                    targetPath.c_str(),
+                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
     processList.published = std::move(processIds);
+  } else {
+    std::error_code error;
+    fs::remove(tempPath, error);
   }
 }
 
@@ -473,8 +562,8 @@ int wmain(int argc, wchar_t* argv[])
   }
 
   DiagnosticLog diagnosticLog;
+  const fs::path configurationPath(argv[elevatedRetry ? 2 : 1]);
   try {
-    const fs::path configurationPath(argv[elevatedRetry ? 2 : 1]);
     const auto config = readConfig(configurationPath);
     if (!config.diagnosticLogPath.empty()) {
       openDiagnosticLog(diagnosticLog, fs::path(config.diagnosticLogPath));
@@ -486,11 +575,11 @@ int wmain(int argc, wchar_t* argv[])
     }
 
     usvfsSetInstanceName(parameters.get(), config.instanceName.c_str());
-    usvfsSetDebugMode(parameters.get(), false);
-    usvfsSetLogLevel(parameters.get(), LogLevel::Info);
+    usvfsSetDebugMode(parameters.get(), config.debugMode);
+    usvfsSetLogLevel(parameters.get(), config.debugMode ? LogLevel::Debug : LogLevel::Info);
     usvfsSetCrashDumpType(parameters.get(), CrashDumpsType::None);
     usvfsSetCrashDumpPath(parameters.get(), "");
-    usvfsInitLogging(config.diagnosticLogPath.empty());
+    usvfsInitLogging(config.diagnosticLogPath.empty() ? config.logToConsole : false);
 
     if (!usvfsCreateVFS(parameters.get())) {
       throw std::runtime_error("usvfsCreateVFS failed");
@@ -498,20 +587,31 @@ int wmain(int argc, wchar_t* argv[])
 
     usvfsClearVirtualMappings();
     for (const auto& mapping : config.mappings) {
-      const BOOL mapped = mapping.kind == 0
-          ? usvfsVirtualLinkDirectoryStatic(
-                mapping.source.c_str(), mapping.destination.c_str(), mapping.flags)
-          : usvfsVirtualLinkFile(
-                mapping.source.c_str(), mapping.destination.c_str(), mapping.flags);
+      BOOL mapped = FALSE;
+      if (mapping.kind == 0) {
+        mapped = usvfsVirtualLinkDirectoryStatic(
+            mapping.source.c_str(), mapping.destination.c_str(), mapping.flags);
+      } else if (mapping.kind == 1) {
+        mapped = usvfsVirtualLinkFile(
+            mapping.source.c_str(), mapping.destination.c_str(), mapping.flags);
+      } else {
+        throw std::runtime_error("Unsupported USVFS mapping kind: " + std::to_string(mapping.kind));
+      }
       if (!mapped) {
         throw std::runtime_error("USVFS x86 host mapping failed");
       }
     }
 
-    const auto hostPath = fs::absolute(argv[0]);
+    wchar_t moduleBuffer[MAX_PATH]{};
+    const DWORD moduleLength = GetModuleFileNameW(nullptr, moduleBuffer, MAX_PATH);
+    if (moduleLength == 0 || moduleLength >= MAX_PATH) {
+      throw std::runtime_error("GetModuleFileNameW failed: " + std::to_string(GetLastError()));
+    }
+    const fs::path hostPath(moduleBuffer, moduleBuffer + moduleLength);
     auto started = startHookedProcess(config, hostPath);
     DWORD startError = started.error;
     DWORD exitCode = 1;
+    bool ranProcessTreeWait = false;
     if (started.process) {
       ProcessList processList{configurationPath};
       publishProcessIds(processList);
@@ -521,7 +621,10 @@ int wmain(int argc, wchar_t* argv[])
         throw std::runtime_error("Failed to read USVFS process exit code: " + std::to_string(GetLastError()));
       }
       startError = readVirtualStartError(started.startErrorReader.get());
-      waitForVfsProcessTree(log, processList);
+      if (startError == ERROR_SUCCESS) {
+        waitForVfsProcessTree(log, processList);
+        ranProcessTreeWait = true;
+      }
     }
 
     const bool needsElevation = startError == ERROR_ELEVATION_REQUIRED && !elevatedRetry;
@@ -529,7 +632,7 @@ int wmain(int argc, wchar_t* argv[])
       throw std::runtime_error("Failed to start USVFS target: " + std::to_string(startError));
     }
     usvfsDisconnectVFS();
-    drainLogs(diagnosticLog.output.is_open() ? &diagnosticLog : nullptr);
+    drainLogs(diagnosticLog.output.is_open() ? &diagnosticLog : nullptr, true);
     if (needsElevation) {
       if (diagnosticLog.output.is_open()) {
         diagnosticLog.output << "Target requires elevation; restarting USVFS x86 host as administrator.\n";
@@ -537,13 +640,16 @@ int wmain(int argc, wchar_t* argv[])
       }
       return runElevated(hostPath, configurationPath);
     }
+    (void)ranProcessTreeWait;
     return static_cast<int>(exitCode);
   } catch (const std::exception& exception) {
     std::cerr << "USVFS x86 host failed: " << exception.what() << "\n";
     if (diagnosticLog.output.is_open()) {
       diagnosticLog.output << "USVFS x86 host failed: " << exception.what() << '\n';
     }
+    writeHostErrorFile(configurationPath, exception.what());
     usvfsDisconnectVFS();
+    drainLogs(diagnosticLog.output.is_open() ? &diagnosticLog : nullptr, true);
     return 20;
   }
 }

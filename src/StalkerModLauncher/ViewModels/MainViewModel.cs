@@ -23,12 +23,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly LaunchPreflightService _launchPreflightService;
     private readonly ApplicationLogService _applicationLogService;
     private readonly IStartupRegistrationService _startupRegistrationService;
+    private readonly bool _ownsSharedServices;
     private readonly DebouncedAsyncAction _autoSave;
     private readonly DebouncedAsyncAction _conflictAnalysisDebounce;
     private readonly DebouncedAsyncAction _profileFileRefresh;
     private readonly List<FileSystemWatcher> _profileFileWatchers = [];
     private readonly object _fileWatcherSync = new();
-    private HashSet<string> _profileFsgamePaths = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> _activeWatchRequestKeys = new(StringComparer.OrdinalIgnoreCase);
+    private volatile HashSet<string> _profileFsgamePaths = new(StringComparer.OrdinalIgnoreCase);
+    private volatile string[] _watchedTargets = [];
+    private volatile bool _hasActiveProfileSession;
+    private int _pendingWatcherRefreshAfterSession;
+    private CancellationTokenSource? _profileFileRefreshCancellation;
     private readonly Dictionary<ModProfile, ListCollectionView> _filteredModViews =
         new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<ModProfile, (ValidationResult Result, DateTime CreatedAtUtc)> _validationCache =
@@ -81,7 +87,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ProfileManager profileManager,
         LaunchPreflightService launchPreflightService,
         ApplicationLogService applicationLogService,
-        IStartupRegistrationService? startupRegistrationService = null)
+        IStartupRegistrationService? startupRegistrationService = null,
+        bool ownsSharedServices = false)
     {
         _paths = paths;
         _settingsStore = settingsStore;
@@ -92,12 +99,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _launchPreflightService = launchPreflightService;
         _applicationLogService = applicationLogService;
         _startupRegistrationService = startupRegistrationService ?? new StartupRegistrationService();
+        _ownsSharedServices = ownsSharedServices;
         _autoSave = new DebouncedAsyncAction(SaveAsync, TimeSpan.FromMilliseconds(500));
         _conflictAnalysisDebounce = new DebouncedAsyncAction(
             () => InvokeOnUiAsync(CalculateModOverlayInfo),
             ConflictAnalysisDelay);
         _profileFileRefresh = new DebouncedAsyncAction(
-            () => InvokeOnUiAsync(RefreshProfileFileState),
+            RefreshProfileFileStateAsync,
             ProfileFileRefreshDelay);
         ActivityLog = new ActivityLogViewModel(_applicationLogService, _autoSave.Schedule);
 
@@ -537,13 +545,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void Log(string message, LauncherLogLevel level = LauncherLogLevel.Standard)
     {
         var app = App.Current;
-        if (app is null)
+        if (app is null || app.Dispatcher.CheckAccess())
         {
-            ActivityLog.Append(message, level);
+            if (!_disposed)
+            {
+                ActivityLog.Append(message, level);
+            }
+
             return;
         }
 
-        app.Dispatcher.Invoke(() => ActivityLog.Append(message, level));
+        _ = app.Dispatcher.BeginInvoke(() =>
+        {
+            if (!_disposed)
+            {
+                ActivityLog.Append(message, level);
+            }
+        });
     }
 
     public ConflictExplorerViewModel CreateConflictExplorerViewModel(ModEntry? selectedMod)

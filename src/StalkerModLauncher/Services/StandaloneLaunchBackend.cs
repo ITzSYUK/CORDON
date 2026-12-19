@@ -16,15 +16,19 @@ public sealed class StandaloneLaunchBackend : IProfileLaunchBackend
             throw new InvalidOperationException(Strings.Error_StandaloneBackendRequired);
 
         cancellationToken.ThrowIfCancellationRequested();
+        var modRoot = context.Profile.Mods
+            .FirstOrDefault(mod => mod.IsEnabled && Directory.Exists(mod.SourcePath))?.SourcePath
+            ?? throw new InvalidOperationException(Strings.Error_StandaloneNoValidMod);
         var resolution = ProfileLaunchPlanResolver.PreviewStandalone(context.Profile, cancellationToken);
         if (!resolution.IsReady || resolution.Plan is null)
             throw new InvalidOperationException(resolution.Error ?? Strings.Error_StandaloneNoModHelp);
 
-        context.Profile.ExecutableRelativePath = resolution.Executable!.RelativePath;
-        var relative = Path.GetRelativePath(
-            context.Profile.Mods.Single(mod => mod.IsEnabled).SourcePath,
-            resolution.Plan.WorkingDirectory);
-        context.Profile.WorkingDirectoryRelative = relative == "." ? string.Empty : relative;
+        var executableRelativePath = resolution.Executable!.RelativePath;
+        var relative = Path.GetRelativePath(modRoot, resolution.Plan.WorkingDirectory);
+        var workingDirectoryRelative = relative == "." ? string.Empty : relative;
+
+        context.Profile.ExecutableRelativePath = executableRelativePath;
+        context.Profile.WorkingDirectoryRelative = workingDirectoryRelative;
         progress.Report(LocalizedText.Format(Strings.Progress_StandaloneReadyFormat, context.Profile.Name));
         return Task.FromResult(resolution.Plan);
     }

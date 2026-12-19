@@ -91,12 +91,30 @@ public static class FileLayerExplorerService
         }
 
         var workspace = Path.GetFullPath(workspacePath);
+        var addedWritablePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var rule in ProfileWritableGameFiles.Rules)
         {
             var storagePath = Path.Combine(workspace, rule.StorageRelativePath);
-            if (File.Exists(storagePath))
+            if (File.Exists(storagePath) && addedWritablePaths.Add(rule.RelativePath))
             {
                 AddProvider(providers, rule.RelativePath, Strings.Layer_ProfileWritableData);
+            }
+        }
+
+        var writableRoot = Path.Combine(workspace, ProfileWritableGameFiles.WritableGameFilesRootRelativePath);
+        if (Directory.Exists(writableRoot))
+        {
+            foreach (var file in Directory.EnumerateFiles(writableRoot, "*", SafeEnumerationOptions))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var relativePath = Path.GetRelativePath(writableRoot, file);
+                if (relativePath.Equals("fsgame.ltx", StringComparison.OrdinalIgnoreCase) ||
+                    !addedWritablePaths.Add(relativePath))
+                {
+                    continue;
+                }
+
+                AddProvider(providers, relativePath, Strings.Layer_ProfileWritableData);
             }
         }
 

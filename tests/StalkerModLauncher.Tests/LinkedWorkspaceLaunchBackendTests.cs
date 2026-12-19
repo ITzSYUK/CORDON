@@ -129,6 +129,47 @@ public sealed class LinkedWorkspaceLaunchBackendTests : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task ProfileLauncherCapturesOverwriteAndWritableFilesImmediatelyOnExit()
+    {
+        var game = Path.Combine(_root, "exit-capture-game");
+        var mod = Path.Combine(_root, "exit-capture-mod");
+        var paths = new AppPaths(Path.Combine(_root, "exit-capture-launcher"));
+        var builder = new WorkspaceBuilder(paths);
+        var manager = new ProfileManager(paths, builder);
+        var launcher = new ProfileLauncher([new LinkedWorkspaceLaunchBackend(builder)], profileManager: manager);
+        var profile = new ModProfile
+        {
+            GameInstallPath = game,
+            LaunchBackendKind = LaunchBackendKind.LinkedWorkspace,
+            LaunchArguments = "/d /c \"echo runtime-new>created.cfg & echo runtime-opt>axr.tmp & move /y axr.tmp AnomalyLauncher.cfg >nul\""
+        };
+        profile.Mods.Add(new ModEntry { Name = "Mod", SourcePath = mod, IsEnabled = true, Order = 1 });
+        CreateFile(game, "fsgame.ltx", "$app_data_root$ = true | false | appdata");
+        CreateFile(mod, "AnomalyLauncher.cfg", "source-opt");
+        var executable = Path.Combine(game, profile.ExecutableRelativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(executable)!);
+        File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), executable);
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var launched = await launcher.LaunchAsync(game, profile, new ProgressLog(), cancellationToken: timeout.Token);
+        using var process = launched.Process;
+        var exitCode = await launched.Completion!.WaitAsync(timeout.Token);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(
+            "runtime-new",
+            (await File.ReadAllTextAsync(
+                Path.Combine(profile.WorkspacePath, "userdata", "overwrite", "created.cfg"),
+                timeout.Token)).Trim());
+        Assert.Equal(
+            "runtime-opt",
+            (await File.ReadAllTextAsync(
+                ProfileWritableGameFileStore.GetStoredFilePath(profile.WorkspacePath, "AnomalyLauncher.cfg"),
+                timeout.Token)).Trim());
+        Assert.Equal("source-opt", File.ReadAllText(Path.Combine(mod, "AnomalyLauncher.cfg")));
+    }
+
     private static void CreateFile(string root, string relativePath, string content)
     {
         var path = Path.Combine(root, relativePath.Replace('/', Path.DirectorySeparatorChar));

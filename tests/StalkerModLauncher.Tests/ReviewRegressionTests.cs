@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
+using StalkerModLauncher.Infrastructure;
 using StalkerModLauncher.Models;
 using StalkerModLauncher.Resources;
 using StalkerModLauncher.Services;
@@ -135,6 +136,70 @@ public sealed class ReviewRegressionTests : IDisposable
         await Request().WaitAsync(TimeSpan.FromSeconds(2));
     }
 
+    [Fact]
+    public async Task AsyncRelayCommandReportsExceptionAndRestoresCanExecute()
+    {
+        var reported = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var command = new AsyncRelayCommand(
+            () => Task.FromException(new InvalidOperationException("command failure")),
+            onError: ex => reported.TrySetResult(ex));
+
+        command.Execute(null);
+        var ex = await reported.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.IsType<InvalidOperationException>(ex);
+        Assert.True(command.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task ModCatalogCategorySwitchWhilePageLoadingDoesNotBlockNextGeneration()
+    {
+        var secondPageEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSecondPage = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var handler = new AsyncHandler(async (request, cancellationToken) =>
+        {
+            var uri = request.RequestUri!.AbsoluteUri;
+            if (uri.Contains("ten_chernobylja/page/2", StringComparison.Ordinal))
+            {
+                secondPageEntered.TrySetResult();
+                await releaseSecondPage.Task.WaitAsync(cancellationToken);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("<ul data-pages='2'></ul><article class='cCmsCategoryFeaturedEntry'><h1><a href='/stuff/old2/'>Old 2</a></h1></article>")
+                };
+            }
+
+            if (uri.Contains("chistoe_nebo/page/2", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("<ul data-pages='2'></ul><article class='cCmsCategoryFeaturedEntry'><h1><a href='/stuff/new2/'>New 2</a></h1></article>")
+                };
+            }
+
+            var slug = uri.Contains("chistoe_nebo", StringComparison.Ordinal) ? "new1" : "old1";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($"<ul data-pages='2'></ul><article class='cCmsCategoryFeaturedEntry'><h1><a href='/stuff/{slug}/'>{slug}</a></h1></article>")
+            };
+        });
+
+        using var service = new ApProCatalogService(handler, TimeSpan.Zero);
+        using var model = new ModCatalogViewModel(service);
+        await model.LoadInitialAsync(ApProCatalogCategory.ShadowOfChernobyl);
+
+        var staleNextPage = model.LoadNextPageAsync();
+        await secondPageEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await model.LoadInitialAsync(ApProCatalogCategory.ClearSky);
+        await model.LoadNextPageAsync();
+        releaseSecondPage.SetResult();
+        await staleNextPage;
+
+        Assert.Equal(["new1", "New 2"], model.Items.Select(item => item.Title));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
@@ -143,6 +208,11 @@ public sealed class ReviewRegressionTests : IDisposable
     private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(respond(request));
+    }
+
+    private sealed class AsyncHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => respond(request, cancellationToken);
     }
 
     private sealed class StalledStream : Stream

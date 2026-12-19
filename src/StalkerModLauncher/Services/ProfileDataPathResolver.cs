@@ -48,7 +48,18 @@ public static class ProfileDataPathResolver
         var workspace = workspacePath ?? profile.WorkspacePath;
         if (!profile.UseBaseGameData || profile.IsStandalone)
         {
-            return string.IsNullOrWhiteSpace(workspace) ? string.Empty : Path.Combine(workspace, "userdata");
+            if (string.IsNullOrWhiteSpace(workspace))
+            {
+                return string.Empty;
+            }
+
+            var isolatedRoot = Path.Combine(workspace, "userdata");
+            if (!profile.IsStandalone)
+            {
+                ProfileDataConfigurator.ValidateFsgameDataPath(isolatedRoot);
+            }
+
+            return isolatedRoot;
         }
 
         var baseGamePath = gamePath ?? profile.GameInstallPath;
@@ -76,6 +87,7 @@ public static class ProfileDataPathResolver
         {
             throw new InvalidDataException(Strings.ProfileData_OverlapsMod);
         }
+        ProfileDataConfigurator.ValidateFsgameDataPath(root);
         return root;
     }
 
@@ -148,7 +160,7 @@ public static class ProfileDataPathResolver
                      .Where(mod => mod.IsEnabled && Directory.Exists(mod.SourcePath))
                      .Select(mod => Path.GetFullPath(mod.SourcePath)))
         {
-            var configuredRoot = TryResolveFsgameAppDataRoot(modRoot);
+            var configuredRoot = TryResolveFsgameAppDataRoot(profile, modRoot);
             if (configuredRoot is not null)
             {
                 roots.Add(configuredRoot);
@@ -164,13 +176,30 @@ public static class ProfileDataPathResolver
         return roots.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
-    private static string? TryResolveFsgameAppDataRoot(string modRoot)
+    private static string? TryResolveFsgameAppDataRoot(ModProfile profile, string modRoot)
     {
         try
         {
+            if (FileLayerPlan.ResolveFsgameLaunchArgument(profile.LaunchArguments, allowAbsolute: true) is { } argumentPath)
+            {
+                var workingDirectory = string.IsNullOrWhiteSpace(profile.WorkingDirectoryRelative)
+                    ? modRoot
+                    : Path.GetFullPath(profile.WorkingDirectoryRelative, modRoot);
+                var candidates = Path.IsPathFullyQualified(argumentPath)
+                    ? new[] { argumentPath }
+                    : [Path.GetFullPath(argumentPath, workingDirectory), Path.GetFullPath(argumentPath, modRoot)];
+                foreach (var candidate in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    if (File.Exists(candidate))
+                    {
+                        return ProfileAppDataSourceLocator.ResolveConfiguredRootFromFile(candidate, modRoot);
+                    }
+                }
+            }
+
             return ProfileAppDataSourceLocator.ResolveConfiguredRoot(modRoot);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or InvalidOperationException)
         {
             // Invalid fsgame.ltx should not prevent fallback path discovery.
             return null;

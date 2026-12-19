@@ -8,6 +8,12 @@ namespace StalkerModLauncher.Services;
 public interface ILaunchPlanExecutor
 {
     ProfileLaunchHandle Start(LaunchPlan plan, IProgress<string>? progress = null);
+
+    Task<ProfileLaunchHandle> StartAsync(
+        LaunchPlan plan,
+        IProgress<string>? progress = null,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Start(plan, progress));
 }
 
 public sealed class LaunchPlanExecutor : ILaunchPlanExecutor
@@ -21,6 +27,19 @@ public sealed class LaunchPlanExecutor : ILaunchPlanExecutor
 
         return ProcessLauncher.Start(plan);
     }
+
+    public Task<ProfileLaunchHandle> StartAsync(
+        LaunchPlan plan,
+        IProgress<string>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (plan.ProcessStarter is not null)
+        {
+            return Task.FromResult(Start(plan, progress));
+        }
+
+        return ProcessLauncher.StartAsync(plan, cancellationToken);
+    }
 }
 
 public static class ProcessLauncher
@@ -31,7 +50,7 @@ public static class ProcessLauncher
 
     public static ProfileLaunchHandle Start(LaunchPlan plan)
     {
-        var job = WindowsGameJob.Create();
+        var job = WindowsGameJob.Create(attachMonitor: true);
         try
         {
             return job.Track(job.Start(plan.ExecutablePath, plan.Arguments, plan.WorkingDirectory));
@@ -40,6 +59,28 @@ public static class ProcessLauncher
         {
             job.Dispose();
             return StartElevated(plan);
+        }
+        catch
+        {
+            job.Dispose();
+            throw;
+        }
+    }
+
+    public static Task<ProfileLaunchHandle> StartAsync(
+        LaunchPlan plan,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var job = WindowsGameJob.Create(attachMonitor: true);
+        try
+        {
+            return Task.FromResult(job.Track(job.Start(plan.ExecutablePath, plan.Arguments, plan.WorkingDirectory)));
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == ErrorElevationRequired)
+        {
+            job.Dispose();
+            return Task.Run(() => StartElevated(plan), cancellationToken);
         }
         catch
         {
@@ -85,7 +126,7 @@ public static class ProcessLauncher
             !Path.IsPathFullyQualified(executable) || !Path.IsPathFullyQualified(workingDirectory))
             throw new InvalidOperationException(Strings.Error_WindowsDidNotStartGame);
 
-        using var job = WindowsGameJob.Open(jobName);
+        using var job = WindowsGameJob.Open(jobName, attachMonitor: true);
         using var game = job.Start(executable, commandLine, workingDirectory);
         return await job.WaitForCompletionAsync(game);
     }

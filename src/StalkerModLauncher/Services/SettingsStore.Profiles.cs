@@ -11,9 +11,11 @@ public sealed partial class SettingsStore
     private const string DeletedProfileIdsKey = "DeletedProfileIds";
     private const string UnavailableProfileIdsKey = "UnavailableProfileIds";
 
-    private async Task<SettingsFileLoadResult<AppSettings>> TryLoadSettingsFileAsync(string path)
+    private async Task<SettingsFileLoadResult<AppSettings>> TryLoadSettingsFileAsync(
+        string path,
+        bool retryTransientLocks = false)
     {
-        var file = await TryLoadFileAsync<JsonObject>(path);
+        var file = await TryLoadFileAsync<JsonObject>(path, retryTransientLocks);
         if (file.Settings is null) return new(path, null, file.Error, file.Kind);
         try
         {
@@ -193,58 +195,82 @@ public sealed partial class SettingsStore
         return new(loaded.Settings, damaged.Count > 0 ? new SettingsRecoveryInfo(SettingsRecoveryMode.Defaults, damaged) : null);
     }
 
-    private async Task SaveSnapshotCoreAsync(byte[] snapshot)
+    private static readonly int[] TransientRetryDelaysMs = [25, 50, 100, 150, 200];
+
+    private async Task SaveSnapshotCoreAsync(SettingsSaveSnapshot snapshot)
     {
         try
         {
             Directory.CreateDirectory(_paths.ConfigDirectory);
-            await RecoverPendingSaveAsync();
-            var previous = await TryLoadSettingsFileAsync(_paths.SettingsFile);
+            await RecoverPendingSaveAsync(retryTransientLocks: true);
+            var previous = await TryLoadSettingsFileAsync(_paths.SettingsFile, retryTransientLocks: true);
             if (previous.Kind == SettingsFileLoadKind.Missing)
-                previous = await TryLoadSettingsFileAsync(_paths.SettingsBackupFile);
+                previous = await TryLoadSettingsFileAsync(_paths.SettingsBackupFile, retryTransientLocks: true);
             ThrowIfUnavailable(previous);
             if (previous.Kind == SettingsFileLoadKind.Corrupted)
                 throw new SettingsPersistenceException(Strings.Settings_FileInvalid);
-            var document = JsonNode.Parse(snapshot)!.AsObject();
-            var settings = document.Deserialize<AppSettings>(JsonOptions)!;
-            var activeFiles = settings.Profiles.Select(profile => _paths.GetProfileFile(profile.Id)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var activeFiles = snapshot.Settings.Profiles
+                .Select(profile => _paths.GetProfileFile(profile.Id))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
             var previousIds = previous.Settings?.ProfileIds ?? previous.Settings?.Profiles?
-                .Where(profile => profile is not null && !string.IsNullOrWhiteSpace(profile.Id)).Select(profile => profile.Id).ToList() ?? [];
+                .Where(profile => profile is not null && !string.IsNullOrWhiteSpace(profile.Id))
+                .Select(profile => profile.Id)
+                .ToList() ?? [];
             var removedIds = previousIds.Where(id => !activeFiles.Contains(_paths.GetProfileFile(id))).ToArray();
-            document[DeletedProfileIdsKey] = JsonSerializer.SerializeToNode(removedIds);
-            ValidateSnapshot(settings, document);
-            snapshot = Encoding.UTF8.GetBytes(document.ToJsonString(JsonOptions));
+            ValidateSnapshot(snapshot.Settings, snapshot.UnavailableProfileIds, removedIds);
+
+            var pendingBytes = SerializePendingSnapshot(snapshot, removedIds);
             // Persist the journal before replacing any profile or the index.
-            await WriteAtomicAsync(_paths.SettingsPendingFile, snapshot);
-            await ApplySnapshotCoreAsync(snapshot);
-            File.Delete(_paths.SettingsPendingFile);
+            await WriteAtomicAsync(_paths.SettingsPendingFile, pendingBytes);
+            await ApplySnapshotCoreAsync(snapshot, removedIds);
+            await DeleteFileWithRetryAsync(_paths.SettingsPendingFile);
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (SettingsPersistenceException ex)
+        {
+            if (!ex.IsTransientLock)
+            {
+                _writeBlockReason = ex.Message;
+            }
+
+            throw;
+        }
+        catch (InvalidDataException ex)
         {
             _writeBlockReason = ex.Message;
             throw new SettingsPersistenceException(ex.Message, ex);
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (!IsTransientFileAccessException(ex))
+            {
+                _writeBlockReason = ex.Message;
+                throw new SettingsPersistenceException(ex.Message, ex);
+            }
+
+            throw new SettingsPersistenceException(ex.Message, ex, isTransientLock: true);
+        }
     }
 
-    private async Task RecoverPendingSaveAsync()
+    private async Task RecoverPendingSaveAsync(bool retryTransientLocks = false)
     {
-        var pending = await TryLoadFileAsync<JsonObject>(_paths.SettingsPendingFile);
+        var pending = await TryLoadFileAsync<JsonObject>(_paths.SettingsPendingFile, retryTransientLocks);
         if (pending.Kind == SettingsFileLoadKind.Missing) return;
         ThrowIfUnavailable(pending);
-        ValidatePendingSave(pending.Settings);
+        var (settings, deletedIds, unavailableIds) = ValidatePendingSave(pending.Settings);
 
-        await ApplySnapshotCoreAsync(Encoding.UTF8.GetBytes(pending.Settings!.ToJsonString(JsonOptions)), replay: true);
-        File.Delete(_paths.SettingsPendingFile);
+        await ApplySnapshotCoreAsync(new SettingsSaveSnapshot(settings, unavailableIds), deletedIds, replay: true);
+        await DeleteFileWithRetryAsync(_paths.SettingsPendingFile);
     }
 
     internal string? ReadPendingUiLanguage()
     {
         if (!File.Exists(_paths.SettingsPendingFile)) return null;
         var pending = JsonNode.Parse(File.ReadAllBytes(_paths.SettingsPendingFile)) as JsonObject;
-        return UiLanguage.Normalize(ValidatePendingSave(pending).UiLanguage);
+        return UiLanguage.Normalize(ValidatePendingSave(pending).Settings.UiLanguage);
     }
 
-    private AppSettings ValidatePendingSave(JsonObject? pending)
+    private (AppSettings Settings, string[] DeletedIds, string[] UnavailableIds) ValidatePendingSave(JsonObject? pending)
     {
         try
         {
@@ -256,8 +282,10 @@ public sealed partial class SettingsStore
                 throw new SettingsPersistenceException(Strings.Settings_PendingSaveInvalid);
             var settings = pending.Deserialize<AppSettings>(JsonOptions)!;
             if (settings.ProfileIds is not null) throw new SettingsPersistenceException(Strings.Settings_PendingSaveInvalid);
-            ValidateSnapshot(settings, pending);
-            return settings;
+            var deletedIds = ReadProfileIds(pending, DeletedProfileIdsKey);
+            var unavailableIds = ReadProfileIds(pending, UnavailableProfileIdsKey);
+            ValidateSnapshot(settings, unavailableIds, deletedIds);
+            return (settings, deletedIds, unavailableIds);
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
         {
@@ -265,13 +293,14 @@ public sealed partial class SettingsStore
         }
     }
 
-    private async Task ApplySnapshotCoreAsync(byte[] snapshot, bool preserveSettingsBackup = false, bool replay = false)
+    private async Task ApplySnapshotCoreAsync(
+        SettingsSaveSnapshot snapshot,
+        string[] deletedIds,
+        bool preserveSettingsBackup = false,
+        bool replay = false)
     {
-        var settings = JsonSerializer.Deserialize<AppSettings>(snapshot, JsonOptions)!;
-        var document = JsonNode.Parse(snapshot)!.AsObject();
-        ValidateSnapshot(settings, document);
-        var deletedIds = ReadProfileIds(document, DeletedProfileIdsKey);
-        var unavailableFiles = ReadProfileIds(document, UnavailableProfileIdsKey)
+        var settings = snapshot.Settings;
+        var unavailableFiles = snapshot.UnavailableProfileIds
             .Select(_paths.GetProfileFile).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var profileFiles = settings.Profiles.Select(profile => _paths.GetProfileFile(profile.Id)).ToArray();
         Directory.CreateDirectory(_paths.ProfilesDirectory);
@@ -290,7 +319,7 @@ public sealed partial class SettingsStore
         if (deletedIds.Length > 0)
         {
             // Both indexes must stop referencing deleted profiles before their files disappear.
-            var backup = await TryLoadSettingsFileAsync(_paths.SettingsBackupFile);
+            var backup = await TryLoadSettingsFileAsync(_paths.SettingsBackupFile, retryTransientLocks: true);
             ThrowIfUnavailable(backup);
             if (backup.Settings is not null)
             {
@@ -303,24 +332,36 @@ public sealed partial class SettingsStore
             {
                 var path = _paths.GetProfileFile(id);
                 FileSystemSafety.EnsureDirectoryInside(path, _paths.ProfilesDirectory);
-                File.Delete(path);
-                File.Delete(GetProfileBackupFile(path));
+                await DeleteFileWithRetryAsync(path);
+                await DeleteFileWithRetryAsync(GetProfileBackupFile(path));
             }
         }
     }
 
-    private void ValidateSnapshot(AppSettings settings, JsonObject document)
+    private void ValidateSnapshot(AppSettings settings, IReadOnlyList<string> unavailableIds, IReadOnlyList<string> deletedIds)
     {
         var activeFiles = settings.Profiles.Select(profile => _paths.GetProfileFile(profile.Id)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var unavailableFiles = ReadProfileIds(document, UnavailableProfileIdsKey)
+        var unavailableFiles = unavailableIds
             .Select(_paths.GetProfileFile).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (activeFiles.Count != settings.Profiles.Count || !unavailableFiles.IsSubsetOf(activeFiles) ||
-            ReadProfileIds(document, DeletedProfileIdsKey).Any(id => activeFiles.Contains(_paths.GetProfileFile(id))))
+            deletedIds.Any(id => activeFiles.Contains(_paths.GetProfileFile(id))))
             throw new SettingsPersistenceException(Strings.Settings_ProfileIndexInvalid);
         foreach (var profile in settings.Profiles)
         {
             if (!unavailableFiles.Contains(_paths.GetProfileFile(profile.Id))) ValidateStoredProfile(profile, _paths);
         }
+    }
+
+    private static byte[] SerializePendingSnapshot(SettingsSaveSnapshot snapshot, string[] deletedIds)
+    {
+        var document = JsonSerializer.SerializeToNode(snapshot.Settings, JsonOptions)!.AsObject();
+        document[DeletedProfileIdsKey] = JsonSerializer.SerializeToNode(deletedIds);
+        if (snapshot.UnavailableProfileIds.Length > 0)
+        {
+            document[UnavailableProfileIdsKey] = JsonSerializer.SerializeToNode(snapshot.UnavailableProfileIds);
+        }
+
+        return JsonSerializer.SerializeToUtf8Bytes(document, JsonOptions);
     }
 
     private static string[] ReadProfileIds(JsonObject document, string key)
@@ -334,10 +375,11 @@ public sealed partial class SettingsStore
 
     private static byte[] SerializeIndex(AppSettings settings, IEnumerable<string> ids)
     {
-        var document = JsonSerializer.SerializeToNode(settings, JsonOptions)!.AsObject();
+        var shallow = CloneAppSettings(settings, includeProfiles: false);
+        shallow.ProfileIds = ids.ToList();
+        var document = JsonSerializer.SerializeToNode(shallow, JsonOptions)!.AsObject();
         document.Remove(nameof(AppSettings.Profiles));
-        document[nameof(AppSettings.ProfileIds)] = JsonSerializer.SerializeToNode(ids);
-        return Encoding.UTF8.GetBytes(document.ToJsonString(JsonOptions));
+        return JsonSerializer.SerializeToUtf8Bytes(document, JsonOptions);
     }
 
     private static string GetProfileBackupFile(string path) => Path.ChangeExtension(path, ".backup.json");
@@ -346,19 +388,84 @@ public sealed partial class SettingsStore
     {
         if (skipUnchanged && File.Exists(path))
         {
-            var existing = await File.ReadAllBytesAsync(path);
+            var existing = await ExecuteWithTransientRetryAsync(() => File.ReadAllBytesAsync(path));
             if (snapshot.AsSpan().SequenceEqual(existing)) return;
         }
+
         var tempPath = path + ".tmp";
         try
         {
-            await File.WriteAllBytesAsync(tempPath, snapshot);
-            if (backup is not null && File.Exists(path)) File.Replace(tempPath, path, backup);
-            else File.Move(tempPath, path, overwrite: true);
+            await ExecuteWithTransientRetryAsync(async () =>
+            {
+                await using (var stream = new FileStream(
+                                 tempPath,
+                                 FileMode.Create,
+                                 FileAccess.Write,
+                                 FileShare.None,
+                                 bufferSize: 4096,
+                                 useAsync: true))
+                {
+                    await stream.WriteAsync(snapshot);
+                    await stream.FlushAsync();
+                    stream.Flush(flushToDisk: true);
+                }
+
+                if (backup is not null && File.Exists(path)) File.Replace(tempPath, path, backup);
+                else File.Move(tempPath, path, overwrite: true);
+            });
         }
         finally
         {
-            if (File.Exists(tempPath)) File.Delete(tempPath);
+            try
+            {
+                if (File.Exists(tempPath)) File.Delete(tempPath);
+            }
+            catch
+            {
+                // Preserve the original write failure instead of masking it during temp cleanup.
+            }
         }
     }
+
+    private static Task DeleteFileWithRetryAsync(string path) =>
+        ExecuteWithTransientRetryAsync(() =>
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+
+            return Task.CompletedTask;
+        });
+
+    private static bool IsTransientFileAccessException(Exception ex) =>
+        ex is UnauthorizedAccessException ||
+        ex is IOException &&
+        ex is not DirectoryNotFoundException &&
+        ex is not DriveNotFoundException &&
+        ex is not PathTooLongException &&
+        ex is not EndOfStreamException &&
+        ex is not FileNotFoundException;
+
+    private static async Task<T> ExecuteWithTransientRetryAsync<T>(Func<Task<T>> operation)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return await operation();
+            }
+            catch (Exception ex) when (attempt < TransientRetryDelaysMs.Length && IsTransientFileAccessException(ex))
+            {
+                await Task.Delay(TransientRetryDelaysMs[attempt]);
+            }
+        }
+    }
+
+    private static async Task ExecuteWithTransientRetryAsync(Func<Task> operation) =>
+        await ExecuteWithTransientRetryAsync(async () =>
+        {
+            await operation();
+            return true;
+        });
 }

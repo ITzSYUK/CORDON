@@ -1,5 +1,5 @@
-using StalkerModLauncher.Services;
 using StalkerModLauncher.Models;
+using StalkerModLauncher.Services;
 using Xunit;
 
 namespace StalkerModLauncher.Tests;
@@ -12,26 +12,28 @@ public sealed class ApplicationLogServiceTests : IDisposable
         Guid.NewGuid().ToString("N"));
 
     [Fact]
-    public void WriteAppendsFileEntryAndReturnsDisplayEntry()
+    public async Task WriteAppendsFileEntryAndReturnsDisplayEntry()
     {
-        var service = new ApplicationLogService(new AppPaths(_root, Path.Combine(_root, "workspaces"), false));
+        using var service = new ApplicationLogService(new AppPaths(_root, Path.Combine(_root, "workspaces"), false));
         var timestamp = new DateTime(2026, 6, 8, 12, 34, 56);
 
         var display = service.Write("Test message", timestamp);
+        await service.FlushAsync();
 
         Assert.Equal("[12:34:56] Test message", display);
         Assert.Contains("[2026-06-08 12:34:56] Test message", File.ReadAllText(Path.Combine(_root, "launcher.log")));
     }
 
     [Fact]
-    public void WriteRotatesLargeFile()
+    public async Task WriteRotatesLargeFile()
     {
         Directory.CreateDirectory(_root);
         var logPath = Path.Combine(_root, "launcher.log");
         File.WriteAllBytes(logPath, new byte[1024 * 1024]);
-        var service = new ApplicationLogService(new AppPaths(_root, Path.Combine(_root, "workspaces"), false));
+        using var service = new ApplicationLogService(new AppPaths(_root, Path.Combine(_root, "workspaces"), false));
 
         service.Write("After rotation", new DateTime(2026, 6, 8, 12, 35, 0));
+        await service.FlushAsync();
 
         Assert.True(File.Exists(Path.Combine(_root, "launcher.old.log")));
         Assert.Contains("After rotation", File.ReadAllText(logPath));
@@ -39,15 +41,33 @@ public sealed class ApplicationLogServiceTests : IDisposable
     }
 
     [Fact]
-    public void ErrorsOnlyLevelSkipsOrdinaryFileEntriesButKeepsErrors()
+    public async Task WritePreservesEntryWhenRotationTargetIsLocked()
     {
-        var service = new ApplicationLogService(new AppPaths(_root, Path.Combine(_root, "workspaces"), false))
+        Directory.CreateDirectory(_root);
+        var logPath = Path.Combine(_root, "launcher.log");
+        var previousLogPath = Path.Combine(_root, "launcher.old.log");
+        File.WriteAllBytes(logPath, new byte[1024 * 1024]);
+        File.WriteAllText(previousLogPath, "locked old log");
+        using var lockedPrevious = new FileStream(previousLogPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        using var service = new ApplicationLogService(new AppPaths(_root, Path.Combine(_root, "workspaces"), false));
+
+        service.Write("Preserved when rotation fails", new DateTime(2026, 6, 8, 12, 36, 0));
+        await service.FlushAsync();
+
+        Assert.Contains("Preserved when rotation fails", File.ReadAllText(logPath));
+    }
+
+    [Fact]
+    public async Task ErrorsOnlyLevelSkipsOrdinaryFileEntriesButKeepsErrors()
+    {
+        using var service = new ApplicationLogService(new AppPaths(_root, Path.Combine(_root, "workspaces"), false))
         {
             Level = LauncherLogLevel.ErrorsOnly
         };
 
         service.Write("Ordinary message", messageLevel: LauncherLogLevel.Standard);
         service.Write("Failure message", messageLevel: LauncherLogLevel.ErrorsOnly);
+        await service.FlushAsync();
 
         var log = File.ReadAllText(Path.Combine(_root, "launcher.log"));
         Assert.DoesNotContain("Ordinary message", log);
@@ -55,22 +75,23 @@ public sealed class ApplicationLogServiceTests : IDisposable
     }
 
     [Fact]
-    public void ErrorsOnlyLevelDoesNotInferSeverityFromMessageText()
+    public async Task ErrorsOnlyLevelDoesNotInferSeverityFromMessageText()
     {
-        var service = new ApplicationLogService(new AppPaths(_root, Path.Combine(_root, "workspaces"), false))
+        using var service = new ApplicationLogService(new AppPaths(_root, Path.Combine(_root, "workspaces"), false))
         {
             Level = LauncherLogLevel.ErrorsOnly
         };
 
         service.Write("Launcher UI startup failed: test");
+        await service.FlushAsync();
 
         Assert.False(File.Exists(Path.Combine(_root, "launcher.log")));
     }
 
     [Fact]
-    public void DetailedLevelWritesEveryExplicitSeverity()
+    public async Task DetailedLevelWritesEveryExplicitSeverity()
     {
-        var service = new ApplicationLogService(new AppPaths(_root, Path.Combine(_root, "workspaces"), false))
+        using var service = new ApplicationLogService(new AppPaths(_root, Path.Combine(_root, "workspaces"), false))
         {
             Level = LauncherLogLevel.Detailed
         };
@@ -78,6 +99,7 @@ public sealed class ApplicationLogServiceTests : IDisposable
         service.Write("Error", messageLevel: LauncherLogLevel.ErrorsOnly);
         service.Write("Standard", messageLevel: LauncherLogLevel.Standard);
         service.Write("Detailed", messageLevel: LauncherLogLevel.Detailed);
+        await service.FlushAsync();
 
         var log = File.ReadAllText(Path.Combine(_root, "launcher.log"));
         Assert.Contains("Error", log);

@@ -69,6 +69,21 @@ public sealed class ModScannerServiceTests : IDisposable
         Assert.Empty(result);
     }
 
+    [Fact]
+    public async Task ScanFolderAsyncTrimsTrailingSeparatorAndIgnoresThumbsDb()
+    {
+        CreateFile("SingleMod/gamedata/test.ltx");
+        CreateFile("NotAMod/Thumbs.db");
+
+        var modFolder = Path.Combine(_root, "SingleMod") + Path.DirectorySeparatorChar;
+        var modResult = await ModScannerService.ScanFolderAsync(modFolder);
+        var thumbsResult = await ModScannerService.ScanFolderAsync(Path.Combine(_root, "NotAMod"));
+
+        var mod = Assert.Single(modResult);
+        Assert.Equal("SingleMod", mod.Name);
+        Assert.Empty(thumbsResult);
+    }
+
     private void CreateFile(string relativePath)
     {
         var path = Path.Combine(_root, relativePath);

@@ -1179,6 +1179,163 @@ public sealed class WorkspaceBuilderTests : IDisposable
         Assert.Equal(original, File.ReadAllText(sourceFsgame));
     }
 
+    [Fact]
+    public async Task BuildAsyncCapturesAndRestoresAtomicallyReplacedBrokenHardLinkFromSourceLayer()
+    {
+        var mod = CreateMod("broken-link-mod", "v1");
+        var sourceConfig = Path.Combine(mod, "gamedata", "configs", "custom_mod.ltx");
+        CreateFile(mod, Path.Combine("gamedata", "configs", "custom_mod.ltx"), "preset=AAA");
+        var secondMod = CreateMod("second-mod", "v2");
+        var profile = CreateProfile(mod);
+        var built = await _builder.BuildAsync(_gamePath, profile, new ProgressLog());
+        var workspaceConfig = Path.Combine(built.WorkspaceRoot, "gamedata", "configs", "custom_mod.ltx");
+        Assert.True(FileSystemSafety.TryGetFileIdentity(workspaceConfig, out var initialIdentity) &&
+                    FileSystemSafety.TryGetFileIdentity(sourceConfig, out var sourceIdentity) &&
+                    initialIdentity.FileIndex == sourceIdentity.FileIndex);
+        var preservedTimestamp = File.GetLastWriteTimeUtc(workspaceConfig);
+        var temp = workspaceConfig + ".tmp";
+        File.WriteAllText(temp, "preset=BBB");
+        File.SetLastWriteTimeUtc(temp, preservedTimestamp);
+        File.Move(temp, workspaceConfig, overwrite: true);
+
+        // Trigger rebuild by adding a second mod; broken hardlink edit must survive in userdata/overwrite and current/.
+        profile.Mods.Add(new ModEntry { Name = "Second", SourcePath = secondMod, IsEnabled = true, Order = 2 });
+        var rebuilt = await _builder.BuildAsync(_gamePath, profile, new ProgressLog());
+
+        Assert.Equal("preset=BBB", File.ReadAllText(Path.Combine(rebuilt.WorkspaceRoot, "gamedata", "configs", "custom_mod.ltx")));
+        Assert.Equal(
+            "preset=BBB",
+            File.ReadAllText(Path.Combine(rebuilt.ProfileWorkspacePath, "userdata", "overwrite", "gamedata", "configs", "custom_mod.ltx")));
+        Assert.Equal("preset=AAA", File.ReadAllText(sourceConfig));
+    }
+
+    [Fact]
+    public async Task BuildAsyncCopiesWhitelistedConfigWithoutModifyingSourceLayer()
+    {
+        var mod = CreateMod("reshade-mod", "v1");
+        var sourceConfig = Path.Combine(mod, "ReShade.ini");
+        CreateFile(mod, "ReShade.ini", "preset=AAA");
+        var secondMod = CreateMod("second-mod", "v2");
+        var profile = CreateProfile(mod);
+        var built = await _builder.BuildAsync(_gamePath, profile, new ProgressLog());
+        var workspaceConfig = Path.Combine(built.WorkspaceRoot, "ReShade.ini");
+        Assert.True(FileSystemSafety.TryGetFileIdentity(workspaceConfig, out var workspaceIdentity) &&
+                    workspaceIdentity.NumberOfLinks == 1);
+
+        // Simulate in-place edit preserving timestamp (must not touch source mod file and must be captured).
+        var preservedTimestamp = File.GetLastWriteTimeUtc(workspaceConfig);
+        File.WriteAllText(workspaceConfig, "preset=BBB");
+        File.SetLastWriteTimeUtc(workspaceConfig, preservedTimestamp);
+        Assert.Equal("preset=AAA", File.ReadAllText(sourceConfig));
+
+        profile.Mods.Add(new ModEntry { Name = "Second", SourcePath = secondMod, IsEnabled = true, Order = 2 });
+        var rebuilt = await _builder.BuildAsync(_gamePath, profile, new ProgressLog());
+
+        Assert.Equal("preset=BBB", File.ReadAllText(Path.Combine(rebuilt.WorkspaceRoot, "ReShade.ini")));
+        Assert.Equal(
+            "preset=BBB",
+            File.ReadAllText(Path.Combine(rebuilt.ProfileWorkspacePath, "userdata", "overwrite", "ReShade.ini")));
+        Assert.Equal("preset=AAA", File.ReadAllText(sourceConfig));
+    }
+
+    [Fact]
+    public async Task ValidateHardLinkSupportAndFreeSpaceCheckProtectExistingWorkspaceAndDisk()
+    {
+        var mod = CreateMod("probe-mod", "probe");
+        var profile = CreateProfile(mod);
+        var built = await _builder.BuildAsync(_gamePath, profile, new ProgressLog());
+        var manifestPath = Path.Combine(built.ProfileWorkspacePath, "build-manifest.json");
+        var existingMarkerFile = Path.Combine(built.WorkspaceRoot, "keep-marker.txt");
+        File.WriteAllText(existingMarkerFile, "keep");
+
+        Assert.Throws<IOException>(() => WorkspaceMaterializer.ValidateHardLinkSupport(
+            Path.Combine(mod, "gamedata", "config", "shared.ltx"),
+            built.ProfileWorkspacePath,
+            createHardLink: (_, _) => false,
+            createSymbolicLink: (_, _) => false));
+
+        Assert.True(File.Exists(manifestPath));
+        Assert.Equal("keep", File.ReadAllText(existingMarkerFile));
+
+        Assert.Throws<IOException>(() => WorkspaceMaterializer.EnsureSufficientFreeSpaceForReadOnlyFallback(
+            Path.Combine(built.WorkspaceRoot, "gamedata", "big.db0"),
+            @"gamedata\big.db0",
+            requiredBytes: 100L * 1024 * 1024,
+            getAvailableFreeSpace: _ => 10L * 1024 * 1024));
+
+        Assert.False(FileSystemSafety.IsLinkReparseTag(0x9000301A)); // OneDrive cloud placeholder tag
+        Assert.True(FileSystemSafety.IsLinkReparseTag(FileSystemSafety.IoReparseTagMountPoint));
+        Assert.True(FileSystemSafety.IsLinkReparseTag(FileSystemSafety.IoReparseTagSymlink));
+    }
+
+    [Fact]
+    public async Task BuildAsyncIncrementalRebuildPreservesUnchangedLinksAndUpdatesDiff()
+    {
+        var mod1 = CreateMod("inc-mod-1", "mod1");
+        var mod2 = CreateMod("inc-mod-2", "mod2");
+        CreateFile(mod1, "gamedata/configs/keep.ltx", "keep-value");
+        CreateFile(mod1, "gamedata/configs/remove.ltx", "to-remove");
+        CreateFile(mod2, "gamedata/configs/change.ltx", "before");
+        var profile = CreateProfile(mod1, mod2);
+
+        var first = await _builder.BuildAsync(_gamePath, profile, new ProgressLog());
+        var keepTarget = Path.Combine(first.WorkspaceRoot, "gamedata", "configs", "keep.ltx");
+        Assert.True(FileSystemSafety.TryGetFileIdentity(keepTarget, out var beforeIdentity));
+
+        File.Delete(Path.Combine(mod1, "gamedata", "configs", "remove.ltx"));
+        CreateFile(mod2, "gamedata/configs/change.ltx", "after-updated");
+        CreateFile(mod2, "gamedata/configs/added.ltx", "added");
+
+        var rebuilt = await _builder.BuildAsync(_gamePath, profile, new ProgressLog());
+
+        Assert.False(File.Exists(Path.Combine(rebuilt.WorkspaceRoot, "gamedata", "configs", "remove.ltx")));
+        Assert.Equal("after-updated", File.ReadAllText(Path.Combine(rebuilt.WorkspaceRoot, "gamedata", "configs", "change.ltx")));
+        Assert.Equal("added", File.ReadAllText(Path.Combine(rebuilt.WorkspaceRoot, "gamedata", "configs", "added.ltx")));
+        Assert.True(FileSystemSafety.TryGetFileIdentity(keepTarget, out var afterIdentity));
+        Assert.Equal(beforeIdentity.VolumeSerialNumber, afterIdentity.VolumeSerialNumber);
+        Assert.Equal(beforeIdentity.FileIndex, afterIdentity.FileIndex);
+    }
+
+    [Fact]
+    public void ValidateHardLinkSupportAndPosixDeleteHandlePathsExceedingMaxPath()
+    {
+        var sourceFile = Path.Combine(_gamePath, "gamedata", "long-path-source.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(sourceFile)!);
+        File.WriteAllText(sourceFile, "long-path-content");
+
+        var deepWorkspaceRoot = Path.Combine(
+            _workspaceRoot,
+            new string('a', 60),
+            new string('b', 60),
+            new string('c', 60),
+            new string('d', 40));
+        Directory.CreateDirectory(deepWorkspaceRoot);
+        Assert.True(deepWorkspaceRoot.Length >= 250, $"Expected deep workspace root >= 250 chars, got {deepWorkspaceRoot.Length}.");
+
+        WorkspaceMaterializer.ValidateHardLinkSupport(sourceFile, deepWorkspaceRoot);
+
+        var longLinkTarget = Path.Combine(deepWorkspaceRoot, "linked-beyond-max-path.txt");
+        Assert.True(longLinkTarget.Length >= 265);
+        var stats = new WorkspaceBuildStats();
+        WorkspaceMaterializer.ReplaceFile(sourceFile, deepWorkspaceRoot, "linked-beyond-max-path.txt", stats);
+        Assert.True(File.Exists(longLinkTarget));
+        Assert.True(FileSystemSafety.TryGetFileIdentity(longLinkTarget, out var identity));
+        Assert.True(identity.NumberOfLinks >= 2);
+        Assert.False(FileSystemSafety.IsLinkReparsePoint(longLinkTarget));
+
+        File.SetAttributes(sourceFile, FileAttributes.ReadOnly);
+        try
+        {
+            FileSystemSafety.DeleteFileSafely(longLinkTarget);
+            Assert.False(File.Exists(longLinkTarget));
+            Assert.True((File.GetAttributes(sourceFile) & FileAttributes.ReadOnly) != 0);
+        }
+        finally
+        {
+            FileSystemSafety.ClearReadOnlyAttribute(sourceFile);
+        }
+    }
+
     private static ModProfile CreateProfile(params string[] modPaths)
     {
         var profile = new ModProfile

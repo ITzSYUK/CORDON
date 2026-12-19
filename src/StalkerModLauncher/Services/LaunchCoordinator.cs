@@ -7,6 +7,7 @@ public sealed class LaunchCoordinator : IDisposable
     private readonly IProfileLauncher _profileLauncher;
     private readonly IGameSessionTracker _sessionTracker;
     private readonly GameLaunchReadinessMonitor _readinessMonitor;
+    private bool _disposed;
 
     public LaunchCoordinator(
         IProfileLauncher profileLauncher,
@@ -30,18 +31,33 @@ public sealed class LaunchCoordinator : IDisposable
         string? savedGamePath = null,
         CancellationToken cancellationToken = default)
     {
+        var startedAtUtc = DateTime.UtcNow;
         var launch = await _profileLauncher.LaunchAsync(gamePath, profile, progress, savedGamePath, cancellationToken);
-        var completion = _sessionTracker.TrackAsync(
-            launch.Process,
-            profile.Name,
-            profile.IsDiscordStatusEnabled,
-            launch.Completion);
-        var readiness = _readinessMonitor.MonitorAsync(launch, profile, cancellationToken);
-        return new LaunchedGameSession(launch.ProcessId, readiness, completion, launch.TryTerminate);
+        var processId = launch.ProcessId;
+        var readiness = _readinessMonitor.MonitorAsync(launch, profile, startedAtUtc, cancellationToken);
+        var completion = _sessionTracker is GameSessionTracker tracker
+            ? tracker.TrackAsync(
+                launch.Process,
+                profile.Name,
+                profile.IsDiscordStatusEnabled,
+                launch.Completion,
+                readiness)
+            : _sessionTracker.TrackAsync(
+                launch.Process,
+                profile.Name,
+                profile.IsDiscordStatusEnabled,
+                launch.Completion);
+        return new LaunchedGameSession(processId, readiness, completion, launch.TryTerminate);
     }
 
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         _sessionTracker.Dispose();
     }
 }

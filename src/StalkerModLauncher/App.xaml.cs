@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using StalkerModLauncher.Infrastructure;
 using StalkerModLauncher.Resources;
 using StalkerModLauncher.Services;
@@ -24,7 +25,59 @@ public sealed partial class App : Application, IDisposable
     private AppServices Services => _services ?? throw new InvalidOperationException(Strings.App_ServicesNotInitialized);
     private SingleInstanceGuard SingleInstance => _singleInstance ?? throw new InvalidOperationException(Strings.App_InstanceNotInitialized);
 
-    public App() => UiLanguage.ApplyAtStartup(AppPaths.Current);
+    public App()
+    {
+        UiLanguage.ApplyAtStartup(AppPaths.Current);
+        DispatcherUnhandledException += App_OnDispatcherUnhandledException;
+        AsyncRelayCommand.GlobalErrorHandler = ReportUnhandledException;
+    }
+
+    internal static async Task RunSafelyAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            ReportUnhandledException(ex);
+        }
+    }
+
+    internal static void ReportUnhandledException(Exception ex)
+    {
+        if (Current is not App app || app._disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            app._services?.ApplicationLogService.Write(
+                LocalizedText.Format(Strings.App_UnhandledExceptionFormat, ex),
+                messageLevel: Models.LauncherLogLevel.ErrorsOnly);
+            app._mainViewModel?.AppendLog(
+                LocalizedText.Format(Strings.App_UnhandledExceptionFormat, ex.Message),
+                Models.LauncherLogLevel.ErrorsOnly);
+        }
+        catch
+        {
+            // Never allow exception reporting to trigger a recursive crash.
+        }
+    }
+
+    private void App_OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        ReportUnhandledException(e.Exception);
+        if (e.Exception is not (OutOfMemoryException or StackOverflowException or AccessViolationException) &&
+            !_isExiting)
+        {
+            e.Handled = true;
+        }
+    }
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -33,6 +86,12 @@ public sealed partial class App : Application, IDisposable
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             _ = RunElevatedGameAsync(e.Args);
+            return;
+        }
+        if (e.Args.FirstOrDefault() == UsvfsRuntime.ElevatedLaunchArgument)
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            _ = RunElevatedUsvfsAsync(e.Args);
             return;
         }
         if (LauncherSelfUpdateService.TryParseRequest(e.Args, out var updateRequest))
@@ -148,6 +207,10 @@ public sealed partial class App : Application, IDisposable
                 {
                     await ShowLauncherSafelyAsync(() => splash.Close());
                 }
+                catch (Exception ex)
+                {
+                    ReportUnhandledException(ex);
+                }
                 finally
                 {
                     if (splash.IsVisible)
@@ -174,6 +237,19 @@ public sealed partial class App : Application, IDisposable
         }
     }
 
+    private async Task RunElevatedUsvfsAsync(string[] arguments)
+    {
+        try
+        {
+            Shutdown(await UsvfsRuntime.RunElevatedAsync(arguments));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, Strings.Launch_Failed, MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(-1);
+        }
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         Dispose();
@@ -188,6 +264,14 @@ public sealed partial class App : Application, IDisposable
         }
 
         _disposed = true;
+        DispatcherUnhandledException -= App_OnDispatcherUnhandledException;
+        AsyncRelayCommand.GlobalErrorHandler = null;
+        if (_mainViewModel is not null)
+        {
+            _mainViewModel.LauncherUpdateInstallationRequested -= MainViewModel_OnLauncherUpdateInstallationRequested;
+            _mainViewModel.Dispose();
+        }
+
         _trayIconService?.Dispose();
         _uiSoundService.Dispose();
         _singleInstance?.Dispose();
@@ -225,10 +309,13 @@ public sealed partial class App : Application, IDisposable
         _uiSoundService.Play(UiSoundEffect.ButtonPress);
     }
 
+    private void MainViewModel_OnLauncherUpdateInstallationRequested(object? sender, EventArgs e) =>
+        _ = ExitLauncherAsync();
+
     private Views.MainWindow CreateMainWindow()
     {
         _mainViewModel = Services.CreateMainViewModel();
-        _mainViewModel.LauncherUpdateInstallationRequested += (_, _) => _ = ExitLauncherAsync();
+        _mainViewModel.LauncherUpdateInstallationRequested += MainViewModel_OnLauncherUpdateInstallationRequested;
         _launcherWindow = new Views.MainWindow(
             _mainViewModel,
             Services.WindowNavigationService);
@@ -328,15 +415,24 @@ public sealed partial class App : Application, IDisposable
         }
 
         _isExiting = true;
-        if (_mainViewModel is not null)
+        try
         {
-            await _mainViewModel.CleanupAsync();
+            if (_mainViewModel is not null)
+            {
+                await _mainViewModel.CleanupAsync();
+            }
         }
-
-        _trayIconService?.Dispose();
-        _trayIconService = null;
-        _launcherWindow?.CloseAfterCleanup();
-        Shutdown();
+        catch (Exception ex)
+        {
+            ReportUnhandledException(ex);
+        }
+        finally
+        {
+            _trayIconService?.Dispose();
+            _trayIconService = null;
+            _launcherWindow?.CloseAfterCleanup();
+            Shutdown();
+        }
     }
 
     private async Task ApplyLauncherUpdateAsync(LauncherUpdateRequest request)

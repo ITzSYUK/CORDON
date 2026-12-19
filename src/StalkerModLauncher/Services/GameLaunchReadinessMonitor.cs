@@ -26,6 +26,12 @@ public sealed class GameLaunchReadinessMonitor
     private const long ReadyWorkingSetBytes = 32L * 1024 * 1024;
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
+    private static readonly EnumerationOptions SafeLogEnumerationOptions = new()
+    {
+        RecurseSubdirectories = true,
+        IgnoreInaccessible = true,
+        AttributesToSkip = FileAttributes.ReparsePoint
+    };
     private readonly TimeSpan _timeout;
 
     public GameLaunchReadinessMonitor(TimeSpan? timeout = null)
@@ -33,33 +39,40 @@ public sealed class GameLaunchReadinessMonitor
         _timeout = timeout ?? DefaultTimeout;
     }
 
+    public Task<GameLaunchReadinessResult> MonitorAsync(
+        ProfileLaunchHandle launch,
+        ModProfile profile,
+        CancellationToken cancellationToken = default) =>
+        MonitorAsync(launch, profile, DateTime.UtcNow, cancellationToken);
+
     public async Task<GameLaunchReadinessResult> MonitorAsync(
         ProfileLaunchHandle launch,
         ModProfile profile,
+        DateTime startedAtUtc,
         CancellationToken cancellationToken = default)
     {
-        var startedAtUtc = DateTime.UtcNow;
-        var deadline = startedAtUtc + _timeout;
+        var logDirectories = ProfileDataPathResolver.GetLogDirectories(profile).ToArray();
+        var deadline = DateTime.UtcNow + _timeout;
         while (DateTime.UtcNow < deadline)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var processIds = launch.GetActiveProcessIds();
+            if (HasCompleted(launch))
+            {
+                return new GameLaunchReadinessResult(
+                    GameLaunchReadinessStatus.ExitedBeforeReady,
+                    Strings.LaunchReady_ExitedEarly,
+                    processIds);
+            }
+
             var processStates = ReadProcessStates(processIds);
-            var freshLog = FindFreshGameLog(profile, startedAtUtc);
+            var freshLog = FindFreshGameLog(logDirectories, startedAtUtc);
             var signal = EvaluateReadySignal(processStates, freshLog);
             if (signal is not null)
             {
                 return new GameLaunchReadinessResult(
                     GameLaunchReadinessStatus.Ready,
                     signal,
-                    processIds);
-            }
-
-            if (HasCompleted(launch))
-            {
-                return new GameLaunchReadinessResult(
-                    GameLaunchReadinessStatus.ExitedBeforeReady,
-                    Strings.LaunchReady_ExitedEarly,
                     processIds);
             }
 
@@ -101,7 +114,7 @@ public sealed class GameLaunchReadinessMonitor
         {
             return launch.Process.HasExited;
         }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
         {
             return true;
         }
@@ -137,21 +150,46 @@ public sealed class GameLaunchReadinessMonitor
         return result;
     }
 
-    private static string? FindFreshGameLog(ModProfile profile, DateTime startedAtUtc)
+    private static string? FindFreshGameLog(IReadOnlyList<string> logDirectories, DateTime startedAtUtc)
     {
         try
         {
-            return ProfileDataPathResolver.GetLogDirectories(profile)
-                .Where(Directory.Exists)
-                .SelectMany(path => Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
-                .Select(path => new FileInfo(path))
-                .Where(file => file.Extension.Equals(".log", StringComparison.OrdinalIgnoreCase) ||
-                               file.Extension.Equals(".txt", StringComparison.OrdinalIgnoreCase))
-                .Where(file => !file.Name.StartsWith("usvfs", StringComparison.OrdinalIgnoreCase))
-                .Where(file => file.LastWriteTimeUtc >= startedAtUtc)
-                .OrderByDescending(file => file.LastWriteTimeUtc)
-                .Select(file => file.FullName)
-                .FirstOrDefault();
+            string? latestFullPath = null;
+            var latestWriteTime = DateTime.MinValue;
+            foreach (var root in logDirectories)
+            {
+                if (!Directory.Exists(root))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var directoryInfo = new DirectoryInfo(root);
+                    foreach (var file in directoryInfo.EnumerateFiles("*", SafeLogEnumerationOptions))
+                    {
+                        var ext = file.Extension;
+                        if ((!ext.Equals(".log", StringComparison.OrdinalIgnoreCase) &&
+                             !ext.Equals(".txt", StringComparison.OrdinalIgnoreCase)) ||
+                            file.Name.StartsWith("usvfs", StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        var writeTime = file.LastWriteTimeUtc;
+                        if (writeTime >= startedAtUtc && (latestFullPath is null || writeTime > latestWriteTime))
+                        {
+                            latestWriteTime = writeTime;
+                            latestFullPath = file.FullName;
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+
+            return latestFullPath;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

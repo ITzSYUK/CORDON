@@ -12,8 +12,7 @@ public sealed class ModCatalogViewModel : ObservableObject, IDisposable
 {
     private readonly ApProCatalogService _catalogService;
     private readonly List<ModCatalogItemViewModel> _allItems = new();
-    private int _pageLoadActive;
-    private CancellationTokenSource? _loadCancellation;
+    private LoadSession? _currentSession;
     private ApProCatalogCategory _selectedCategory = ApProCatalogCategory.ShadowOfChernobyl;
     private bool _isLoading;
     private bool _isLoadingMore;
@@ -25,6 +24,7 @@ public sealed class ModCatalogViewModel : ObservableObject, IDisposable
     private string _searchQuery = string.Empty;
     private string _statusText = string.Empty;
     private string? _loadError;
+    private bool _isDisposed;
 
     public ModCatalogViewModel(ApProCatalogService catalogService)
     {
@@ -111,16 +111,31 @@ public sealed class ModCatalogViewModel : ObservableObject, IDisposable
 
     public async Task LoadInitialAsync(ApProCatalogCategory category, bool forceRefresh = false)
     {
-        if (_loadCancellation is not null)
+        if (_isDisposed)
         {
-            await _loadCancellation.CancelAsync();
+            return;
         }
 
-        _loadCancellation?.Dispose();
-        _loadCancellation = new CancellationTokenSource();
-        _loadGeneration++;
-        var generation = _loadGeneration;
-        var cancellationToken = _loadCancellation.Token;
+        var generation = Interlocked.Increment(ref _loadGeneration);
+        var session = new LoadSession(generation, new CancellationTokenSource());
+        var previous = Interlocked.Exchange(ref _currentSession, session);
+        var cancellationToken = session.Token;
+        if (previous is not null)
+        {
+            try
+            {
+                await previous.Cancellation.CancelAsync();
+            }
+            finally
+            {
+                previous.Cancellation.Dispose();
+            }
+        }
+
+        if (_isDisposed || generation != _loadGeneration || cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
 
         try
         {
@@ -139,7 +154,7 @@ public sealed class ModCatalogViewModel : ObservableObject, IDisposable
 
             var page = await _catalogService.LoadPageAsync(category, _nextPageNumber, forceRefresh, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            if (generation != _loadGeneration)
+            if (_isDisposed || generation != _loadGeneration)
             {
                 return;
             }
@@ -152,19 +167,19 @@ public sealed class ModCatalogViewModel : ObservableObject, IDisposable
             UpdateEmptyStatus();
             OnPropertyChanged(nameof(CatalogProgressText));
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || _isDisposed || generation != _loadGeneration)
         {
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
-            if (generation == _loadGeneration)
+            if (!_isDisposed && generation == _loadGeneration)
             {
                 _loadError = Strings.Catalog_Unavailable;
             }
         }
         finally
         {
-            if (!cancellationToken.IsCancellationRequested && generation == _loadGeneration)
+            if (!_isDisposed && !cancellationToken.IsCancellationRequested && generation == _loadGeneration)
             {
                 IsLoading = false;
                 UpdateEmptyStatus();
@@ -175,27 +190,33 @@ public sealed class ModCatalogViewModel : ObservableObject, IDisposable
 
     public async Task LoadNextPageAsync()
     {
-        if (IsLoading || IsLoadingMore || !HasMorePages || _loadCancellation is null)
+        var session = _currentSession;
+        if (_isDisposed || IsLoading || IsLoadingMore || !HasMorePages || session is null)
         {
             return;
         }
 
-        if (Interlocked.CompareExchange(ref _pageLoadActive, 1, 0) != 0)
+        if (Interlocked.CompareExchange(ref session.PageLoadActive, 1, 0) != 0)
         {
             await Task.Delay(50);
             return;
         }
 
-        var generation = _loadGeneration;
-        var cancellationToken = _loadCancellation.Token;
+        var generation = session.Generation;
+        var cancellationToken = session.Token;
         try
         {
+            if (_isDisposed || generation != _loadGeneration || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
             IsLoadingMore = true;
             _loadError = null;
             UpdateEmptyStatus();
             var page = await _catalogService.LoadPageAsync(SelectedCategory, _nextPageNumber, cancellationToken: cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            if (generation != _loadGeneration)
+            if (_isDisposed || generation != _loadGeneration)
             {
                 return;
             }
@@ -205,12 +226,12 @@ public sealed class ModCatalogViewModel : ObservableObject, IDisposable
             _nextPageNumber = page.PageNumber + 1;
             HasMorePages = page.Items.Count > 0 && _nextPageNumber <= _totalPageCount;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || _isDisposed || generation != _loadGeneration)
         {
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
-            if (generation == _loadGeneration)
+            if (!_isDisposed && generation == _loadGeneration)
             {
                 _loadError = Strings.Catalog_PageFailed;
                 HasMorePages = false;
@@ -218,14 +239,14 @@ public sealed class ModCatalogViewModel : ObservableObject, IDisposable
         }
         finally
         {
-            if (generation == _loadGeneration)
+            if (!_isDisposed && generation == _loadGeneration)
             {
                 IsLoadingMore = false;
                 UpdateEmptyStatus();
                 OnPropertyChanged(nameof(CatalogProgressText));
             }
 
-            Volatile.Write(ref _pageLoadActive, 0);
+            Volatile.Write(ref session.PageLoadActive, 0);
         }
     }
 
@@ -241,34 +262,71 @@ public sealed class ModCatalogViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
-        _loadCancellation?.Cancel();
-        _loadCancellation?.Dispose();
-        _loadCancellation = null;
-        _loadGeneration++;
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        _isDisposed = true;
+        Interlocked.Increment(ref _loadGeneration);
+        var session = Interlocked.Exchange(ref _currentSession, null);
+        session?.Cancellation.Cancel();
+        session?.Cancellation.Dispose();
         DisposeItems();
     }
+
+    private const int MaxCachedThumbnails = 60;
+    private readonly LinkedList<ModCatalogItemViewModel> _thumbnailLru = new();
+    private readonly Dictionary<ModCatalogItemViewModel, LinkedListNode<ModCatalogItemViewModel>> _thumbnailNodes = [];
 
     private void AddItems(IEnumerable<ApProModListing> listings, CancellationToken cancellationToken)
     {
         var existingUrls = _allItems.Select(item => item.DetailUrl).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var listing in listings.Where(listing => existingUrls.Add(listing.DetailUrl)))
         {
-            var item = new ModCatalogItemViewModel(listing, _catalogService, cancellationToken);
+            var item = new ModCatalogItemViewModel(listing, _catalogService, cancellationToken, TouchThumbnailLru);
             _allItems.Add(item);
             if (MatchesSearch(item))
             {
                 Items.Add(item);
             }
-
-            item.StartThumbnailLoading();
         }
 
         UpdateEmptyStatus();
         OnPropertyChanged(nameof(CatalogProgressText));
     }
 
+    private void TouchThumbnailLru(ModCatalogItemViewModel item)
+    {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        if (_thumbnailNodes.TryGetValue(item, out var existing))
+        {
+            _thumbnailLru.Remove(existing);
+            _thumbnailLru.AddLast(existing);
+            return;
+        }
+
+        var node = _thumbnailLru.AddLast(item);
+        _thumbnailNodes[item] = node;
+        while (_thumbnailLru.Count > MaxCachedThumbnails && _thumbnailLru.First is { } oldest)
+        {
+            _thumbnailLru.RemoveFirst();
+            _thumbnailNodes.Remove(oldest.Value);
+            if (!oldest.Value.IsVisibleInViewport)
+            {
+                oldest.Value.ClearThumbnail();
+            }
+        }
+    }
+
     private void DisposeItems()
     {
+        _thumbnailLru.Clear();
+        _thumbnailNodes.Clear();
         foreach (var item in _allItems)
         {
             item.Dispose();
@@ -325,22 +383,25 @@ public sealed class ModCatalogViewModel : ObservableObject, IDisposable
 
     private async Task EnsureAllPagesLoadedForSearchAsync()
     {
-        if (string.IsNullOrWhiteSpace(SearchQuery) ||
+        var session = _currentSession;
+        if (_isDisposed ||
+            string.IsNullOrWhiteSpace(SearchQuery) ||
             _isSearchLoadingAll ||
             IsLoading ||
             !HasMorePages ||
-            _loadCancellation is null)
+            session is null)
         {
             return;
         }
 
-        var generation = _loadGeneration;
-        var cancellationToken = _loadCancellation.Token;
+        var generation = session.Generation;
+        var cancellationToken = session.Token;
         try
         {
             _isSearchLoadingAll = true;
             UpdateEmptyStatus();
-            while (!cancellationToken.IsCancellationRequested &&
+            while (!_isDisposed &&
+                   !cancellationToken.IsCancellationRequested &&
                    !string.IsNullOrWhiteSpace(SearchQuery) &&
                    generation == _loadGeneration &&
                    HasMorePages)
@@ -354,14 +415,32 @@ public sealed class ModCatalogViewModel : ObservableObject, IDisposable
                 await LoadNextPageAsync();
             }
         }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        {
+            if (!_isDisposed && generation == _loadGeneration)
+            {
+                _loadError = Strings.Catalog_PageFailed;
+            }
+        }
         finally
         {
-            if (generation == _loadGeneration)
+            if (!_isDisposed && generation == _loadGeneration)
             {
                 _isSearchLoadingAll = false;
                 UpdateEmptyStatus();
             }
         }
+    }
+
+    private sealed class LoadSession(int generation, CancellationTokenSource cancellation)
+    {
+        public int Generation { get; } = generation;
+        public CancellationTokenSource Cancellation { get; } = cancellation;
+        public CancellationToken Token { get; } = cancellation.Token;
+        public int PageLoadActive;
     }
 }
 
@@ -370,23 +449,30 @@ public sealed class ModCatalogItemViewModel : ObservableObject, IDisposable
     private readonly ApProModListing _listing;
     private readonly ApProCatalogService _catalogService;
     private readonly CancellationToken _parentCancellation;
-    private readonly CancellationTokenSource _thumbnailCancellation = new();
+    private readonly Action<ModCatalogItemViewModel>? _onThumbnailReady;
+    private readonly object _thumbnailSync = new();
+    private CancellationTokenSource? _thumbnailCancellation;
     private BitmapImage? _thumbnail;
+    private bool _isVisibleInViewport;
+    private bool _isLoadingThumbnail;
     private bool _isDisposed;
 
     public ModCatalogItemViewModel(
         ApProModListing listing,
         ApProCatalogService catalogService,
-        CancellationToken parentCancellation)
+        CancellationToken parentCancellation,
+        Action<ModCatalogItemViewModel>? onThumbnailReady = null)
     {
         _listing = listing;
         _catalogService = catalogService;
         _parentCancellation = parentCancellation;
+        _onThumbnailReady = onThumbnailReady;
     }
 
     public string Title => _listing.Title;
     public string Description => _listing.Description;
     public string DetailUrl => _listing.DetailUrl;
+    internal bool IsVisibleInViewport => _isVisibleInViewport;
     public string Metadata => string.Join("  ", new[]
     {
         _listing.Rating is null ? null : LocalizedText.Format(Strings.Catalog_RatingFormat, _listing.Rating),
@@ -399,56 +485,154 @@ public sealed class ModCatalogItemViewModel : ObservableObject, IDisposable
         private set => SetProperty(ref _thumbnail, value);
     }
 
-    public void StartThumbnailLoading()
+    public void StartThumbnailLoading() => SetVisible(true);
+
+    public void SetVisible(bool visible)
     {
         if (string.IsNullOrWhiteSpace(_listing.ThumbnailUrl))
         {
+            _isVisibleInViewport = visible;
             return;
         }
 
-        _ = LoadThumbnailAsync();
+        CancellationTokenSource? toCancel = null;
+        var shouldStartLoad = false;
+        lock (_thumbnailSync)
+        {
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            _isVisibleInViewport = visible;
+            if (visible)
+            {
+                if (_thumbnail is not null || _isLoadingThumbnail)
+                {
+                    if (_thumbnail is not null)
+                    {
+                        _onThumbnailReady?.Invoke(this);
+                    }
+                    return;
+                }
+
+                _thumbnailCancellation?.Dispose();
+                _thumbnailCancellation = new CancellationTokenSource();
+                _isLoadingThumbnail = true;
+                shouldStartLoad = true;
+            }
+            else if (_isLoadingThumbnail)
+            {
+                toCancel = _thumbnailCancellation;
+                _thumbnailCancellation = null;
+                _isLoadingThumbnail = false;
+            }
+        }
+
+        if (toCancel is not null)
+        {
+            toCancel.Cancel();
+            toCancel.Dispose();
+        }
+
+        if (shouldStartLoad)
+        {
+            _ = LoadThumbnailAsync();
+        }
+    }
+
+    internal void ClearThumbnail()
+    {
+        if (!_isVisibleInViewport && !_isDisposed)
+        {
+            Thumbnail = null;
+        }
     }
 
     public void Dispose()
     {
-        if (_isDisposed)
+        CancellationTokenSource? cancellation;
+        lock (_thumbnailSync)
         {
-            return;
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            _isDisposed = true;
+            _isVisibleInViewport = false;
+            _isLoadingThumbnail = false;
+            cancellation = _thumbnailCancellation;
+            _thumbnailCancellation = null;
         }
 
-        _isDisposed = true;
-        _thumbnailCancellation.Cancel();
-        _thumbnailCancellation.Dispose();
+        cancellation?.Cancel();
+        cancellation?.Dispose();
         Thumbnail = null;
     }
 
     private async Task LoadThumbnailAsync()
     {
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_parentCancellation, _thumbnailCancellation.Token);
+        CancellationTokenSource? linked = null;
+        CancellationTokenSource? ownedSource;
         try
         {
-            var bytes = await _catalogService.DownloadThumbnailAsync(_listing.ThumbnailUrl!, cancellation.Token);
-            if (bytes is null || _isDisposed)
+            lock (_thumbnailSync)
+            {
+                if (_isDisposed || !_isVisibleInViewport || _thumbnailCancellation is null)
+                {
+                    _isLoadingThumbnail = false;
+                    return;
+                }
+
+                ownedSource = _thumbnailCancellation;
+                linked = CancellationTokenSource.CreateLinkedTokenSource(_parentCancellation, ownedSource.Token);
+            }
+
+            var bytes = await _catalogService.DownloadThumbnailAsync(_listing.ThumbnailUrl!, linked.Token);
+            if (bytes is null || _isDisposed || !_isVisibleInViewport || linked.IsCancellationRequested)
             {
                 return;
             }
 
-            using var stream = new MemoryStream(bytes);
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.DecodePixelWidth = 460;
-            image.StreamSource = stream;
-            image.EndInit();
-            image.Freeze();
-            Thumbnail = image;
+            var image = await Task.Run(() => DecodeThumbnail(bytes), linked.Token);
+            if (!_isDisposed && _isVisibleInViewport && !linked.IsCancellationRequested)
+            {
+                Thumbnail = image;
+                _onThumbnailReady?.Invoke(this);
+            }
         }
         catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
         {
         }
         catch
         {
             // The listing stays usable when its preview is unavailable.
         }
+        finally
+        {
+            lock (_thumbnailSync)
+            {
+                _isLoadingThumbnail = false;
+            }
+
+            linked?.Dispose();
+        }
+    }
+
+    private static BitmapImage DecodeThumbnail(byte[] bytes)
+    {
+        using var stream = new MemoryStream(bytes, writable: false);
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.DecodePixelWidth = 460;
+        image.StreamSource = stream;
+        image.EndInit();
+        image.Freeze();
+        return image;
     }
 }

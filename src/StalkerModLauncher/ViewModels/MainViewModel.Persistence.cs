@@ -139,26 +139,49 @@ public sealed partial class MainViewModel
         {
             foreach (var profile in Profiles)
             {
-                ModListEditor.Renumber(profile);
+                _profilesRenumberingMods.Add(profile);
+                try
+                {
+                    ModListEditor.Renumber(profile);
+                }
+                finally
+                {
+                    _profilesRenumberingMods.Remove(profile);
+                }
             }
+
+            var lastBrowsedGamePath = _lastBrowsedGamePath;
+            var lastMo2SourcePath = _lastMo2SourcePath;
+            var profileSnapshots = Profiles.Select(profile => profile.CreateInspectionSnapshot()).ToList();
+            var isLogVisible = ActivityLog.IsVisible;
+            var isPdaInterfaceEnabled = IsPdaInterfaceEnabled;
+            var useNewPdaInterface = UseNewPdaInterface;
+            var showTrayIcon = ShowTrayIcon;
+            var startWithWindows = StartWithWindows;
+            var startMinimizedToTrayOnWindowsStartup = StartMinimizedToTrayOnWindowsStartup;
+            var minimizeToTrayOnClose = MinimizeToTrayOnClose;
+            var autoCheckForUpdates = AutoCheckForUpdates;
+            var showUpdateNotifications = ShowUpdateNotifications;
+            var logLevel = LogLevel;
+            var uiLanguage = UiLanguage;
 
             await _settingsStore.UpdateAsync(existing => new AppSettings
             {
-                LastBrowsedGamePath = _lastBrowsedGamePath,
-                LastMo2SourcePath = _lastMo2SourcePath,
-                Profiles = Profiles.ToList(),
+                LastBrowsedGamePath = lastBrowsedGamePath,
+                LastMo2SourcePath = lastMo2SourcePath,
+                Profiles = profileSnapshots,
                 DontShowAboutOnStartup = existing.DontShowAboutOnStartup,
-                IsLogVisible = ActivityLog.IsVisible,
-                IsPdaInterfaceEnabled = IsPdaInterfaceEnabled,
-                UseNewPdaInterface = UseNewPdaInterface,
-                ShowTrayIcon = ShowTrayIcon,
-                StartWithWindows = StartWithWindows,
-                StartMinimizedToTrayOnWindowsStartup = StartMinimizedToTrayOnWindowsStartup,
-                MinimizeToTrayOnClose = MinimizeToTrayOnClose,
-                AutoCheckForUpdates = AutoCheckForUpdates,
-                ShowUpdateNotifications = ShowUpdateNotifications,
-                LogLevel = LogLevel,
-                UiLanguage = UiLanguage,
+                IsLogVisible = isLogVisible,
+                IsPdaInterfaceEnabled = isPdaInterfaceEnabled,
+                UseNewPdaInterface = useNewPdaInterface,
+                ShowTrayIcon = showTrayIcon,
+                StartWithWindows = startWithWindows,
+                StartMinimizedToTrayOnWindowsStartup = startMinimizedToTrayOnWindowsStartup,
+                MinimizeToTrayOnClose = minimizeToTrayOnClose,
+                AutoCheckForUpdates = autoCheckForUpdates,
+                ShowUpdateNotifications = showUpdateNotifications,
+                LogLevel = logLevel,
+                UiLanguage = uiLanguage,
                 DiscordClientId = existing.DiscordClientId
             });
             Log(Strings.Log_SettingsSaved);
@@ -210,6 +233,7 @@ public sealed partial class MainViewModel
         }
 
         SynchronizeProfileFileWatchers();
+        UpdateActiveProfileSessionState();
     }
 
     private void UntrackProfile(ModProfile profile)
@@ -354,6 +378,7 @@ public sealed partial class MainViewModel
 
         if (e.PropertyName is nameof(ModProfile.IsRunning) or nameof(ModProfile.IsPreparing))
         {
+            UpdateActiveProfileSessionState();
             if (ReferenceEquals(profile, SelectedProfile))
             {
                 OnPropertyChanged(nameof(CanEditSelectedProfile));
@@ -519,6 +544,16 @@ public sealed partial class MainViewModel
             LauncherLogLevel.Detailed);
     }
 
+    private void UpdateActiveProfileSessionState()
+    {
+        var hasActive = Profiles.Any(profile => profile.IsRunning || profile.IsPreparing);
+        _hasActiveProfileSession = hasActive;
+        if (!hasActive && Interlocked.Exchange(ref _pendingWatcherRefreshAfterSession, 0) == 1)
+        {
+            _profileFileRefresh.Schedule();
+        }
+    }
+
     private void SynchronizeProfileFileWatchers()
     {
         lock (_fileWatcherSync)
@@ -528,45 +563,32 @@ public sealed partial class MainViewModel
                 return;
             }
 
+            var fsgamePaths = Profiles
+                .SelectMany(GetProfileFsgamePaths)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var targets = NormalizeWatchTargets(Profiles.SelectMany(GetProfileFileTargets));
+            var requests = BuildWatchRequests(targets);
+            var requestKeys = requests
+                .Select(request => $"{request.IncludeSubdirectories}:{request.Path}")
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            _profileFsgamePaths = fsgamePaths;
+            _watchedTargets = targets;
+
+            if (requestKeys.SetEquals(_activeWatchRequestKeys))
+            {
+                return;
+            }
+
             foreach (var watcher in _profileFileWatchers)
             {
-                watcher.Dispose();
+                DisposeWatcher(watcher);
             }
 
             _profileFileWatchers.Clear();
-            _profileFsgamePaths = Profiles
-                .SelectMany(GetProfileFsgamePaths)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var watchDirectories = Profiles
-                .SelectMany(GetProfileFileTargets)
-                .SelectMany(GetWatchDirectories)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(path => path.Length)
-                .Aggregate(new List<string>(), (paths, path) =>
-                {
-                    if (!paths.Any(parent =>
-                            !FileSystemSafety.IsFileSystemRoot(parent) &&
-                            FileSystemSafety.IsDirectoryInside(path, parent)))
-                    {
-                        paths.Add(path);
-                    }
+            _activeWatchRequestKeys = requestKeys;
 
-                    return paths;
-                });
-
-            var requests = new List<(string Path, bool IncludeSubdirectories)>();
-            foreach (var path in watchDirectories)
-            {
-                requests.Add((path, !FileSystemSafety.IsFileSystemRoot(path)));
-                for (var ancestor = Directory.GetParent(path); ancestor is not null; ancestor = ancestor.Parent)
-                {
-                    requests.Add((ancestor.FullName, false));
-                }
-            }
-
-            var requestKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var request in requests.Where(request =>
-                         requestKeys.Add($"{request.IncludeSubdirectories}:{request.Path}")))
+            foreach (var request in requests)
             {
                 try
                 {
@@ -581,8 +603,8 @@ public sealed partial class MainViewModel
                     watcher.Changed += ProfileFileChanged;
                     watcher.Created += ProfileFilesChanged;
                     watcher.Deleted += ProfileFilesChanged;
-                    watcher.Renamed += ProfileFilesChanged;
-                    watcher.Error += ProfileFilesChanged;
+                    watcher.Renamed += ProfileFilesRenamed;
+                    watcher.Error += ProfileFileWatcherError;
                     watcher.EnableRaisingEvents = true;
                     _profileFileWatchers.Add(watcher);
                 }
@@ -592,6 +614,104 @@ public sealed partial class MainViewModel
                 }
             }
         }
+    }
+
+    private static string[] NormalizeWatchTargets(IEnumerable<string> targets)
+    {
+        var normalized = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var target in targets)
+        {
+            if (string.IsNullOrWhiteSpace(target))
+            {
+                continue;
+            }
+
+            try
+            {
+                var fullPath = Path.GetFullPath(target.Trim())
+                    .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (fullPath.Length == 2 && fullPath[1] == ':')
+                {
+                    fullPath += Path.DirectorySeparatorChar;
+                }
+
+                if (seen.Add(fullPath))
+                {
+                    normalized.Add(fullPath);
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                // Ignore invalid path strings while preserving other valid targets.
+            }
+        }
+
+        return normalized.ToArray();
+    }
+
+    internal static IReadOnlyList<(string Path, bool IncludeSubdirectories)> BuildWatchRequests(IEnumerable<string> targets)
+    {
+        var normalizedTargets = NormalizeWatchTargets(targets);
+        var existingDirectories = normalizedTargets
+            .Where(Directory.Exists)
+            .OrderBy(path => path.Length)
+            .Aggregate(new List<string>(), (paths, path) =>
+            {
+                if (!paths.Any(parent =>
+                        !FileSystemSafety.IsFileSystemRoot(parent) &&
+                        FileSystemSafety.IsDirectoryInside(path, parent)))
+                {
+                    paths.Add(path);
+                }
+
+                return paths;
+            });
+
+        var merged = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        static void AddRequest(Dictionary<string, bool> map, string path, bool includeSubdirectories)
+        {
+            if (map.TryGetValue(path, out var existing))
+            {
+                map[path] = existing || includeSubdirectories;
+            }
+            else
+            {
+                map[path] = includeSubdirectories;
+            }
+        }
+
+        static void AddNonRecursiveAncestors(Dictionary<string, bool> map, string path)
+        {
+            for (var ancestor = Directory.GetParent(path); ancestor is not null; ancestor = ancestor.Parent)
+            {
+                AddRequest(map, ancestor.FullName, false);
+            }
+        }
+
+        foreach (var path in existingDirectories)
+        {
+            AddRequest(merged, path, !FileSystemSafety.IsFileSystemRoot(path));
+            AddNonRecursiveAncestors(merged, path);
+        }
+
+        foreach (var target in normalizedTargets)
+        {
+            if (Directory.Exists(target))
+            {
+                continue;
+            }
+
+            foreach (var ancestor in GetWatchDirectories(target))
+            {
+                AddRequest(merged, ancestor, false);
+                AddNonRecursiveAncestors(merged, ancestor);
+            }
+        }
+
+        return merged
+            .Select(pair => (pair.Key, pair.Value))
+            .ToArray();
     }
 
     private static IEnumerable<string> GetProfileFileTargets(ModProfile profile)
@@ -639,20 +759,18 @@ public sealed partial class MainViewModel
         try
         {
             var fullPath = Path.GetFullPath(target.Trim());
+            if (Directory.Exists(fullPath))
+            {
+                return [fullPath];
+            }
+
             var parent = Directory.GetParent(fullPath);
             while (parent is not null && !Directory.Exists(parent.FullName))
             {
                 parent = parent.Parent;
             }
 
-            if (parent is not null)
-            {
-                return FileSystemSafety.IsFileSystemRoot(parent.FullName) && Directory.Exists(fullPath)
-                    ? [parent.FullName, fullPath]
-                    : [parent.FullName];
-            }
-
-            return Directory.Exists(fullPath) ? [fullPath] : [];
+            return parent is not null ? [parent.FullName] : [];
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -660,28 +778,175 @@ public sealed partial class MainViewModel
         }
     }
 
-    private void ProfileFilesChanged(object sender, FileSystemEventArgs e) => _profileFileRefresh.Schedule();
-
-    private void ProfileFileChanged(object sender, FileSystemEventArgs e)
+    internal static bool ShouldProcessWatcherEvent(
+        string? fullPath,
+        string? oldFullPath,
+        bool isContentChangeOnly,
+        IReadOnlySet<string> fsgamePaths,
+        IReadOnlyList<string> watchedTargets)
     {
-        if (_profileFsgamePaths.Contains(e.FullPath))
+        if (isContentChangeOnly)
         {
-            _profileFileRefresh.Schedule();
+            return !string.IsNullOrWhiteSpace(fullPath) && fsgamePaths.Contains(fullPath);
         }
+
+        return IsRelevantWatchPath(fullPath, watchedTargets) ||
+               (!string.IsNullOrWhiteSpace(oldFullPath) && IsRelevantWatchPath(oldFullPath, watchedTargets));
     }
 
-    private void ProfileFilesChanged(object sender, ErrorEventArgs e) => _profileFileRefresh.Schedule();
+    private static bool IsRelevantWatchPath(string? path, IReadOnlyList<string> watchedTargets)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
 
-    private void RefreshProfileFileState()
+        try
+        {
+            for (var index = 0; index < watchedTargets.Count; index++)
+            {
+                var target = watchedTargets[index];
+                if (FileSystemSafety.IsDirectoryInside(path, target) ||
+                    FileSystemSafety.IsDirectoryInside(target, path))
+                {
+                    return true;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+
+        return false;
+    }
+
+    private void ScheduleWatcherRefresh()
     {
         if (_disposed)
         {
             return;
         }
 
-        SynchronizeProfileFileWatchers();
-        RefreshProfileLaunchReadiness(forceRefresh: true);
-        RecalculateModOverlayInfo();
+        if (_hasActiveProfileSession)
+        {
+            Volatile.Write(ref _pendingWatcherRefreshAfterSession, 1);
+            return;
+        }
+
+        _profileFileRefresh.Schedule();
+    }
+
+    private void ProfileFilesChanged(object sender, FileSystemEventArgs e)
+    {
+        if (ShouldProcessWatcherEvent(e.FullPath, null, isContentChangeOnly: false, _profileFsgamePaths, _watchedTargets))
+        {
+            ScheduleWatcherRefresh();
+        }
+    }
+
+    private void ProfileFilesRenamed(object sender, RenamedEventArgs e)
+    {
+        if (ShouldProcessWatcherEvent(e.FullPath, e.OldFullPath, isContentChangeOnly: false, _profileFsgamePaths, _watchedTargets))
+        {
+            ScheduleWatcherRefresh();
+        }
+    }
+
+    private void ProfileFileChanged(object sender, FileSystemEventArgs e)
+    {
+        if (ShouldProcessWatcherEvent(e.FullPath, null, isContentChangeOnly: true, _profileFsgamePaths, _watchedTargets))
+        {
+            ScheduleWatcherRefresh();
+        }
+    }
+
+    private void ProfileFileWatcherError(object sender, ErrorEventArgs e) => ScheduleWatcherRefresh();
+
+    private async Task RefreshProfileFileStateAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        (ModProfile Profile, ModProfile Snapshot)[]? snapshots = null;
+        CancellationTokenSource? cancellation = null;
+        await InvokeOnUiAsync(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (_hasActiveProfileSession)
+            {
+                Volatile.Write(ref _pendingWatcherRefreshAfterSession, 1);
+                return;
+            }
+
+            SynchronizeProfileFileWatchers();
+            var previous = Interlocked.Exchange(ref _profileFileRefreshCancellation, null);
+            cancellation = new CancellationTokenSource();
+            _profileFileRefreshCancellation = cancellation;
+            previous?.Cancel();
+            previous?.Dispose();
+
+            snapshots = Profiles
+                .Select(profile => (profile, profile.CreateInspectionSnapshot()))
+                .ToArray();
+        });
+
+        if (_disposed || snapshots is null || cancellation is null)
+        {
+            return;
+        }
+
+        var token = cancellation.Token;
+        try
+        {
+            var results = await Task.Run(() =>
+            {
+                var validated = new (ModProfile Profile, ValidationResult Result, DateTime CheckedAtUtc)[snapshots.Length];
+                for (var index = 0; index < snapshots.Length; index++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    validated[index] = (
+                        snapshots[index].Profile,
+                        ProfileReadinessService.Validate(snapshots[index].Snapshot),
+                        DateTime.UtcNow);
+                }
+
+                return validated;
+            }, token);
+
+            await InvokeOnUiAsync(() =>
+            {
+                if (_disposed || token.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                foreach (var (profile, result, checkedAtUtc) in results)
+                {
+                    if (!Profiles.Contains(profile))
+                    {
+                        continue;
+                    }
+
+                    _validationCache[profile] = (result, checkedAtUtc);
+                    profile.HasLaunchError = !result.IsValid;
+                    profile.LaunchErrorSummary = result.IsValid ? string.Empty : result.Summary;
+                }
+
+                RefreshValidation();
+                RecalculateModOverlayInfo();
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer file-system refresh superseded or cancelled this pass.
+        }
     }
 
     public async Task CleanupAsync()
@@ -717,10 +982,11 @@ public sealed partial class MainViewModel
         {
             foreach (var watcher in _profileFileWatchers)
             {
-                watcher.Dispose();
+                DisposeWatcher(watcher);
             }
 
             _profileFileWatchers.Clear();
+            _activeWatchRequestKeys.Clear();
         }
 
         if (_selectedProfile is not null)
@@ -731,13 +997,36 @@ public sealed partial class MainViewModel
         _autoSave.Dispose();
         _conflictAnalysisDebounce.Dispose();
         _profileFileRefresh.Dispose();
-        _conflictAnalysisCancellation?.Cancel();
-        _conflictAnalysisCancellation?.Dispose();
-        _launchCoordinator.Dispose();
+        var profileRefreshCancellation = Interlocked.Exchange(ref _profileFileRefreshCancellation, null);
+        profileRefreshCancellation?.Cancel();
+        profileRefreshCancellation?.Dispose();
+        var conflictCancellation = Interlocked.Exchange(ref _conflictAnalysisCancellation, null);
+        conflictCancellation?.Cancel();
+        conflictCancellation?.Dispose();
+        ResolveModArchiveInstallDestinationChoice(false);
+        if (_ownsSharedServices)
+        {
+            _launchCoordinator.Dispose();
+            _settingsStore.Dispose();
+            _applicationLogService.Dispose();
+        }
         ProfileCreationRequested = null;
         Mo2ImportRequested = null;
         ProfileImportRequested = null;
         ModScanSelectionRequested = null;
         ConflictExplorerRequested = null;
+        LauncherUpdateInstallationRequested = null;
+        StorageMigrationRequested = null;
+        FomodInstallRequested = null;
+    }
+
+    private void DisposeWatcher(FileSystemWatcher watcher)
+    {
+        watcher.Changed -= ProfileFileChanged;
+        watcher.Created -= ProfileFilesChanged;
+        watcher.Deleted -= ProfileFilesChanged;
+        watcher.Renamed -= ProfileFilesRenamed;
+        watcher.Error -= ProfileFileWatcherError;
+        watcher.Dispose();
     }
 }

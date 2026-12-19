@@ -39,4 +39,13 @@ public sealed class ProfileSettingsValidatorTests
         Assert.False(result.IsValid);
         Assert.Contains(result.Messages, message => message.Contains("не должен выходить", StringComparison.OrdinalIgnoreCase));
     }
+
+    [Fact]
+    public void ValidateHandlesNullProfileNameWithoutThrowing()
+    {
+        var result = ProfileSettingsValidator.Validate(null!, @"bin\xr_3da.exe", _ => false);
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Messages, message => message.Contains("название", StringComparison.OrdinalIgnoreCase));
+    }
 }

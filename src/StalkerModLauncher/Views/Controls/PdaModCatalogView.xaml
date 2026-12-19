@@ -151,12 +151,33 @@
         </Grid>
 
         <Grid Grid.Row="1">
-            <ScrollViewer x:Name="CatalogScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                          ScrollChanged="CatalogScrollViewer_OnScrollChanged">
-                <ItemsControl ItemsSource="{Binding Items}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Button Click="ListingButton_OnClick" Margin="0,0,6,7" Padding="0" HorizontalContentAlignment="Stretch">
+            <ListBox x:Name="CatalogListBox" ItemsSource="{Binding Items}"
+                     Background="Transparent" BorderThickness="0" Padding="0" FocusVisualStyle="{x:Null}"
+                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                     VirtualizingPanel.ScrollUnit="Pixel"
+                     ScrollViewer.CanContentScroll="True" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.ScrollChanged="CatalogScrollViewer_OnScrollChanged">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Padding" Value="0"/>
+                        <Setter Property="Margin" Value="0"/>
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="BorderThickness" Value="0"/>
+                        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <ContentPresenter/>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Button Click="ListingButton_OnClick" Loaded="CardButton_OnLoaded" DataContextChanged="CardButton_OnDataContextChanged"
+                                Margin="0,0,6,7" Padding="0" HorizontalContentAlignment="Stretch">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
                                         <Border x:Name="Chrome" Background="{DynamicResource PdaInsetPanelBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="0" Padding="8">
@@ -181,10 +202,9 @@
                                     </ControlTemplate>
                                 </Button.Template>
                             </Button>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
             <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource PdaCatalogMutedTextBrush}" FontSize="14" TextAlignment="Center"
                        HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520"/>
         </Grid>

@@ -53,6 +53,18 @@ foreach ($entry in $runtimeFiles.GetEnumerator()) {
         throw "Missing release dependency '$($entry.Key)': $($entry.Value)"
     }
 }
+$x86HostSourceDirectory = Split-Path -Parent (Split-Path -Parent $x86Host)
+$x86HostSources = @('main.cpp', 'protocol.rc', 'CMakeLists.txt') |
+    ForEach-Object { Join-Path $x86HostSourceDirectory $_ } |
+    Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+if ($x86HostSources.Count -gt 0) {
+    $hostTimestamp = (Get-Item -LiteralPath $x86Host).LastWriteTimeUtc
+    foreach ($sourceFile in $x86HostSources) {
+        if ((Get-Item -LiteralPath $sourceFile).LastWriteTimeUtc -gt $hostTimestamp) {
+            throw "USVFS x86 host binary is older than '$sourceFile'. Rebuild native\StalkerModLauncher.UsvfsX86Host\build32 before creating a release."
+        }
+    }
+}
 & $verificationScript -ExpectedVersion $Version
 if ($LASTEXITCODE -ne 0) {
     throw "Release verification failed."
@@ -94,6 +106,7 @@ dotnet publish $project `
     -p:EnableCompressionInSingleFile=true `
     -p:PublishTrimmed=false `
     "-p:NuGetLockFilePath=$publishLockFile" `
+    -p:RestoreLockedMode=true `
     -p:DebugType=None `
     -p:DebugSymbols=false `
     -o $publishDirectory

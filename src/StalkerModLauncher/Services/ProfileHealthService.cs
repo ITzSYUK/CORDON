@@ -15,13 +15,24 @@ public sealed class ProfileHealthService
         ModProfile profile,
         CancellationToken cancellationToken = default)
     {
-        var report = await Task.Run(() => Analyze(profile, cancellationToken), cancellationToken);
-        if (profile.IsStandalone)
+        if (profile.SettingsLoadError.Length > 0)
+        {
+            return new ProfileHealthReport(
+                [new ProfileHealthCheck(ProfileHealthStatus.Error, Strings.Check_ProfilePreparation, profile.SettingsLoadError)],
+                _profileManager.GetProfileFolderPath(profile) ?? string.Empty,
+                string.Empty,
+                null,
+                null);
+        }
+
+        var snapshot = profile.CreateInspectionSnapshot();
+        var report = await Task.Run(() => Analyze(snapshot, cancellationToken), cancellationToken);
+        if (snapshot.IsStandalone)
         {
             return report;
         }
 
-        var workspace = await WorkspaceManagementService.InspectAsync(profile, cancellationToken);
+        var workspace = await WorkspaceManagementService.InspectAsync(snapshot, cancellationToken);
         return report with { Workspace = workspace };
     }
 
@@ -122,16 +133,7 @@ public sealed class ProfileHealthService
             Directory.Exists(savedGamesPath) ? LocalizedText.Format(Strings.Check_SaveCountFormat, saveCount, savedGamesPath) : Strings.Check_SaveFolderMissing));
 
         var logPaths = ProfileDataPathResolver.GetLogDirectories(profile);
-        var latestLog = FindLatest(logPaths, [".log", ".txt"], cancellationToken);
-        if (IsUsvfsLog(latestLog))
-        {
-            latestLog = FindLatest(
-                logPaths,
-                file => !IsUsvfsLog(file),
-                [".log", ".txt"],
-                cancellationToken);
-        }
-        var latestDump = FindLatest(logPaths, [".mdmp", ".dmp"], cancellationToken);
+        var (latestLog, latestDump) = FindLatestDiagnostics(logPaths, cancellationToken);
         var usvfsLogPath = UsvfsDiagnosticPaths.Resolve(profileFolderPath);
         checks.Add(new ProfileHealthCheck(
             ProfileHealthStatus.Healthy,
@@ -325,7 +327,7 @@ public sealed class ProfileHealthService
     {
         if (!profile.IsStandalone)
         {
-            yield return new LaunchExecutableSearchRoot(gamePath, Strings.Creation_BaseGameSource, 0);
+            yield return new LaunchExecutableSearchRoot(gamePath, Strings.Creation_BaseGameSource, 0, IsBaseGameRoot: true);
         }
 
         foreach (var mod in profile.Mods
@@ -370,16 +372,25 @@ public sealed class ProfileHealthService
     {
         try
         {
-            return Directory.Exists(path)
-                ? Directory.EnumerateFiles(path, "*", SearchOption.TopDirectoryOnly)
-                    .Count(file =>
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        return extensions.Contains(
-                            Path.GetExtension(file),
-                            StringComparer.OrdinalIgnoreCase);
-                    })
-                : 0;
+            if (!Directory.Exists(path))
+            {
+                return 0;
+            }
+
+            var options = new EnumerationOptions
+            {
+                RecurseSubdirectories = false,
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.ReparsePoint
+            };
+            return Directory.EnumerateFiles(path, "*", options)
+                .Count(file =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return extensions.Contains(
+                        Path.GetExtension(file),
+                        StringComparer.OrdinalIgnoreCase);
+                });
         }
         catch (OperationCanceledException)
         {
@@ -391,44 +402,79 @@ public sealed class ProfileHealthService
         }
     }
 
-    private static string? FindLatest(
+    private static (string? LatestLog, string? LatestDump) FindLatestDiagnostics(
         IEnumerable<string> paths,
-        IReadOnlyCollection<string> extensions,
         CancellationToken cancellationToken)
     {
-        return FindLatest(paths, _ => true, extensions, cancellationToken);
-    }
-
-    private static string? FindLatest(
-        IEnumerable<string> paths,
-        Func<string, bool> predicate,
-        IReadOnlyCollection<string> extensions,
-        CancellationToken cancellationToken)
-    {
-        try
+        var options = new EnumerationOptions
         {
-            return paths.Where(Directory.Exists)
-                .SelectMany(path => Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
-                .Where(file =>
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint
+        };
+        string? latestNonUsvfsLog = null;
+        var latestNonUsvfsLogTime = DateTime.MinValue;
+        string? latestFallbackLog = null;
+        var latestFallbackLogTime = DateTime.MinValue;
+        string? latestDump = null;
+        var latestDumpTime = DateTime.MinValue;
+
+        foreach (var root in paths)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!Directory.Exists(root))
+            {
+                continue;
+            }
+
+            try
+            {
+                var rootInfo = new DirectoryInfo(root);
+                foreach (var file in rootInfo.EnumerateFiles("*", options))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    return predicate(file) &&
-                           extensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase);
-                })
-                .OrderByDescending(File.GetLastWriteTimeUtc)
-                .FirstOrDefault();
+                    var ext = file.Extension;
+                    if (ext.Equals(".log", StringComparison.OrdinalIgnoreCase) ||
+                        ext.Equals(".txt", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var writeTime = file.LastWriteTimeUtc;
+                        if (!file.Name.StartsWith("usvfs", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (latestNonUsvfsLog is null || writeTime > latestNonUsvfsLogTime)
+                            {
+                                latestNonUsvfsLog = file.FullName;
+                                latestNonUsvfsLogTime = writeTime;
+                            }
+                        }
+                        else if (latestFallbackLog is null || writeTime > latestFallbackLogTime)
+                        {
+                            latestFallbackLog = file.FullName;
+                            latestFallbackLogTime = writeTime;
+                        }
+                    }
+                    else if (ext.Equals(".mdmp", StringComparison.OrdinalIgnoreCase) ||
+                             ext.Equals(".dmp", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var writeTime = file.LastWriteTimeUtc;
+                        if (latestDump is null || writeTime > latestDumpTime)
+                        {
+                            latestDump = file.FullName;
+                            latestDumpTime = writeTime;
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Keep scanning remaining log directories even if one directory cannot be traversed.
+            }
         }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch
-        {
-            return null;
-        }
-    }
 
-    private static bool IsUsvfsLog(string? path) =>
-        Path.GetFileName(path)?.StartsWith("usvfs", StringComparison.OrdinalIgnoreCase) == true;
+        return (latestNonUsvfsLog ?? latestFallbackLog, latestDump);
+    }
 
 }

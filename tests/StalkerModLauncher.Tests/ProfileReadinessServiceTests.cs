@@ -212,6 +212,7 @@ public sealed class ProfileReadinessServiceTests : IDisposable
     {
         var modPath = Path.Combine(_root, "standalone");
         Directory.CreateDirectory(modPath);
+        CreateFile("standalone/bin/xr_3da.exe");
         var profile = new ModProfile { IsStandalone = true };
         profile.Mods.Add(new ModEntry { Name = "Standalone", SourcePath = modPath });
 
@@ -219,6 +220,20 @@ public sealed class ProfileReadinessServiceTests : IDisposable
 
         Assert.True(result.IsValid);
         Assert.Equal("Готов к запуску.", result.Summary);
+    }
+
+    [Fact]
+    public void ValidateRejectsStandaloneProfileWhenExecutableIsMissing()
+    {
+        var modPath = Path.Combine(_root, "standalone-missing-exe");
+        Directory.CreateDirectory(modPath);
+        var profile = new ModProfile { IsStandalone = true };
+        profile.Mods.Add(new ModEntry { Name = "Standalone", SourcePath = modPath });
+
+        var result = ProfileReadinessService.Validate(profile);
+
+        Assert.False(result.IsValid);
+        Assert.Contains(@"bin\xr_3da.exe", result.Summary);
     }
 
     private string CreateFile(string relativePath, string contents = "")

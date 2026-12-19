@@ -256,9 +256,10 @@ public sealed class LocalStorageMigrationTests : IDisposable
         paths.EnsureStorageWritable();
         using var destination = new SettingsStore(paths);
         Assert.Empty((await destination.LoadAsync()).Profiles);
-        var logger = new ApplicationLogService(paths);
+        using var logger = new ApplicationLogService(paths);
         logger.Write(new string('x', 1024 * 1024));
         logger.Write("startup before wizard");
+        await logger.FlushAsync();
 
         await destination.TransferDataAsync(new Progress<(double Fraction, string Path)>());
 
@@ -269,6 +270,7 @@ public sealed class LocalStorageMigrationTests : IDisposable
         Assert.False(File.Exists(Path.Combine(paths.ConfigDirectory, "launcher.migration.log")));
         Assert.False(File.Exists(Path.Combine(_root, "Data", ".cordon-data-migration")));
         logger.Write("after migration");
+        await logger.FlushAsync();
         Assert.Contains("after migration", File.ReadAllText(Path.Combine(paths.ConfigDirectory, "launcher.log")));
     }
 
@@ -357,6 +359,35 @@ public sealed class LocalStorageMigrationTests : IDisposable
         Assert.False(File.Exists(paths.SettingsFile));
         Assert.True(File.Exists(Path.Combine(source, "settings.json")));
         Assert.Equal(decision, new AppPaths(_root).MigrationDecision);
+    }
+
+    [Fact]
+    public async Task TransferDataAsyncForwardsRecoveryCompletedAndDeduplicatesProfileNames()
+    {
+        var roaming = Path.Combine(_root, "roaming");
+        using (var source = new SettingsStore(new AppPaths(roaming, Path.Combine(_root, "unused"))))
+        {
+            await source.SaveAsync(new AppSettings { Profiles = [new ModProfile { Name = "Shared Name" }] });
+        }
+
+        var paths = new AppPaths(_root, useLocalSettings: true, roaming, Path.Combine(_root, "legacy"));
+        using (var destination = new SettingsStore(paths))
+        {
+            await destination.SaveAsync(new AppSettings { Profiles = [new ModProfile { Name = "Shared Name" }] });
+            await destination.SaveAsync(new AppSettings { Profiles = [new ModProfile { Name = "Shared Name" }] });
+        }
+        await File.WriteAllTextAsync(paths.SettingsFile, "{broken primary");
+
+        using var target = new SettingsStore(paths);
+        SettingsRecoveryInfo? forwardedRecovery = null;
+        target.RecoveryCompleted += (_, info) => forwardedRecovery = info;
+
+        await target.TransferDataAsync(new Progress<(double Fraction, string Path)>());
+
+        Assert.NotNull(forwardedRecovery);
+        var profiles = (await target.LoadAsync()).Profiles;
+        Assert.Equal(2, profiles.Count);
+        Assert.Equal(2, profiles.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
     }
 
     public void Dispose()

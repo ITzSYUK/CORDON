@@ -8,7 +8,7 @@ public static class ProfileSettingsValidator
     public static ValidationResult Validate(string profileName, string executableRelativePath, Func<string, bool> isNameTaken)
     {
         var messages = new List<string>();
-        var normalizedName = profileName.Trim();
+        var normalizedName = (profileName ?? string.Empty).Trim();
 
         if (string.IsNullOrWhiteSpace(normalizedName))
         {
