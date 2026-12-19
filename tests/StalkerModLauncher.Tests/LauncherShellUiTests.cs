@@ -106,21 +106,9 @@ public sealed class LauncherShellUiTests
             foreach (var card in cards.Children.OfType<Border>())
             {
                 Assert.Equal(cardBrush.Color, Assert.IsType<SolidColorBrush>(card.Background).Color);
-                if (isPda)
-                {
-                    Assert.Equal(
-                        Assert.IsType<SolidColorBrush>(host.FindResource("AccentBrush")).Color,
-                        Assert.IsType<SolidColorBrush>(card.BorderBrush).Color);
-                    Assert.Equal(new Thickness(4, 0, 0, 0), card.BorderThickness);
-                    Assert.Equal(new CornerRadius(0), card.CornerRadius);
-                }
-                else
-                {
-                    Assert.Same(host.FindResource("ProfileSettingPanelBorderBrush"), card.BorderBrush);
-                    Assert.Equal(new Thickness(1), card.BorderThickness);
-                    Assert.Equal(new CornerRadius(7), card.CornerRadius);
-                }
-
+                Assert.Same(host.FindResource("AccentBrush"), card.BorderBrush);
+                Assert.Equal(new Thickness(4, 0, 0, 0), card.BorderThickness);
+                Assert.Equal(isPda ? new CornerRadius(0) : new CornerRadius(0, 7, 7, 0), card.CornerRadius);
                 Assert.True(card.ActualWidth > 0);
             }
 
@@ -682,7 +670,7 @@ public sealed class LauncherShellUiTests
             (string?)element.Attribute("Text") == "CORDON");
         var classicSubtitle = Assert.Single(classicBrand.Descendants(presentation + "TextBlock"), element =>
             (string?)element.Attribute("Text") == "S.T.A.L.K.E.R. Mod Launcher");
-        Assert.Equal("15.5", (string?)classicTitle.Attribute("FontSize"));
+        Assert.Equal("17", (string?)classicTitle.Attribute("FontSize"));
         Assert.Equal("10.5", (string?)classicSubtitle.Attribute("FontSize"));
 
         var pdaTitle = Assert.Single(pdaMain.Descendants(presentation + "TextBlock"), element =>

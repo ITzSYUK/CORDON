@@ -395,8 +395,8 @@
         </Style>
 
         <Style x:Key="ClassicGlassCatalogButtonStyle" TargetType="Button">
-            <Setter Property="Height" Value="32"/>
-            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinHeight" Value="34"/>
             <Setter Property="MinWidth" Value="152"/>
             <Setter Property="Padding" Value="14,0"/>
             <Setter Property="FontSize" Value="12.5"/>
@@ -895,9 +895,16 @@
                                         Background="{DynamicResource PanelAltBrush}"
                                         BorderBrush="{DynamicResource StrokeBrush}"
                                         BorderThickness="0,1"
+                                        SnapsToDevicePixels="True"
+                                        UseLayoutRounding="True"
                                         Cursor="Hand"
                                         Visibility="Collapsed">
-                                    <Border x:Name="GroupTab" HorizontalAlignment="Left">
+                                    <Border x:Name="GroupTab"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Stretch"
+                                            Margin="0,-1,0,0"
+                                            SnapsToDevicePixels="True"
+                                            UseLayoutRounding="True">
                                         <Border.Background>
                                             <DrawingBrush Stretch="Fill">
                                                 <DrawingBrush.Drawing>

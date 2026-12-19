@@ -24,9 +24,9 @@
             <Setter Property="TextWrapping" Value="NoWrap"/>
         </Style>
         <Style x:Key="OverviewGlassIconButtonStyle" TargetType="Button">
-            <Setter Property="Width" Value="32"/>
-            <Setter Property="Height" Value="32"/>
-            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="Width" Value="38"/>
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="MinHeight" Value="38"/>
             <Setter Property="Padding" Value="0"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
@@ -45,11 +45,13 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
+                                CornerRadius="7"
                                 SnapsToDevicePixels="True">
-                            <ContentPresenter HorizontalAlignment="Center"
-                                              VerticalAlignment="Center"
-                                              Margin="{TemplateBinding Padding}"/>
+                            <Grid Background="Transparent">
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"
+                                                  Margin="{TemplateBinding Padding}"/>
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -145,12 +147,12 @@
                             </Style.Triggers>
                         </Style>
                     </Button.Style>
-                    <Viewbox Width="20" Height="20" Stretch="Uniform">
+                    <Viewbox Width="24" Height="24" Stretch="Uniform">
                         <Canvas Width="24" Height="24">
                             <Path Data="M3.5,18.5 V6.5 C3.5,5.67 4.17,5 5,5 H9.6 L11.4,7 H19 C19.83,7 20.5,7.67 20.5,8.5 V18.5 C20.5,19.33 19.83,20 19,20 H5 C4.17,20 3.5,19.33 3.5,18.5 Z"
                                   Stroke="{DynamicResource TextBrush}" StrokeThickness="1.7"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                            <Path Data="M8.5,13.5 L11,16 L16,11"
+                            <Path Data="M8.5,13.5 L11.2,16.2 L16.2,10.8"
                                   Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.8"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                         </Canvas>
@@ -168,14 +170,15 @@
                     <Button Command="{Binding ScanForModsCommand}"
                             Style="{StaticResource OverviewGlassIconButtonStyle}"
                             ToolTip="{x:Static res:Strings.Mod_ScanFolderTooltip}">
-                        <Viewbox Width="20" Height="20" Stretch="Uniform">
+                        <Viewbox Width="24" Height="24" Stretch="Uniform">
                             <Canvas Width="24" Height="24">
-                                <Path Data="M3.5,18.5 V6.5 C3.5,5.67 4.17,5 5,5 H9.6 L11.4,7 H19 C19.83,7 20.5,7.67 20.5,8.5 V11 M11.2,20 H5 C4.17,20 3.5,19.33 3.5,18.5"
+                                <Path Data="M3.5,18.5 V6.5 C3.5,5.67 4.17,5 5,5 H9.6 L11.4,7 H19 C19.83,7 20.5,7.67 20.5,8.5 V10.2 M11.0,20 H5 C4.17,20 3.5,19.33 3.5,18.5"
                                       Stroke="{DynamicResource TextBrush}" StrokeThickness="1.7"
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                                <Ellipse Canvas.Left="12.5" Canvas.Top="11.5" Width="6.5" Height="6.5"
+                                <Ellipse Canvas.Left="12" Canvas.Top="11" Width="7" Height="7"
+                                         SnapsToDevicePixels="False"
                                          Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.7"/>
-                                <Path Data="M18.1,17.1 L20.8,19.8" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.7"
+                                <Path Data="M17.8,16.8 L21,20" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.7"
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                             </Canvas>
                         </Viewbox>
@@ -185,15 +188,15 @@
                             Command="{Binding InstallModArchiveCommand}"
                             Style="{StaticResource OverviewGlassIconButtonStyle}"
                             ToolTip="{x:Static res:Strings.Mod_InstallArchiveTooltip}">
-                        <Viewbox Width="20" Height="20" Stretch="Uniform">
+                        <Viewbox Width="24" Height="24" Stretch="Uniform">
                             <Canvas Width="24" Height="24">
-                                <Path Data="M5.5,4.5 H14 L18.5,9 V19.5 C18.5,19.78 18.28,20 18,20 H6 C5.72,20 5.5,19.78 5.5,19.5 Z M14,4.5 V9 H18.5"
+                                <Path Data="M5,4 H14 L19,9 V19.5 C19,19.78 18.78,20 18.5,20 H5.5 C5.22,20 5,19.78 5,19.5 Z M14,4 V9 H19"
                                       Stroke="{DynamicResource TextBrush}" StrokeThickness="1.7"
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                                <Border Canvas.Left="5.5" Canvas.Top="10.2" Width="13" Height="9.2">
+                                <Border Canvas.Left="5" Canvas.Top="10.2" Width="14" Height="9.4">
                                     <TextBlock Text="ZIP"
                                                Foreground="{DynamicResource AccentBrush}"
-                                               FontSize="5.4"
+                                               FontSize="6.1"
                                                FontWeight="Bold"
                                                HorizontalAlignment="Center"
                                                VerticalAlignment="Center"/>
@@ -205,7 +208,7 @@
                     <Button Command="{Binding AddModCommand}"
                             Style="{StaticResource OverviewGlassIconButtonStyle}"
                             ToolTip="{x:Static res:Strings.Mod_AddFolderTooltip}">
-                        <Viewbox Width="20" Height="20" Stretch="Uniform">
+                        <Viewbox Width="24" Height="24" Stretch="Uniform">
                             <Canvas Width="24" Height="24">
                                 <Path Data="M3.5,18.5 V6.5 C3.5,5.67 4.17,5 5,5 H9.6 L11.4,7 H19 C19.83,7 20.5,7.67 20.5,8.5 V18.5 C20.5,19.33 19.83,20 19,20 H5 C4.17,20 3.5,19.33 3.5,18.5 Z"
                                       Stroke="{DynamicResource TextBrush}" StrokeThickness="1.7"

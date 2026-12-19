@@ -108,7 +108,6 @@
     <CornerRadius x:Key="LauncherSettingsPanelCornerRadius">0</CornerRadius>
     <CornerRadius x:Key="ProfileSettingPanelCornerRadius">0</CornerRadius>
     <CornerRadius x:Key="SettingsControlCornerRadius">4</CornerRadius>
-    <Thickness x:Key="ProfileSettingPanelBorderThickness">4,0,0,0</Thickness>
     <Thickness x:Key="ProfileSettingPanelPadding">10,8</Thickness>
     <CornerRadius x:Key="ProfileSettingsTabCornerRadius">0</CornerRadius>
     <Thickness x:Key="ProfileSettingsTabMarkerMargin">0</Thickness>
@@ -116,7 +115,6 @@
     <Thickness x:Key="ProfileSettingsTabPadding">12,10</Thickness>
     <SolidColorBrush x:Key="ProfileSettingPanelBackgroundBrush" Color="#111925"/>
     <SolidColorBrush x:Key="LauncherSettingsPanelBorderBrush" Color="#3B4755"/>
-    <SolidColorBrush x:Key="ProfileSettingPanelBorderBrush" Color="#CF962C"/>
     <SolidColorBrush x:Key="ProfileSettingsTabHoverBrush" Color="#090E16"/>
     <SolidColorBrush x:Key="ProfileSettingsTabSelectedBrush" Color="#111925"/>
     <SolidColorBrush x:Key="ProfileSettingsTabDividerBrush" Color="#3B4755"/>

@@ -217,10 +217,18 @@ public sealed class FomodUiTests
         outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
         outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
+        var leftBorder = new Border
+        {
+            Background = (Brush)resources["PanelBrush"],
+            BorderBrush = (Brush)resources["ClassicSurfaceBorderBrush"],
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            ClipToBounds = true
+        };
         var left = new Grid();
         left.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         left.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var brand = new LauncherBrand { Margin = new Thickness(0, 0, 0, 10) };
+        var brand = new LauncherBrand();
         var profile = new ModProfile
         {
             Name = "OP LSC",
@@ -229,6 +237,7 @@ public sealed class FomodUiTests
         };
         var sidebar = new ProfileSidebarView
         {
+            ShowOuterBorder = false,
             DataContext = new PreviewSidebarContext
             {
                 Profiles =
@@ -253,7 +262,8 @@ public sealed class FomodUiTests
         Grid.SetRow(sidebar, 1);
         left.Children.Add(brand);
         left.Children.Add(sidebar);
-        outer.Children.Add(left);
+        leftBorder.Child = left;
+        outer.Children.Add(leftBorder);
 
         var rightBorder = new Border
         {

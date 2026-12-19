@@ -32,7 +32,6 @@
     <SolidColorBrush x:Key="LauncherSettingsCardBrush" Color="{StaticResource PanelColor}"/>
     <SolidColorBrush x:Key="ProfileSettingPanelBackgroundBrush" Color="#181916"/>
     <SolidColorBrush x:Key="LauncherSettingsPanelBorderBrush" Color="#484A43"/>
-    <SolidColorBrush x:Key="ProfileSettingPanelBorderBrush" Color="#B68A3A"/>
     <SolidColorBrush x:Key="ProfileSettingsTabHoverBrush" Color="#0A0B0A"/>
     <SolidColorBrush x:Key="ProfileSettingsTabSelectedBrush" Color="#181916"/>
     <SolidColorBrush x:Key="ProfileSettingsTabDividerBrush" Color="#484A43"/>

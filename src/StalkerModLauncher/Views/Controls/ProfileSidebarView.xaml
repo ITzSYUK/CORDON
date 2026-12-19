@@ -225,11 +225,23 @@
         </Style>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Border Background="{DynamicResource PanelBrush}"
-            BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
-            BorderThickness="1"
-            CornerRadius="8"
-            ClipToBounds="True">
+    <Border ClipToBounds="True">
+        <Border.Style>
+            <Style TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource ClassicSurfaceBorderBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="CornerRadius" Value="8"/>
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding ShowOuterBorder, ElementName=Root}" Value="False">
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="BorderBrush" Value="Transparent"/>
+                        <Setter Property="BorderThickness" Value="0"/>
+                        <Setter Property="CornerRadius" Value="0"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </Border.Style>
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -571,9 +583,9 @@
                     </Border.Background>
                 </Border>
 
-                <Grid HorizontalAlignment="Center"
+                <Grid HorizontalAlignment="Stretch"
                       VerticalAlignment="Bottom"
-                      Margin="0,0,0,10">
+                      Margin="12,0,12,10">
                     <Grid.Style>
                         <Style TargetType="Grid">
                             <Style.Triggers>
@@ -584,6 +596,7 @@
                         </Style>
                     </Grid.Style>
                     <Button x:Name="ModCatalogButton"
+                            HorizontalAlignment="Stretch"
                             Click="ModCatalogButton_OnClick"
                             Style="{DynamicResource ClassicGlassCatalogButtonStyle}">
                         <StackPanel Orientation="Horizontal"
