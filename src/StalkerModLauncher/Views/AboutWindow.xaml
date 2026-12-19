@@ -28,32 +28,10 @@
                 Margin="0,0,0,12">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Width="38"
-                        Height="38"
-                        CornerRadius="8"
-                        BorderBrush="#77C98A2E"
-                        BorderThickness="1"
-                        VerticalAlignment="Center">
-                    <Border.Background>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                            <GradientStop Color="#CFC4A5" Offset="0"/>
-                            <GradientStop Color="#ADA07F" Offset="1"/>
-                        </LinearGradientBrush>
-                    </Border.Background>
-                    <Image Source="/CORDON;component/Resources/AppIcon.ico"
-                           Width="30"
-                           Height="30"
-                           Stretch="Uniform"
-                           RenderOptions.BitmapScalingMode="HighQuality"
-                           HorizontalAlignment="Center"
-                           VerticalAlignment="Center"/>
-                </Border>
-                <StackPanel Grid.Column="1"
-                            Margin="12,0,0,0"
+                <StackPanel Grid.Column="0"
                             VerticalAlignment="Center">
                     <TextBlock Text="CORDON"
                                FontSize="19"
@@ -65,7 +43,7 @@
                                Foreground="{StaticResource MutedTextBrush}"/>
                 </StackPanel>
                 <TextBlock x:Name="VersionTextBlock"
-                           Grid.Column="2"
+                           Grid.Column="1"
                            VerticalAlignment="Center"
                            FontSize="12"
                            Foreground="{StaticResource MutedTextBrush}"/>

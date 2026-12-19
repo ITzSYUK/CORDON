@@ -118,6 +118,13 @@
     <SolidColorBrush x:Key="ProfileSettingsTabHoverBrush" Color="#090E16"/>
     <SolidColorBrush x:Key="ProfileSettingsTabSelectedBrush" Color="#111925"/>
     <SolidColorBrush x:Key="ProfileSettingsTabDividerBrush" Color="#3B4755"/>
+    <SolidColorBrush x:Key="ModActionCapsuleBackgroundBrush" Color="Transparent"/>
+    <SolidColorBrush x:Key="ModActionCapsuleBorderBrush" Color="Transparent"/>
+    <SolidColorBrush x:Key="ModActionCapsuleSheenBrush" Color="Transparent"/>
+    <SolidColorBrush x:Key="ModActionCapsuleDividerBrush" Color="Transparent"/>
+    <Thickness x:Key="ModActionCapsuleBorderThickness">0</Thickness>
+    <CornerRadius x:Key="ModActionCapsuleCornerRadius">0</CornerRadius>
+    <Thickness x:Key="ModActionCapsulePadding">0</Thickness>
     <SolidColorBrush x:Key="ScreenshotDockBackgroundBrush" Color="#B3090E16"/>
     <SolidColorBrush x:Key="ScreenshotDockBorderBrush" Color="#9944515F"/>
     <SolidColorBrush x:Key="ScreenshotDockDividerBrush" Color="#7744515F"/>

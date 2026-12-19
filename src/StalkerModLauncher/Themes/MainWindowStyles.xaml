@@ -320,34 +320,34 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Chrome"
+                                Background="Transparent"
                                 CornerRadius="10"
                                 BorderThickness="1"
                                 SnapsToDevicePixels="True">
-                            <Border.Background>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                    <GradientStop Color="#CC8A2B" Offset="0"/>
-                                    <GradientStop Color="#B3721C" Offset="0.55"/>
-                                    <GradientStop Color="#965C14" Offset="1"/>
-                                </LinearGradientBrush>
-                            </Border.Background>
                             <Border.BorderBrush>
                                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                    <GradientStop Color="#A8FFE8AE" Offset="0"/>
-                                    <GradientStop Color="#55D6A351" Offset="0.28"/>
-                                    <GradientStop Color="#4D784B12" Offset="1"/>
+                                    <GradientStop Color="#C4FFE4AA" Offset="0"/>
+                                    <GradientStop Color="#66C48D32" Offset="0.28"/>
+                                    <GradientStop Color="#3D694B1C" Offset="0.78"/>
+                                    <GradientStop Color="#72A87B32" Offset="1"/>
                                 </LinearGradientBrush>
                             </Border.BorderBrush>
-                            <Grid>
-                                <Border CornerRadius="9"
+                            <Grid Background="Transparent"
+                                  infrastructure:GlassBackdropBehavior.SourceName="ClassicBackdropSource"
+                                  infrastructure:GlassBackdropBehavior.CornerRadius="9"
+                                  infrastructure:GlassBackdropBehavior.BlurRadius="12">
+                                <Border x:Name="GlassTint"
                                         IsHitTestVisible="False">
                                     <Border.Background>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                            <GradientStop Color="#20FFF9E6" Offset="0"/>
-                                            <GradientStop Color="#06FFF9E6" Offset="0.28"/>
-                                            <GradientStop Color="#00FFF9E6" Offset="1"/>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#A8DC962B" Offset="0"/>
+                                            <GradientStop Color="#968F5E17" Offset="0.52"/>
+                                            <GradientStop Color="#B23E2A0C" Offset="1"/>
                                         </LinearGradientBrush>
                                     </Border.Background>
                                 </Border>
+                                <Border IsHitTestVisible="False"
+                                        Background="{DynamicResource ClassicGlassSheenBrush}"/>
                                 <ContentPresenter HorizontalAlignment="Center"
                                                   VerticalAlignment="Center"
                                                   Margin="{TemplateBinding Padding}"
@@ -356,34 +356,36 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Chrome" Property="Background">
+                                <Setter TargetName="GlassTint" Property="Background">
                                     <Setter.Value>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                            <GradientStop Color="#DB9A38" Offset="0"/>
-                                            <GradientStop Color="#C48224" Offset="0.55"/>
-                                            <GradientStop Color="#A86B1A" Offset="1"/>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#C8ECA738" Offset="0"/>
+                                            <GradientStop Color="#B3AE741D" Offset="0.52"/>
+                                            <GradientStop Color="#C4533810" Offset="1"/>
                                         </LinearGradientBrush>
                                     </Setter.Value>
                                 </Setter>
                                 <Setter TargetName="Chrome" Property="BorderBrush">
                                     <Setter.Value>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                            <GradientStop Color="#D9FFF4CE" Offset="0"/>
-                                            <GradientStop Color="#7AEAB967" Offset="0.32"/>
-                                            <GradientStop Color="#669C651C" Offset="1"/>
+                                            <GradientStop Color="#E8FFF5D1" Offset="0"/>
+                                            <GradientStop Color="#8AE3AD4D" Offset="0.34"/>
+                                            <GradientStop Color="#7DB5883A" Offset="1"/>
                                         </LinearGradientBrush>
                                     </Setter.Value>
                                 </Setter>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Chrome" Property="Background">
+                                <Setter TargetName="GlassTint" Property="Background">
                                     <Setter.Value>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                            <GradientStop Color="#A66A1A" Offset="0"/>
-                                            <GradientStop Color="#8C5612" Offset="1"/>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#94B5741A" Offset="0"/>
+                                            <GradientStop Color="#CC2E1F0A" Offset="1"/>
                                         </LinearGradientBrush>
                                     </Setter.Value>
                                 </Setter>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#88C98A2E"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.45"/>
@@ -687,6 +689,139 @@
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="ToolTipService.InitialShowDelay" Value="450"/>
         </Style>
+
+        <Style x:Key="ClassicGlassRowIconButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="MinHeight" Value="26"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="ToolTipService.InitialShowDelay" Value="450"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                SnapsToDevicePixels="True">
+                            <Grid Background="Transparent">
+                                <Border x:Name="HoverSheen"
+                                        CornerRadius="5"
+                                        Opacity="0"
+                                        IsHitTestVisible="False"
+                                        Background="{DynamicResource ClassicGlassSheenBrush}"/>
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"
+                                                  Margin="{TemplateBinding Padding}"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background">
+                                    <Setter.Value>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#3AFFF6D8" Offset="0"/>
+                                            <GradientStop Color="#1CF0E8C8" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter TargetName="Chrome" Property="BorderBrush">
+                                    <Setter.Value>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#66FFF5D6" Offset="0"/>
+                                            <GradientStop Color="#28F0E8C8" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter TargetName="HoverSheen" Property="Opacity" Value="1"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#360A0D09"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#3CF0E8C8"/>
+                                <Setter TargetName="HoverSheen" Property="Opacity" Value="0"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.38"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="InlineModActionButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="MinHeight" Value="24"/>
+            <Setter Property="Padding" Value="9,0"/>
+            <Setter Property="Margin" Value="0"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                SnapsToDevicePixels="True">
+                            <Grid Background="Transparent">
+                                <Border x:Name="HoverSheen"
+                                        CornerRadius="5"
+                                        Opacity="0"
+                                        IsHitTestVisible="False"
+                                        Background="{DynamicResource ClassicGlassSheenBrush}"/>
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"
+                                                  Margin="{TemplateBinding Padding}"
+                                                  RecognizesAccessKey="True"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background">
+                                    <Setter.Value>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#3AFFF6D8" Offset="0"/>
+                                            <GradientStop Color="#1CF0E8C8" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter TargetName="Chrome" Property="BorderBrush">
+                                    <Setter.Value>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#66FFF5D6" Offset="0"/>
+                                            <GradientStop Color="#28F0E8C8" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter TargetName="HoverSheen" Property="Opacity" Value="1"/>
+                                <Setter Property="Foreground" Value="#FFF8E2"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#360A0D09"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#3CF0E8C8"/>
+                                <Setter TargetName="HoverSheen" Property="Opacity" Value="0"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.38"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="ProfileListBoxItemStyle"
                TargetType="ListBoxItem">
             <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
@@ -720,90 +855,114 @@
                                         </LinearGradientBrush>
                                     </Border.Background>
                                 </Border>
-                                <StackPanel x:Name="ProfileActions"
-                                            Orientation="Horizontal"
-                                            HorizontalAlignment="Right"
-                                            VerticalAlignment="Center"
-                                            Margin="0,0,7,0"
-                                            Opacity="0"
-                                            IsHitTestVisible="False">
-                                    <StackPanel.RenderTransform>
+                                <Border x:Name="ProfileActions"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Margin="0,0,7,0"
+                                        Height="32"
+                                        CornerRadius="8"
+                                        Background="{DynamicResource ModActionCapsuleBackgroundBrush}"
+                                        BorderBrush="{DynamicResource ClassicGlassRimBrush}"
+                                        BorderThickness="1"
+                                        SnapsToDevicePixels="True"
+                                        Opacity="0"
+                                        IsHitTestVisible="False">
+                                    <Border.RenderTransform>
                                         <TranslateTransform X="18"/>
-                                    </StackPanel.RenderTransform>
-                                    <Button Style="{StaticResource InlineProfileActionButtonStyle}"
-                                            Command="{Binding DataContext.InlineDuplicateProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            CommandParameter="{Binding}"
-                                            ToolTip="{x:Static res:Strings.Profile_CloneTooltip}">
-                                        <Viewbox Width="18" Height="18">
-                                            <Canvas Width="24" Height="24">
-                                                <Path Data="M15.5,8.2 V5.8 C15.5,4.81 14.69,4 13.7,4 H6 C5.01,4 4.2,4.81 4.2,5.8 V13.5 C4.2,14.49 5.01,15.3 6,15.3 H8.2"
-                                                      Stroke="{StaticResource TextBrush}"
-                                                      StrokeThickness="1.65"
-                                                      StrokeStartLineCap="Round"
-                                                      StrokeEndLineCap="Round"
-                                                      StrokeLineJoin="Round"/>
-                                                <Rectangle Canvas.Left="8.2"
-                                                           Canvas.Top="8.2"
-                                                           Width="11.6"
-                                                           Height="11.6"
-                                                           RadiusX="2"
-                                                           RadiusY="2"
-                                                           Stroke="{StaticResource AccentBrush}"
-                                                           StrokeThickness="1.7"/>
-                                            </Canvas>
-                                        </Viewbox>
-                                    </Button>
-                                    <Button Style="{StaticResource InlineProfileActionButtonStyle}"
-                                            Command="{Binding DataContext.InlineExportProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            CommandParameter="{Binding}"
-                                            ToolTip="{x:Static res:Strings.Profile_ExportTooltip}">
-                                        <Viewbox Width="19" Height="19">
-                                            <Canvas Width="24" Height="24">
-                                                <Path Data="M5,3.8 H12.4 L16.8,8.2 V19.2 C16.8,20.19 15.99,21 15,21 H5 C4.01,21 3.2,20.19 3.2,19.2 V5.6 C3.2,4.61 4.01,3.8 5,3.8 Z M12.2,3.8 V8.4 H16.8"
-                                                      Stroke="{StaticResource TextBrush}"
-                                                      StrokeThickness="1.65"
-                                                      StrokeStartLineCap="Round"
-                                                      StrokeEndLineCap="Round"
-                                                      StrokeLineJoin="Round"/>
-                                                <Path Data="M10,13 H20 M16.6,9.6 L20,13 L16.6,16.4"
-                                                      Stroke="{StaticResource AccentBrush}"
-                                                      StrokeThickness="1.8"
-                                                      StrokeStartLineCap="Round"
-                                                      StrokeEndLineCap="Round"
-                                                      StrokeLineJoin="Round"/>
-                                            </Canvas>
-                                        </Viewbox>
-                                    </Button>
-                                    <Button Style="{StaticResource InlineProfileActionButtonStyle}"
-                                            Command="{Binding DataContext.InlineDeleteProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            CommandParameter="{Binding}"
-                                            ToolTip="{x:Static res:Strings.Profile_DeleteTooltip}">
-                                        <Grid Width="16" Height="16">
-                                            <Border Width="17"
-                                                    Height="2"
-                                                    CornerRadius="1"
-                                                    Background="{StaticResource DangerBrush}"
-                                                    HorizontalAlignment="Center"
+                                    </Border.RenderTransform>
+                                    <Grid Background="Transparent">
+                                        <Border CornerRadius="7"
+                                                Background="{DynamicResource ClassicGlassSheenBrush}"
+                                                IsHitTestVisible="False"/>
+                                        <StackPanel Orientation="Horizontal"
+                                                    Margin="3,0"
+                                                    VerticalAlignment="Center">
+                                            <Button Style="{StaticResource ClassicGlassRowIconButtonStyle}"
+                                                    Command="{Binding DataContext.InlineDuplicateProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"
+                                                    ToolTip="{x:Static res:Strings.Profile_CloneTooltip}">
+                                                <Viewbox Width="16" Height="16">
+                                                    <Canvas Width="24" Height="24">
+                                                        <Path Data="M15.5,8.2 V5.8 C15.5,4.81 14.69,4 13.7,4 H6 C5.01,4 4.2,4.81 4.2,5.8 V13.5 C4.2,14.49 5.01,15.3 6,15.3 H8.2"
+                                                              Stroke="{StaticResource TextBrush}"
+                                                              StrokeThickness="1.7"
+                                                              StrokeStartLineCap="Round"
+                                                              StrokeEndLineCap="Round"
+                                                              StrokeLineJoin="Round"/>
+                                                        <Rectangle Canvas.Left="8.2"
+                                                                   Canvas.Top="8.2"
+                                                                   Width="11.6"
+                                                                   Height="11.6"
+                                                                   RadiusX="2"
+                                                                   RadiusY="2"
+                                                                   Stroke="{StaticResource AccentBrush}"
+                                                                   StrokeThickness="1.75"/>
+                                                    </Canvas>
+                                                </Viewbox>
+                                            </Button>
+                                            <Border Width="1"
+                                                    Height="13"
+                                                    Margin="2,0"
                                                     VerticalAlignment="Center"
-                                                    RenderTransformOrigin="0.5,0.5">
-                                                <Border.RenderTransform>
-                                                    <RotateTransform Angle="45"/>
-                                                </Border.RenderTransform>
-                                            </Border>
-                                            <Border Width="17"
-                                                    Height="2"
-                                                    CornerRadius="1"
-                                                    Background="{StaticResource DangerBrush}"
-                                                    HorizontalAlignment="Center"
+                                                    Background="{DynamicResource ClassicGlassDividerBrush}"/>
+                                            <Button Style="{StaticResource ClassicGlassRowIconButtonStyle}"
+                                                    Command="{Binding DataContext.InlineExportProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"
+                                                    ToolTip="{x:Static res:Strings.Profile_ExportTooltip}">
+                                                <Viewbox Width="17" Height="17">
+                                                    <Canvas Width="24" Height="24">
+                                                        <Path Data="M5,3.8 H12.4 L16.8,8.2 V19.2 C16.8,20.19 15.99,21 15,21 H5 C4.01,21 3.2,20.19 3.2,19.2 V5.6 C3.2,4.61 4.01,3.8 5,3.8 Z M12.2,3.8 V8.4 H16.8"
+                                                              Stroke="{StaticResource TextBrush}"
+                                                              StrokeThickness="1.7"
+                                                              StrokeStartLineCap="Round"
+                                                              StrokeEndLineCap="Round"
+                                                              StrokeLineJoin="Round"/>
+                                                        <Path Data="M10,13 H20 M16.6,9.6 L20,13 L16.6,16.4"
+                                                              Stroke="{StaticResource AccentBrush}"
+                                                              StrokeThickness="1.85"
+                                                              StrokeStartLineCap="Round"
+                                                              StrokeEndLineCap="Round"
+                                                              StrokeLineJoin="Round"/>
+                                                    </Canvas>
+                                                </Viewbox>
+                                            </Button>
+                                            <Border Width="1"
+                                                    Height="13"
+                                                    Margin="2,0"
                                                     VerticalAlignment="Center"
-                                                    RenderTransformOrigin="0.5,0.5">
-                                                <Border.RenderTransform>
-                                                    <RotateTransform Angle="-45"/>
-                                                </Border.RenderTransform>
-                                            </Border>
-                                        </Grid>
-                                    </Button>
-                                </StackPanel>
+                                                    Background="{DynamicResource ClassicGlassDividerBrush}"/>
+                                            <Button Style="{StaticResource ClassicGlassRowIconButtonStyle}"
+                                                    Command="{Binding DataContext.InlineDeleteProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"
+                                                    ToolTip="{x:Static res:Strings.Profile_DeleteTooltip}">
+                                                <Grid Width="14" Height="14">
+                                                    <Border Width="14"
+                                                            Height="2"
+                                                            CornerRadius="1"
+                                                            Background="{StaticResource DangerBrush}"
+                                                            HorizontalAlignment="Center"
+                                                            VerticalAlignment="Center"
+                                                            RenderTransformOrigin="0.5,0.5">
+                                                        <Border.RenderTransform>
+                                                            <RotateTransform Angle="45"/>
+                                                        </Border.RenderTransform>
+                                                    </Border>
+                                                    <Border Width="14"
+                                                            Height="2"
+                                                            CornerRadius="1"
+                                                            Background="{StaticResource DangerBrush}"
+                                                            HorizontalAlignment="Center"
+                                                            VerticalAlignment="Center"
+                                                            RenderTransformOrigin="0.5,0.5">
+                                                        <Border.RenderTransform>
+                                                            <RotateTransform Angle="-45"/>
+                                                        </Border.RenderTransform>
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -1004,7 +1163,7 @@
 
                                 <Grid x:Name="ActionRail"
                                       Width="38"
-                                      Height="30"
+                                      Height="32"
                                       HorizontalAlignment="Right"
                                       VerticalAlignment="Center"
                                       Margin="0,0,2,0"
@@ -1012,30 +1171,58 @@
                                       ClipToBounds="True"
                                       Opacity="0"
                                       IsHitTestVisible="False">
-                                    <Grid Width="270" HorizontalAlignment="Right">
-                                        <StackPanel x:Name="ActionButtons"
-                                                    Orientation="Horizontal"
-                                                    HorizontalAlignment="Right"
-                                                    VerticalAlignment="Center"
-                                                    Margin="0,0,40,0"
-                                                    Opacity="0">
-                                            <Button Content="{x:Static res:Strings.Common_Remove}"
-                                                    Style="{DynamicResource InlineModActionButtonStyle}"
-                                                    Command="{Binding DataContext.InlineRemoveModCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    CommandParameter="{Binding}"/>
-                                            <Button Content="{x:Static res:Strings.Common_MoveUp}"
-                                                    Style="{DynamicResource InlineModActionButtonStyle}"
-                                                    Command="{Binding DataContext.InlineMoveModUpCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    CommandParameter="{Binding}"/>
-                                            <Button Content="{x:Static res:Strings.Common_MoveDown}"
-                                                    Style="{DynamicResource InlineModActionButtonStyle}"
-                                                    Command="{Binding DataContext.InlineMoveModDownCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    CommandParameter="{Binding}"/>
-                                            <Button Content="{x:Static res:Strings.Common_Open}"
-                                                    Style="{DynamicResource InlineModActionButtonStyle}"
-                                                    Command="{Binding DataContext.InlineOpenModFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    CommandParameter="{Binding}"/>
-                                        </StackPanel>
+                                    <Grid Width="310" HorizontalAlignment="Right">
+                                        <Border x:Name="ActionButtons"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Center"
+                                                Margin="0,0,40,0"
+                                                Background="{DynamicResource ModActionCapsuleBackgroundBrush}"
+                                                BorderBrush="{DynamicResource ModActionCapsuleBorderBrush}"
+                                                BorderThickness="{DynamicResource ModActionCapsuleBorderThickness}"
+                                                CornerRadius="{DynamicResource ModActionCapsuleCornerRadius}"
+                                                Padding="{DynamicResource ModActionCapsulePadding}"
+                                                SnapsToDevicePixels="True"
+                                                Opacity="0">
+                                            <Grid Background="Transparent">
+                                                <Border CornerRadius="7"
+                                                        Background="{DynamicResource ModActionCapsuleSheenBrush}"
+                                                        IsHitTestVisible="False"/>
+                                                <StackPanel Orientation="Horizontal"
+                                                            VerticalAlignment="Center">
+                                                    <Button Content="{x:Static res:Strings.Common_Remove}"
+                                                            Style="{DynamicResource InlineModActionButtonStyle}"
+                                                            Command="{Binding DataContext.InlineRemoveModCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"/>
+                                                    <Border Width="1"
+                                                            Height="12"
+                                                            Margin="2,0"
+                                                            VerticalAlignment="Center"
+                                                            Background="{DynamicResource ModActionCapsuleDividerBrush}"/>
+                                                    <Button Content="{x:Static res:Strings.Common_MoveUp}"
+                                                            Style="{DynamicResource InlineModActionButtonStyle}"
+                                                            Command="{Binding DataContext.InlineMoveModUpCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"/>
+                                                    <Border Width="1"
+                                                            Height="12"
+                                                            Margin="2,0"
+                                                            VerticalAlignment="Center"
+                                                            Background="{DynamicResource ModActionCapsuleDividerBrush}"/>
+                                                    <Button Content="{x:Static res:Strings.Common_MoveDown}"
+                                                            Style="{DynamicResource InlineModActionButtonStyle}"
+                                                            Command="{Binding DataContext.InlineMoveModDownCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"/>
+                                                    <Border Width="1"
+                                                            Height="12"
+                                                            Margin="2,0"
+                                                            VerticalAlignment="Center"
+                                                            Background="{DynamicResource ModActionCapsuleDividerBrush}"/>
+                                                    <Button Content="{x:Static res:Strings.Common_Open}"
+                                                            Style="{DynamicResource InlineModActionButtonStyle}"
+                                                            Command="{Binding DataContext.InlineOpenModFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
 
                                         <Border Width="38"
                                                 HorizontalAlignment="Right"
@@ -1099,7 +1286,7 @@
                                     <Storyboard>
                                         <DoubleAnimation Storyboard.TargetName="ActionRail"
                                                          Storyboard.TargetProperty="Width"
-                                                         To="270"
+                                                         To="310"
                                                          Duration="0:0:0.42">
                                             <DoubleAnimation.EasingFunction>
                                                 <CubicEase EasingMode="EaseOut"/>

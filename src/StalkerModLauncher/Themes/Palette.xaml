@@ -31,9 +31,9 @@
     <CornerRadius x:Key="ProfileSettingPanelCornerRadius">0,7,7,0</CornerRadius>
     <CornerRadius x:Key="SettingsControlCornerRadius">7</CornerRadius>
     <Thickness x:Key="ProfileSettingPanelPadding">14,12</Thickness>
-    <CornerRadius x:Key="ProfileSettingsTabCornerRadius">7</CornerRadius>
-    <Thickness x:Key="ProfileSettingsTabMarkerMargin">0,9,0,9</Thickness>
-    <CornerRadius x:Key="ProfileSettingsTabMarkerCornerRadius">1.5</CornerRadius>
+    <CornerRadius x:Key="ProfileSettingsTabCornerRadius">0,7,7,0</CornerRadius>
+    <Thickness x:Key="ProfileSettingsTabMarkerMargin">0</Thickness>
+    <CornerRadius x:Key="ProfileSettingsTabMarkerCornerRadius">0</CornerRadius>
     <Thickness x:Key="ProfileSettingsTabPadding">12,9</Thickness>
     <SolidColorBrush x:Key="ProfileSettingPanelBackgroundBrush" Color="#1D2218"/>
     <SolidColorBrush x:Key="ProfileSettingsTabHoverBrush" Color="#14F0E8C8"/>
@@ -93,4 +93,25 @@
         <GradientStop Color="#2D3127" Offset="0.45"/>
         <GradientStop Color="#272B21" Offset="1"/>
     </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ModActionCapsuleBackgroundBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#C41B2016" Offset="0"/>
+        <GradientStop Color="#D6131710" Offset="0.55"/>
+        <GradientStop Color="#E60C0F0A" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ModActionCapsuleBorderBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#80F5EBD0" Offset="0"/>
+        <GradientStop Color="#30D4C9AA" Offset="0.22"/>
+        <GradientStop Color="#22555A44" Offset="0.80"/>
+        <GradientStop Color="#477E8568" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ModActionCapsuleSheenBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#20FFF8E2" Offset="0"/>
+        <GradientStop Color="#08FFF8E2" Offset="0.22"/>
+        <GradientStop Color="#00FFF8E2" Offset="0.65"/>
+        <GradientStop Color="#08FFF8E2" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="ModActionCapsuleDividerBrush" Color="#33EFE6C9"/>
+    <Thickness x:Key="ModActionCapsuleBorderThickness">1</Thickness>
+    <CornerRadius x:Key="ModActionCapsuleCornerRadius">8</CornerRadius>
+    <Thickness x:Key="ModActionCapsulePadding">3,2</Thickness>
 </ResourceDictionary>
