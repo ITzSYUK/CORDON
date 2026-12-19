@@ -90,9 +90,9 @@ public sealed class LauncherShellUiTests
             tabs.Items.Cast<TabItem>().Select(tab => Assert.IsType<string>(tab.Header)));
 
         var panel = Assert.IsType<Border>(view.FindName("SettingsPanelBorder"));
-        Assert.Equal(new CornerRadius(isPda ? 0 : 6), panel.CornerRadius);
+        Assert.Equal(new CornerRadius(isPda ? 0 : 8), panel.CornerRadius);
         var pageBrush = Assert.IsType<SolidColorBrush>(host.FindResource(isPda ? "PdaPageBackgroundBrush" : "WindowBackgroundBrush"));
-        var cardBrush = Assert.IsType<SolidColorBrush>(host.FindResource(isPda ? "PanelBrush" : "PanelAltBrush"));
+        var cardBrush = Assert.IsType<SolidColorBrush>(host.FindResource(isPda ? "PanelBrush" : "LauncherSettingsCardBrush"));
         Assert.Equal(pageBrush.Color, Assert.IsType<SolidColorBrush>(panel.Background).Color);
 
         for (var index = 0; index < tabs.Items.Count; index++)
@@ -106,8 +106,21 @@ public sealed class LauncherShellUiTests
             foreach (var card in cards.Children.OfType<Border>())
             {
                 Assert.Equal(cardBrush.Color, Assert.IsType<SolidColorBrush>(card.Background).Color);
-                Assert.Same(host.FindResource("AccentBrush"), card.BorderBrush);
-                Assert.Equal(isPda ? new CornerRadius(0) : new CornerRadius(0, 6, 6, 0), card.CornerRadius);
+                if (isPda)
+                {
+                    Assert.Equal(
+                        Assert.IsType<SolidColorBrush>(host.FindResource("AccentBrush")).Color,
+                        Assert.IsType<SolidColorBrush>(card.BorderBrush).Color);
+                    Assert.Equal(new Thickness(4, 0, 0, 0), card.BorderThickness);
+                    Assert.Equal(new CornerRadius(0), card.CornerRadius);
+                }
+                else
+                {
+                    Assert.Same(host.FindResource("ProfileSettingPanelBorderBrush"), card.BorderBrush);
+                    Assert.Equal(new Thickness(1), card.BorderThickness);
+                    Assert.Equal(new CornerRadius(7), card.CornerRadius);
+                }
+
                 Assert.True(card.ActualWidth > 0);
             }
 

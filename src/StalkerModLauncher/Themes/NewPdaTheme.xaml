@@ -30,6 +30,12 @@
     <SolidColorBrush x:Key="PdaPageBackgroundBrush" Color="{StaticResource PdaPageBackgroundColor}"/>
     <SolidColorBrush x:Key="LauncherSettingsPageBrush" Color="{StaticResource PdaPageBackgroundColor}"/>
     <SolidColorBrush x:Key="LauncherSettingsCardBrush" Color="{StaticResource PanelColor}"/>
+    <SolidColorBrush x:Key="ProfileSettingPanelBackgroundBrush" Color="#181916"/>
+    <SolidColorBrush x:Key="LauncherSettingsPanelBorderBrush" Color="#484A43"/>
+    <SolidColorBrush x:Key="ProfileSettingPanelBorderBrush" Color="#B68A3A"/>
+    <SolidColorBrush x:Key="ProfileSettingsTabHoverBrush" Color="#0A0B0A"/>
+    <SolidColorBrush x:Key="ProfileSettingsTabSelectedBrush" Color="#181916"/>
+    <SolidColorBrush x:Key="ProfileSettingsTabDividerBrush" Color="#484A43"/>
     <SolidColorBrush x:Key="PdaControlBackgroundBrush" Color="#1B1C19"/>
     <SolidColorBrush x:Key="PdaControlBorderBrush" Color="#4E5149"/>
     <SolidColorBrush x:Key="PdaControlHoverBrush" Color="#292B27"/>

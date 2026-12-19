@@ -26,9 +26,20 @@
     <SolidColorBrush x:Key="AccentGreenBrush" Color="#87A15A"/>
     <SolidColorBrush x:Key="DangerBrush" Color="#AD5848"/>
     <SolidColorBrush x:Key="LauncherSettingsPageBrush" Color="{StaticResource WindowBackgroundColor}"/>
-    <SolidColorBrush x:Key="LauncherSettingsCardBrush" Color="{StaticResource PanelAltColor}"/>
-    <CornerRadius x:Key="LauncherSettingsPanelCornerRadius">6</CornerRadius>
-    <CornerRadius x:Key="ProfileSettingPanelCornerRadius">0,6,6,0</CornerRadius>
+    <SolidColorBrush x:Key="LauncherSettingsCardBrush" Color="#1D2218"/>
+    <CornerRadius x:Key="LauncherSettingsPanelCornerRadius">8</CornerRadius>
+    <CornerRadius x:Key="ProfileSettingPanelCornerRadius">7</CornerRadius>
+    <CornerRadius x:Key="SettingsControlCornerRadius">7</CornerRadius>
+    <Thickness x:Key="ProfileSettingPanelBorderThickness">1</Thickness>
+    <Thickness x:Key="ProfileSettingPanelPadding">14,12</Thickness>
+    <CornerRadius x:Key="ProfileSettingsTabCornerRadius">7</CornerRadius>
+    <Thickness x:Key="ProfileSettingsTabMarkerMargin">0,9,0,9</Thickness>
+    <CornerRadius x:Key="ProfileSettingsTabMarkerCornerRadius">1.5</CornerRadius>
+    <Thickness x:Key="ProfileSettingsTabPadding">12,9</Thickness>
+    <SolidColorBrush x:Key="ProfileSettingPanelBackgroundBrush" Color="#1D2218"/>
+    <SolidColorBrush x:Key="ProfileSettingsTabHoverBrush" Color="#14F0E8C8"/>
+    <SolidColorBrush x:Key="ProfileSettingsTabSelectedBrush" Color="#24291E"/>
+    <SolidColorBrush x:Key="ProfileSettingsTabDividerBrush" Color="#26EFE6C9"/>
     <SolidColorBrush x:Key="ScreenshotDockBackgroundBrush" Color="#B311140F"/>
     <SolidColorBrush x:Key="ScreenshotDockBorderBrush" Color="#994A4E3A"/>
     <SolidColorBrush x:Key="ScreenshotDockDividerBrush" Color="#774A4E3A"/>
@@ -78,4 +89,14 @@
     <SolidColorBrush x:Key="ClassicSubtleSurfaceBrush" Color="#181C14"/>
     <SolidColorBrush x:Key="ClassicCardBackgroundBrush" Color="#1D2218"/>
     <SolidColorBrush x:Key="ClassicSplitterBrush" Color="#26EFE6C9"/>
+    <LinearGradientBrush x:Key="LauncherSettingsPanelBorderBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#424739" Offset="0"/>
+        <GradientStop Color="#2D3127" Offset="0.45"/>
+        <GradientStop Color="#272B21" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ProfileSettingPanelBorderBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#424739" Offset="0"/>
+        <GradientStop Color="#2D3127" Offset="0.45"/>
+        <GradientStop Color="#272B21" Offset="1"/>
+    </LinearGradientBrush>
 </ResourceDictionary>
