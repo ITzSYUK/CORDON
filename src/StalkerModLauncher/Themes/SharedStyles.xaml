@@ -171,7 +171,7 @@
     <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
         <Setter Property="Height" Value="1"/>
         <Setter Property="Margin" Value="8,4"/>
-        <Setter Property="Background" Value="{DynamicResource StrokeBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource ClassicGlassDividerBrush}"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="Template">
             <Setter.Value>

@@ -646,6 +646,8 @@ public partial class ModPanelView : UserControl
             }));
         previousItem = CreateLeftClickMenuItem("▲", false, () => Scroll(-1));
         previousItem.HorizontalContentAlignment = HorizontalAlignment.Center;
+        previousItem.Padding = new Thickness(11, 2, 11, 2);
+        previousItem.FontSize = 10;
         previousItem.ToolTip = Strings.Common_MoveUp;
         AutomationProperties.SetName(previousItem, Strings.Common_MoveUp);
         contextMenu.Items.Add(previousItem);
@@ -667,6 +669,8 @@ public partial class ModPanelView : UserControl
 
         nextItem = CreateLeftClickMenuItem("▼", false, () => Scroll(1));
         nextItem.HorizontalContentAlignment = HorizontalAlignment.Center;
+        nextItem.Padding = new Thickness(11, 2, 11, 2);
+        nextItem.FontSize = 10;
         nextItem.ToolTip = Strings.Common_MoveDown;
         AutomationProperties.SetName(nextItem, Strings.Common_MoveDown);
         contextMenu.Items.Add(nextItem);

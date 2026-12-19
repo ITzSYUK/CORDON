@@ -79,6 +79,11 @@
         <GradientStop Color="#385A604A" Offset="1"/>
     </LinearGradientBrush>
     <SolidColorBrush x:Key="ClassicGlassDividerBrush" Color="#33EFE6C9"/>
+    <LinearGradientBrush x:Key="ClassicContextMenuTintBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#C4161A13" Offset="0"/>
+        <GradientStop Color="#D610130E" Offset="0.55"/>
+        <GradientStop Color="#E20C0F0A" Offset="1"/>
+    </LinearGradientBrush>
     <SolidColorBrush x:Key="ClassicHoverBorderBrush" Color="#666E56"/>
     <SolidColorBrush x:Key="ClassicFocusBorderBrush" Color="#B88635"/>
     <SolidColorBrush x:Key="ClassicTableHeaderForegroundBrush" Color="#9E9981"/>
