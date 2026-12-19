@@ -107,6 +107,12 @@
     <SolidColorBrush x:Key="LauncherSettingsCardBrush" Color="{StaticResource PanelColor}"/>
     <CornerRadius x:Key="LauncherSettingsPanelCornerRadius">0</CornerRadius>
     <CornerRadius x:Key="ProfileSettingPanelCornerRadius">0</CornerRadius>
+    <SolidColorBrush x:Key="ScreenshotDockBackgroundBrush" Color="#B3090E16"/>
+    <SolidColorBrush x:Key="ScreenshotDockBorderBrush" Color="#9944515F"/>
+    <SolidColorBrush x:Key="ScreenshotDockDividerBrush" Color="#7744515F"/>
+    <SolidColorBrush x:Key="ScreenshotDockButtonHoverBrush" Color="#B324303D"/>
+    <SolidColorBrush x:Key="ScreenshotDockButtonPressedBrush" Color="#D90B111A"/>
+    <CornerRadius x:Key="ScreenshotDockCornerRadius">4</CornerRadius>
 
     <Style x:Key="PdaBaseButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource PdaControlBackgroundBrush}"/>

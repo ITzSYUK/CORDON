@@ -110,4 +110,10 @@
     <Color x:Key="PdaDrawerGradientMediumColor">#A80B0C0A</Color>
     <Color x:Key="PdaDrawerGradientDarkColor">#EE0B0C0A</Color>
     <Color x:Key="PdaDrawerGradientSolidColor">#F80B0C0A</Color>
+    <SolidColorBrush x:Key="ScreenshotDockBackgroundBrush" Color="#B30E0F0E"/>
+    <SolidColorBrush x:Key="ScreenshotDockBorderBrush" Color="#994E5149"/>
+    <SolidColorBrush x:Key="ScreenshotDockDividerBrush" Color="#774E5149"/>
+    <SolidColorBrush x:Key="ScreenshotDockButtonHoverBrush" Color="#B3292B27"/>
+    <SolidColorBrush x:Key="ScreenshotDockButtonPressedBrush" Color="#D9161714"/>
+    <CornerRadius x:Key="ScreenshotDockCornerRadius">4</CornerRadius>
 </ResourceDictionary>

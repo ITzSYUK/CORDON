@@ -86,19 +86,30 @@ public sealed class ScreenshotsViewModelTests
                     Assert.NotNull(((ScreenshotItem)items.Items[39]).Thumbnail);
                 }
                 finally { window.Close(); }
+                Assert.Equal(string.Empty, viewModel.CounterText);
+                Assert.False(viewModel.CopySelectedScreenshotCommand.CanExecute(null));
                 viewModel.OpenScreenshot(0);
+                Assert.Equal("1 / 2", viewModel.CounterText);
+                Assert.True(viewModel.CopySelectedScreenshotCommand.CanExecute(null));
                 var selected = viewModel.SelectedScreenshot;
                 File.Delete(second);
                 viewModel.GoNext();
                 Assert.Same(selected, viewModel.SelectedScreenshot);
                 Assert.True(viewModel.CanGoNext);
+                Assert.Equal("1 / 2", viewModel.CounterText);
                 Assert.NotEmpty(viewModel.StatusText);
                 viewModel.Screenshots.Add(new ScreenshotItem(third));
+                Assert.Equal("1 / 3", viewModel.CounterText);
                 viewModel.GoNext();
                 Assert.NotSame(selected, viewModel.SelectedScreenshot);
                 Assert.False(viewModel.CanGoNext);
+                Assert.Equal("3 / 3", viewModel.CounterText);
                 viewModel.GoPrevious();
                 Assert.True(viewModel.CanGoNext);
+                Assert.Equal("1 / 3", viewModel.CounterText);
+                viewModel.CloseFullScreen();
+                Assert.Equal(string.Empty, viewModel.CounterText);
+                Assert.False(viewModel.CopySelectedScreenshotCommand.CanExecute(null));
             }
             catch (Exception ex) { failure = ex; }
             finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }

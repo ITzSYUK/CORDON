@@ -156,7 +156,9 @@
   <data name="Screenshots_FullscreenHint" xml:space="preserve"><value>Esc — закрыть   •   Колесо мыши или стрелки — следующий скриншот</value></data>
   <data name="Screenshots_Loading" xml:space="preserve"><value>Поиск скриншотов...</value></data>
   <data name="Screenshots_None" xml:space="preserve"><value>Скриншоты не найдены.</value></data>
+  <data name="Screenshots_Next" xml:space="preserve"><value>Следующий скриншот</value></data>
   <data name="Screenshots_OpenFullscreen" xml:space="preserve"><value>Открыть в полный экран</value></data>
+  <data name="Screenshots_Previous" xml:space="preserve"><value>Предыдущий скриншот</value></data>
   <data name="Screenshots_Title" xml:space="preserve"><value>Скриншоты</value></data>
   <data name="Screenshots_ViewTitle" xml:space="preserve"><value>Просмотр скриншота</value></data>
   <data name="Common_Back" xml:space="preserve"><value>Назад</value></data>

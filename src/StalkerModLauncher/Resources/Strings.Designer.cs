@@ -186,7 +186,9 @@ public static class Strings
     public static string Screenshots_FullscreenHint => Get();
     public static string Screenshots_Loading => Get();
     public static string Screenshots_None => Get();
+    public static string Screenshots_Next => Get();
     public static string Screenshots_OpenFullscreen => Get();
+    public static string Screenshots_Previous => Get();
     public static string Screenshots_Title => Get();
     public static string Screenshots_ViewTitle => Get();
     public static string Common_Back => Get();

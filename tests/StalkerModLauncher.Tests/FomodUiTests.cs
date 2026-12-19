@@ -178,12 +178,22 @@ public sealed class FomodUiTests
         var classicContent = Assert.IsAssignableFrom<FrameworkElement>(classic.Content);
         Layout(classicContent, 800, 500);
         Assert.Contains(Descendants<ScrollViewer>(classicContent), ScreenshotViewportBehavior.GetEnabled);
+        Assert.NotNull(classic.FindName("ScreenshotDock"));
+        var classicPreviewGrid = Assert.IsType<Grid>(classic.FindName("FullScreenPreviewGrid"));
+        Assert.Empty(classicPreviewGrid.ColumnDefinitions);
+        var fullscreen = new ScreenshotFullscreenWindow(classicViewModel) { Resources = ReadAppResources() };
+        var fullscreenContent = Assert.IsAssignableFrom<FrameworkElement>(fullscreen.Content);
+        Layout(fullscreenContent, 800, 500);
+        Assert.NotNull(fullscreen.FindName("ScreenshotDock"));
         foreach (var newTheme in new[] { false, true })
         {
             PdaThemeSelector.UseNewTheme = newTheme;
             var pda = new PdaScreenshotsView { Resources = ReadAppResources(), DataContext = pdaViewModel };
             Layout(pda, 800, 500);
             Assert.Contains(Descendants<ScrollViewer>(pda), ScreenshotViewportBehavior.GetEnabled);
+            Assert.NotNull(pda.FindName("ScreenshotDock"));
+            var pdaPreviewGrid = Assert.IsType<Grid>(pda.FindName("FullScreenPreviewGrid"));
+            Assert.Empty(pdaPreviewGrid.ColumnDefinitions);
         }
     }
 

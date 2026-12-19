@@ -60,6 +60,20 @@ public partial class ScreenshotsWindow : Window
         }
     }
 
+    private void OpenExternalFullScreenButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ScreenshotsViewModel vm || vm.SelectedScreenshot is null)
+        {
+            return;
+        }
+
+        var window = new ScreenshotFullscreenWindow(vm)
+        {
+            Owner = this
+        };
+        window.ShowDialog();
+    }
+
     private void CopyScreenshotMenuItem_OnClick(object sender, RoutedEventArgs e)
     {
         if (sender is not MenuItem menuItem || DataContext is not ScreenshotsViewModel vm)
@@ -72,6 +86,10 @@ public partial class ScreenshotsWindow : Window
         if (item is not null)
         {
             vm.CopyScreenshot(item);
+        }
+        else
+        {
+            vm.CopySelectedScreenshot();
         }
     }
 

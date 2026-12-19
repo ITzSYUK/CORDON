@@ -29,4 +29,10 @@
     <SolidColorBrush x:Key="LauncherSettingsCardBrush" Color="{StaticResource PanelAltColor}"/>
     <CornerRadius x:Key="LauncherSettingsPanelCornerRadius">6</CornerRadius>
     <CornerRadius x:Key="ProfileSettingPanelCornerRadius">0,6,6,0</CornerRadius>
+    <SolidColorBrush x:Key="ScreenshotDockBackgroundBrush" Color="#B311140F"/>
+    <SolidColorBrush x:Key="ScreenshotDockBorderBrush" Color="#994A4E3A"/>
+    <SolidColorBrush x:Key="ScreenshotDockDividerBrush" Color="#774A4E3A"/>
+    <SolidColorBrush x:Key="ScreenshotDockButtonHoverBrush" Color="#B3323729"/>
+    <SolidColorBrush x:Key="ScreenshotDockButtonPressedBrush" Color="#D93C422F"/>
+    <CornerRadius x:Key="ScreenshotDockCornerRadius">6</CornerRadius>
 </ResourceDictionary>

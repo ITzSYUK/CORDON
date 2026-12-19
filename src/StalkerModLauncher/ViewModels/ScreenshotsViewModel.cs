@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using StalkerModLauncher.Infrastructure;
@@ -48,6 +49,8 @@ public sealed class ScreenshotsViewModel : ObservableObject, IDisposable
                 CopyScreenshot(item);
             }
         });
+        CopySelectedScreenshotCommand = new RelayCommand(CopySelectedScreenshot, () => CanCopySelectedScreenshot);
+        Screenshots.CollectionChanged += Screenshots_OnCollectionChanged;
 
         _ = LoadScreenshotsAsync(profile);
     }
@@ -91,6 +94,10 @@ public sealed class ScreenshotsViewModel : ObservableObject, IDisposable
     }
     public bool CanGoPrevious => _isFullScreen && _selectedIndex > 0;
     public bool CanGoNext => _isFullScreen && _selectedIndex < Screenshots.Count - 1;
+    public bool CanCopySelectedScreenshot => _isFullScreen && _selectedIndex >= 0 && _selectedIndex < Screenshots.Count;
+    public string CounterText => _isFullScreen && _selectedIndex >= 0 && _selectedIndex < Screenshots.Count
+        ? $"{_selectedIndex + 1} / {Screenshots.Count}"
+        : string.Empty;
     public string StatusText
     {
         get => _statusText;
@@ -102,6 +109,7 @@ public sealed class ScreenshotsViewModel : ObservableObject, IDisposable
     public ICommand GoPreviousCommand { get; }
     public ICommand GoNextCommand { get; }
     public ICommand CopyScreenshotCommand { get; }
+    public ICommand CopySelectedScreenshotCommand { get; }
 
     public void OpenScreenshot(int index) => TryOpenScreenshot(index);
 
@@ -250,8 +258,19 @@ public sealed class ScreenshotsViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(CanGoPrevious));
         OnPropertyChanged(nameof(CanGoNext));
+        OnPropertyChanged(nameof(CanCopySelectedScreenshot));
+        OnPropertyChanged(nameof(CounterText));
         ((AsyncRelayCommand)GoPreviousCommand).RaiseCanExecuteChanged();
         ((AsyncRelayCommand)GoNextCommand).RaiseCanExecuteChanged();
+        ((RelayCommand)CopySelectedScreenshotCommand).RaiseCanExecuteChanged();
+    }
+
+    private void Screenshots_OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (_isFullScreen)
+        {
+            RefreshNavigationState();
+        }
     }
 
     public void CopyScreenshot(ScreenshotItem item)
@@ -280,6 +299,7 @@ public sealed class ScreenshotsViewModel : ObservableObject, IDisposable
         _statusCancellation?.Cancel();
         _statusCancellation?.Dispose();
         _statusCancellation = null;
+        Screenshots.CollectionChanged -= Screenshots_OnCollectionChanged;
         SelectedScreenshot = null;
         Screenshots.Clear();
     }
