@@ -60,4 +60,20 @@ public sealed class FileSystemSafetyTests
         Assert.Throws<InvalidOperationException>(
             () => FileSystemSafety.DeleteDirectoryContents(outside, allowedRoot));
     }
+
+    [Fact]
+    public void ToWin32LongPathPrefixesOnlyLongPathsAndPreservesExistingPrefixes()
+    {
+        var shortPath = @"C:\Games\Stalker\bin\xrEngine.exe";
+        Assert.Equal(shortPath, FileSystemSafety.ToWin32LongPath(shortPath));
+
+        var longLocalPath = @"C:\Games\" + new string('a', 120) + @"\" + new string('b', 140) + @"\file.ltx";
+        Assert.Equal(@"\\?\" + longLocalPath, FileSystemSafety.ToWin32LongPath(longLocalPath));
+
+        var longUncPath = @"\\server\share\" + new string('a', 120) + @"\" + new string('b', 140) + @"\file.ltx";
+        Assert.Equal(@"\\?\UNC\" + longUncPath[2..], FileSystemSafety.ToWin32LongPath(longUncPath));
+
+        var alreadyPrefixed = @"\\?\" + longLocalPath;
+        Assert.Equal(alreadyPrefixed, FileSystemSafety.ToWin32LongPath(alreadyPrefixed));
+    }
 }

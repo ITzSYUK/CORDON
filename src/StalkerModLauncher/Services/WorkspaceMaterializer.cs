@@ -83,7 +83,7 @@ internal static class WorkspaceMaterializer
 
         var hardLinkProbe = createHardLink ?? TryCreateHardLink;
         var symlinkProbe = createSymbolicLink ?? ((target, source) => TryCreateSymbolicFileLink(target, source) && File.Exists(target));
-        var testLink = Path.Combine(workspaceRoot, $".stalker-launcher-hardlink-test-{Guid.NewGuid():N}");
+        var testLink = Path.Combine(workspaceRoot, $".cordon-hl-{Guid.NewGuid():N}");
         try
         {
             if (hardLinkProbe(testLink, sameVolumeSourceFile) || symlinkProbe(testLink, sameVolumeSourceFile))
@@ -143,7 +143,7 @@ internal static class WorkspaceMaterializer
         progress?.Report(Strings.Materializer_CheckingSymlinks);
         foreach (var sourceFile in crossVolumeFiles)
         {
-            var testLink = Path.Combine(workspaceRoot, $".stalker-launcher-link-test-{Guid.NewGuid():N}");
+            var testLink = Path.Combine(workspaceRoot, $".cordon-sl-{Guid.NewGuid():N}");
             try
             {
                 if (!TryCreateSymbolicFileLink(testLink, sourceFile) || !File.Exists(testLink))
@@ -153,7 +153,7 @@ internal static class WorkspaceMaterializer
             }
             finally
             {
-                File.Delete(testLink);
+                FileSystemSafety.DeleteFileSafely(testLink);
             }
         }
     }
@@ -567,7 +567,7 @@ internal static class WorkspaceMaterializer
             return;
         }
 
-        using var handle = CreateFile(targetFile, 0x00010000, 7, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero);
+        using var handle = CreateFile(FileSystemSafety.ToWin32LongPath(targetFile), 0x00010000, 7, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero);
         if (handle.IsInvalid)
         {
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
@@ -727,7 +727,7 @@ internal static class WorkspaceMaterializer
             if ((attributes & FileAttributes.ReadOnly) != 0)
             {
                 // Delete the directory entry without changing attributes shared with other hard links.
-                using var handle = CreateFile(file, deleteAccess, shareReadWriteDelete, IntPtr.Zero, openExisting, openReparsePoint, IntPtr.Zero);
+                using var handle = CreateFile(FileSystemSafety.ToWin32LongPath(file), deleteAccess, shareReadWriteDelete, IntPtr.Zero, openExisting, openReparsePoint, IntPtr.Zero);
                 if (handle.IsInvalid)
                     throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
                 var flags = deletePosixIgnoreReadOnly;
@@ -809,13 +809,25 @@ internal static class WorkspaceMaterializer
 
     private static bool TryCreateHardLink(string targetFile, string existingFile)
     {
-        try { return CreateHardLink(targetFile, existingFile, IntPtr.Zero); }
+        try
+        {
+            return CreateHardLink(
+                FileSystemSafety.ToWin32LongPath(targetFile),
+                FileSystemSafety.ToWin32LongPath(existingFile),
+                IntPtr.Zero);
+        }
         catch { return false; }
     }
 
     private static bool TryCreateSymbolicFileLink(string targetFile, string existingFile)
     {
-        try { return CreateSymbolicLink(targetFile, existingFile, 0x2); }
+        try
+        {
+            return CreateSymbolicLink(
+                FileSystemSafety.ToWin32LongPath(targetFile),
+                FileSystemSafety.ToWin32LongPath(existingFile),
+                0x2);
+        }
         catch { return false; }
     }
 

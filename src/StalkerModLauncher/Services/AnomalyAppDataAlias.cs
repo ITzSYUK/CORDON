@@ -51,7 +51,7 @@ internal static class AnomalyAppDataAlias
             BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(14), checked((ushort)printName.Length));
             substituteName.CopyTo(buffer, 16);
             printName.CopyTo(buffer, 18 + substituteName.Length);
-            using var handle = CreateFile(alias.FullName, 0x40000000, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
+            using var handle = CreateFile(FileSystemSafety.ToWin32LongPath(alias.FullName), 0x40000000, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
             if (handle.IsInvalid || !DeviceIoControl(handle, 0x000900A4, buffer, buffer.Length, IntPtr.Zero, 0, out _, IntPtr.Zero))
             {
                 throw new Win32Exception(Marshal.GetLastWin32Error());

@@ -1296,6 +1296,46 @@ public sealed class WorkspaceBuilderTests : IDisposable
         Assert.Equal(beforeIdentity.FileIndex, afterIdentity.FileIndex);
     }
 
+    [Fact]
+    public void ValidateHardLinkSupportAndPosixDeleteHandlePathsExceedingMaxPath()
+    {
+        var sourceFile = Path.Combine(_gamePath, "gamedata", "long-path-source.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(sourceFile)!);
+        File.WriteAllText(sourceFile, "long-path-content");
+
+        var deepWorkspaceRoot = Path.Combine(
+            _workspaceRoot,
+            new string('a', 60),
+            new string('b', 60),
+            new string('c', 60),
+            new string('d', 40));
+        Directory.CreateDirectory(deepWorkspaceRoot);
+        Assert.True(deepWorkspaceRoot.Length >= 250, $"Expected deep workspace root >= 250 chars, got {deepWorkspaceRoot.Length}.");
+
+        WorkspaceMaterializer.ValidateHardLinkSupport(sourceFile, deepWorkspaceRoot);
+
+        var longLinkTarget = Path.Combine(deepWorkspaceRoot, "linked-beyond-max-path.txt");
+        Assert.True(longLinkTarget.Length >= 265);
+        var stats = new WorkspaceBuildStats();
+        WorkspaceMaterializer.ReplaceFile(sourceFile, deepWorkspaceRoot, "linked-beyond-max-path.txt", stats);
+        Assert.True(File.Exists(longLinkTarget));
+        Assert.True(FileSystemSafety.TryGetFileIdentity(longLinkTarget, out var identity));
+        Assert.True(identity.NumberOfLinks >= 2);
+        Assert.False(FileSystemSafety.IsLinkReparsePoint(longLinkTarget));
+
+        File.SetAttributes(sourceFile, FileAttributes.ReadOnly);
+        try
+        {
+            FileSystemSafety.DeleteFileSafely(longLinkTarget);
+            Assert.False(File.Exists(longLinkTarget));
+            Assert.True((File.GetAttributes(sourceFile) & FileAttributes.ReadOnly) != 0);
+        }
+        finally
+        {
+            FileSystemSafety.ClearReadOnlyAttribute(sourceFile);
+        }
+    }
+
     private static ModProfile CreateProfile(params string[] modPaths)
     {
         var profile = new ModProfile

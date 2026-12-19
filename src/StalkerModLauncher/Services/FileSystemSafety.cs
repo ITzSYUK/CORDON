@@ -191,10 +191,30 @@ public static class FileSystemSafety
     internal static bool IsLinkReparseTag(uint reparseTag) =>
         reparseTag == IoReparseTagMountPoint || reparseTag == IoReparseTagSymlink;
 
+    internal static string ToWin32LongPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) ||
+            path.StartsWith(@"\\?\", StringComparison.Ordinal) ||
+            path.StartsWith(@"\\.\", StringComparison.Ordinal))
+        {
+            return path;
+        }
+
+        var fullPath = Path.GetFullPath(path);
+        if (fullPath.Length < 248)
+        {
+            return fullPath;
+        }
+
+        return fullPath.StartsWith(@"\\", StringComparison.Ordinal)
+            ? @"\\?\UNC\" + fullPath[2..]
+            : @"\\?\" + fullPath;
+    }
+
     private static bool TryGetReparseTag(string path, out uint reparseTag)
     {
         reparseTag = 0;
-        using var handle = FindFirstFileW(path, out var findData);
+        using var handle = FindFirstFileW(ToWin32LongPath(path), out var findData);
         if (handle.IsInvalid)
         {
             return false;
@@ -290,7 +310,7 @@ public static class FileSystemSafety
 
         identity = default;
         using var handle = CreateFile(
-            filePath,
+            ToWin32LongPath(filePath),
             readAttributes,
             shareAll,
             IntPtr.Zero,
@@ -317,7 +337,7 @@ public static class FileSystemSafety
         const uint deletePosixIgnoreReadOnly = 0x1 | 0x2 | 0x10;
 
         using var handle = CreateFile(
-            filePath,
+            ToWin32LongPath(filePath),
             deleteAccess,
             shareAll,
             IntPtr.Zero,
