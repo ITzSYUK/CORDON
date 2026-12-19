@@ -47,11 +47,12 @@ internal static class ProfileWritableGameFileStore
             if (isModWritableFile && (!relativePath.StartsWith(@"gamedata\", StringComparison.OrdinalIgnoreCase) || relativePath.Contains(':')))
                 throw new InvalidDataException(Strings.Writable_BaselineInvalid);
 
-            if (isModWritableFile)
-                FileSystemSafety.EnsureNoDirectoryLinks(Path.GetDirectoryName(workspaceFile)!);
+            FileSystemSafety.EnsureNoDirectoryLinks(Path.GetDirectoryName(workspaceFile)!);
             var storedFile = GetStoredFilePath(profileWorkspace, relativePath);
             if (!File.Exists(workspaceFile))
             {
+                if (FileSystemSafety.IsReparsePoint(workspaceFile))
+                    throw new IOException(LocalizedText.Format(Strings.Copy_ThroughLinkForbiddenFormat, workspaceFile));
                 if (deletions is not null && baseline!.TryGetValue(relativePath, out var deletedHash) && deletedHash is not null)
                 {
                     if (!File.Exists(storedFile) || Hash(storedFile) == deletedHash)
@@ -65,7 +66,7 @@ internal static class ProfileWritableGameFileStore
                 continue;
             }
 
-            if (isModWritableFile && (File.GetAttributes(workspaceFile) & FileAttributes.ReparsePoint) != 0)
+            if (FileSystemSafety.IsReparsePoint(workspaceFile))
                 throw new IOException(LocalizedText.Format(Strings.Copy_ThroughLinkForbiddenFormat, workspaceFile));
 
             string? runtimeHash = null;
@@ -160,9 +161,10 @@ internal static class ProfileWritableGameFileStore
         try
         {
             File.WriteAllText(temporary, JsonSerializer.Serialize(hashes));
+            FileSystemSafety.PrepareOverwriteTarget(destination);
             File.Move(temporary, destination, overwrite: true);
         }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        finally { FileSystemSafety.DeleteFileSafely(temporary); }
     }
 
     internal static string Hash(string path)
@@ -192,15 +194,21 @@ internal static class ProfileWritableGameFileStore
                 ProfileWritableGameFiles.DefaultOverwriteRootRelativePath,
                 file.RelativePath);
             var overwriteDirectory = Path.GetDirectoryName(overwriteFile)!;
-            if (File.Exists(overwriteFile))
+            if (Path.Exists(overwriteFile))
             {
                 FileSystemSafety.EnsureNoDirectoryLinks(overwriteDirectory);
+                if (FileSystemSafety.IsReparsePoint(overwriteFile))
+                    throw new IOException(LocalizedText.Format(Strings.Copy_ThroughLinkForbiddenFormat, overwriteFile));
                 if (!File.Exists(storedFile) || File.GetLastWriteTimeUtc(overwriteFile) >= File.GetLastWriteTimeUtc(storedFile))
                     CopyThroughTemporaryFile(overwriteFile, storedFile);
-                File.Delete(overwriteFile);
+                FileSystemSafety.DeleteFileSafely(overwriteFile);
                 migrated++;
                 continue;
             }
+
+            FileSystemSafety.EnsureNoDirectoryLinks(Path.GetDirectoryName(storedFile)!);
+            if (Path.Exists(storedFile) && FileSystemSafety.IsReparsePoint(storedFile))
+                throw new IOException(LocalizedText.Format(Strings.Copy_ThroughLinkForbiddenFormat, storedFile));
 
             if (File.Exists(storedFile))
             {
@@ -273,9 +281,12 @@ internal static class ProfileWritableGameFileStore
             FileSystemSafety.EnsureNoDirectoryLinks(parent);
             Directory.CreateDirectory(parent);
             var storedFile = file.StoragePath;
+            FileSystemSafety.EnsureNoDirectoryLinks(Path.GetDirectoryName(storedFile)!);
+            if (Path.Exists(storedFile) && FileSystemSafety.IsReparsePoint(storedFile))
+                throw new IOException(LocalizedText.Format(Strings.Copy_ThroughLinkForbiddenFormat, storedFile));
             if (deletedPaths.Contains(relativePath))
             {
-                File.Delete(workspaceFile);
+                FileSystemSafety.DeleteFileSafely(workspaceFile);
                 continue;
             }
             if (!File.Exists(storedFile))
@@ -331,7 +342,7 @@ internal static class ProfileWritableGameFileStore
         }
 
         FileSystemSafety.EnsureNoDirectoryLinks(Path.GetDirectoryName(legacyPath)!);
-        File.Delete(legacyPath);
+        FileSystemSafety.DeleteFileSafely(legacyPath);
         progress?.Report(Strings.Writable_ObsoleteFsgameRemoved);
     }
 
@@ -344,25 +355,14 @@ internal static class ProfileWritableGameFileStore
         try
         {
             File.Copy(sourceFile, temporaryFile, overwrite: false);
-            ClearReadOnlyAttribute(temporaryFile);
+            FileSystemSafety.ClearReadOnlyAttribute(temporaryFile);
+            FileSystemSafety.PrepareOverwriteTarget(destinationFile);
             File.Move(temporaryFile, destinationFile, overwrite: true);
-            ClearReadOnlyAttribute(destinationFile);
+            FileSystemSafety.ClearReadOnlyAttribute(destinationFile);
         }
         finally
         {
-            if (File.Exists(temporaryFile))
-            {
-                File.Delete(temporaryFile);
-            }
-        }
-    }
-
-    private static void ClearReadOnlyAttribute(string filePath)
-    {
-        var attributes = File.GetAttributes(filePath);
-        if ((attributes & FileAttributes.ReadOnly) != 0)
-        {
-            File.SetAttributes(filePath, attributes & ~FileAttributes.ReadOnly);
+            FileSystemSafety.DeleteFileSafely(temporaryFile);
         }
     }
 }

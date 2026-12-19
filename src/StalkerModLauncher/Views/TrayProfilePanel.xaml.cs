@@ -173,13 +173,16 @@ public partial class TrayProfilePanel : Window
 
     private async void LaunchProfile(object? parameter)
     {
-        if (parameter is not ModProfile profile || DataContext is not MainViewModel viewModel)
+        await App.RunSafelyAsync(async () =>
         {
-            return;
-        }
+            if (parameter is not ModProfile profile || DataContext is not MainViewModel viewModel)
+            {
+                return;
+            }
 
-        HidePanel();
-        await viewModel.LaunchProfileAsync(profile);
+            HidePanel();
+            await viewModel.LaunchProfileAsync(profile);
+        });
     }
 
     private void ProfileSidebar_OnOpenLauncherRequested(object sender, RoutedEventArgs e)

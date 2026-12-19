@@ -41,7 +41,7 @@ function Invoke-DotNet {
 
 Write-Host "Verifying CORDON v$projectVersion..."
 Test-UsvfsSourceProvenance -SourceRoot $runtime.SourceRoot -Manifest $runtime.Manifest
-Invoke-DotNet -Arguments @("restore", $solution) -FailureMessage "dotnet restore failed."
+Invoke-DotNet -Arguments @("restore", $solution, "--locked-mode") -FailureMessage "dotnet restore failed."
 Invoke-DotNet `
     -Arguments @("format", $solution, "--verify-no-changes", "--no-restore") `
     -FailureMessage "dotnet format verification failed."
@@ -59,5 +59,8 @@ Invoke-DotNet `
     -FailureMessage "Release tests failed."
 
 & $usvfsSmokeScript -RuntimeRoot $runtime.SourceRoot
+if ($LASTEXITCODE -ne 0) {
+    throw "USVFS smoke tests failed."
+}
 
 Write-Host "Automated release verification passed."

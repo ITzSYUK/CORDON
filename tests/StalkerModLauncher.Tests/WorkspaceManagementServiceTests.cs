@@ -439,6 +439,43 @@ public sealed class WorkspaceManagementServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task PrepareMoveClearsReadOnlyAttributesBeforeRollbackDelete()
+    {
+        var paths = new AppPaths(_root, Path.Combine(_root, "workspaces"), false);
+        var service = new WorkspaceManagementService(new WorkspaceBuilder(paths));
+        var oldWorkspace = Path.Combine(paths.WorkspaceRoot, "profile-ro-rollback");
+        File.WriteAllText(CreateDirectoryAndReturnFile(oldWorkspace, ".stalker-launcher-workspace"), "marker");
+        var readOnlyDataFile = CreateDirectoryAndReturnFile(Path.Combine(oldWorkspace, "userdata"), "locked-copy.ltx");
+        File.WriteAllText(readOnlyDataFile, "data");
+        File.SetAttributes(readOnlyDataFile, FileAttributes.ReadOnly);
+
+        var rule = ProfileWritableGameFiles.Rules[0];
+        var workspaceFile = Path.Combine(oldWorkspace, ".usvfs-bootstrap", rule.RelativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(workspaceFile)!);
+        File.WriteAllText(workspaceFile, "latest settings");
+        var profile = new ModProfile { Id = "ro-rollback", WorkspacePath = oldWorkspace };
+        var destinationRoot = Path.Combine(_root, "destination-ro-rollback");
+
+        try
+        {
+            using (File.Open(workspaceFile, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                await Assert.ThrowsAsync<IOException>(() => service.MoveAsync(profile, destinationRoot, new Progress<string>(), () => Task.CompletedTask));
+            }
+        }
+        finally
+        {
+            if (File.Exists(readOnlyDataFile))
+            {
+                File.SetAttributes(readOnlyDataFile, FileAttributes.Normal);
+            }
+        }
+
+        Assert.Equal(oldWorkspace, profile.WorkspacePath);
+        Assert.Empty(Directory.EnumerateDirectories(destinationRoot));
+    }
+
+    [Fact]
     public async Task InspectUsesProfileDirectoryWithoutCurrentOrManifest()
     {
         var profile = new ModProfile { WorkspacePath = Directory.CreateDirectory(_root).FullName };
@@ -457,6 +494,7 @@ public sealed class WorkspaceManagementServiceTests : IDisposable
     {
         if (Directory.Exists(_root))
         {
+            FileSystemSafety.ClearReadOnlyAttributesInDirectory(_root);
             Directory.Delete(_root, true);
         }
     }

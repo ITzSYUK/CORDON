@@ -8,9 +8,9 @@ public sealed partial class MainViewModel
 {
     private void RecalculateModOverlayInfo()
     {
-        _conflictAnalysisCancellation?.Cancel();
-        _conflictAnalysisCancellation?.Dispose();
-        _conflictAnalysisCancellation = null;
+        var previous = Interlocked.Exchange(ref _conflictAnalysisCancellation, null);
+        previous?.Cancel();
+        previous?.Dispose();
         _conflictAnalysisDebounce.Schedule();
     }
 
@@ -35,7 +35,9 @@ public sealed partial class MainViewModel
                 .ToArray()
             : Array.Empty<ModConflictInput>();
         var cancellation = new CancellationTokenSource();
-        _conflictAnalysisCancellation = cancellation;
+        var previous = Interlocked.Exchange(ref _conflictAnalysisCancellation, cancellation);
+        previous?.Cancel();
+        previous?.Dispose();
         _ = ApplyConflictAnalysisAsync(profile, plan, inputs, cancellation.Token);
     }
 
@@ -60,7 +62,7 @@ public sealed partial class MainViewModel
                     cancellationToken);
             await InvokeOnUiAsync(() =>
             {
-                if (cancellationToken.IsCancellationRequested || SelectedProfile != profile)
+                if (_disposed || cancellationToken.IsCancellationRequested || SelectedProfile != profile)
                 {
                     return;
                 }
@@ -77,6 +79,10 @@ public sealed partial class MainViewModel
         catch (OperationCanceledException)
         {
             // A newer profile or mod state superseded this analysis.
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            Log(LocalizedText.Format(Strings.Conflict_AnalysisFailedFormat, ex.Message), LauncherLogLevel.Detailed);
         }
     }
 

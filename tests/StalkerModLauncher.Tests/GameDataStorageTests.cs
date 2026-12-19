@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Text;
 using StalkerModLauncher.Models;
 using StalkerModLauncher.Services;
 using Xunit;
@@ -269,6 +271,273 @@ public sealed class GameDataStorageTests : IDisposable
         Assert.Contains(health.Checks, check => check.Title == "Данные игры" && check.Status == ProfileHealthStatus.Error);
     }
 
+    [Fact]
+    public void FsgameDuplicateAppDataRootRewritesAllDefinitionsAndIgnoresBackupAndComments()
+    {
+        var game = Path.Combine(_root, "dup-game");
+        var onlyBackupAndComment = Path.Combine(game, "invalid_fsgame.ltx");
+        Write(
+            game,
+            "invalid_fsgame.ltx",
+            "; $app_data_root$ = true | false | commented_out\n$app_data_root_backup$ = true | false | keep_backup\n");
+        Assert.Throws<InvalidDataException>(() => ProfileDataConfigurator.ValidateFsgameSource(onlyBackupAndComment));
+
+        var source = Path.Combine(game, "fsgame.ltx");
+        Write(
+            game,
+            "fsgame.ltx",
+            "; $app_data_root$ = true | false | commented_out\n" +
+            "$app_data_root_backup$ = true | false | keep_backup\n" +
+            "$app_data_root$ = true | false | first_old ; inline comment\n" +
+            "$game_data$ = false | true | $fs_root$ | gamedata\\\n" +
+            "$app_data_root$ = true | false | second_old\n");
+
+        var destination = Path.Combine(_root, "workspace", "current", "fsgame.ltx");
+        var profileData = Path.Combine(_root, "workspace", "userdata");
+        ProfileDataConfigurator.WriteProfileFsgame(source, destination, profileData);
+
+        var written = File.ReadAllText(destination, XRayTextEncoding.Config);
+        Assert.DoesNotContain("first_old", written);
+        Assert.DoesNotContain("second_old", written);
+        Assert.Contains("$app_data_root_backup$ = true | false | keep_backup", written);
+        Assert.Contains("; $app_data_root$ = true | false | commented_out", written);
+        Assert.Equal(profileData, ProfileAppDataSourceLocator.ResolveConfiguredRootFromFile(destination, game));
+    }
+
+    [Fact]
+    public void WriteProfileFsgameAndDataPathResolverRejectSemicolonInDataPath()
+    {
+        var game = Path.Combine(_root, "semi-game");
+        var source = Path.Combine(game, "fsgame.ltx");
+        Write(game, "fsgame.ltx", "$app_data_root$ = true | false | appdata");
+        var destination = Path.Combine(_root, "semi-out", "fsgame.ltx");
+        var badDataPath = Path.Combine(_root, "bad;data", "userdata");
+
+        Assert.Throws<InvalidDataException>(() =>
+            ProfileDataConfigurator.WriteProfileFsgame(source, destination, badDataPath));
+
+        var profile = new ModProfile
+        {
+            GameInstallPath = game,
+            WorkspacePath = Path.Combine(_root, "bad;profile"),
+            UseBaseGameData = false
+        };
+        Assert.Throws<InvalidDataException>(() => ProfileDataPathResolver.GetGameDataRoot(profile));
+    }
+
+    [Fact]
+    public void ResolveAliasTrimsLeadingSeparatorsOnRelativeSegmentsAndPreservesRootedPaths()
+    {
+        var game = Path.Combine(_root, "alias-game");
+        Write(game, "fsgame.ltx", "$app_data_root$ = true | false | \\savedgames\\");
+        Assert.Equal(
+            Path.Combine(game, "savedgames") + Path.DirectorySeparatorChar,
+            ProfileAppDataSourceLocator.ResolveConfiguredRoot(game));
+
+        Write(game, "fsgame.ltx", "$app_data_root$ = true | false | $fs_root$ | /appdata/");
+        Assert.Equal(
+            Path.Combine(game, "appdata") + Path.DirectorySeparatorChar,
+            ProfileAppDataSourceLocator.ResolveConfiguredRoot(game));
+
+        var externalRoot = @"D:\ExternalStalker\userdata\";
+        Write(game, "fsgame.ltx", $"$app_data_root$ = true | false | {externalRoot}");
+        Assert.Equal(externalRoot, ProfileAppDataSourceLocator.ResolveConfiguredRoot(game));
+    }
+
+    [Fact]
+    public void XRayTextEncodingHandlesSystemAnsiFallbackUtf8BomAndRejectsUnencodablePaths()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var cp1251 = XRayTextEncoding.Config;
+        var cp1252 = Encoding.GetEncoding(1252, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+
+        var germanEncoding = XRayTextEncoding.ResolveConfigWriteEncoding(
+            ["$app_data_root$ = true | false| C:\\Users\\Müller\\userdata"],
+            @"C:\Users\Müller\userdata",
+            cp1252);
+        Assert.Equal(1252, germanEncoding.CodePage);
+
+        var cyrillicEncoding = XRayTextEncoding.ResolveConfigWriteEncoding(
+            ["$app_data_root$ = true | false| D:\\Игры\\userdata"],
+            @"D:\Игры\userdata",
+            cp1252);
+        Assert.Equal(1251, cyrillicEncoding.CodePage);
+
+        Assert.Throws<InvalidDataException>(() => XRayTextEncoding.EnsurePathSupportedByConfig(
+            @"C:\Users\日本語\userdata",
+            cp1252));
+        Assert.Throws<InvalidDataException>(() => XRayTextEncoding.EnsurePathSupportedByConfig(
+            @"C:\Users\日本語\userdata",
+            cp1251));
+
+        var utf8BomSource = Path.Combine(_root, "utf8bom", "fsgame.ltx");
+        Directory.CreateDirectory(Path.GetDirectoryName(utf8BomSource)!);
+        File.WriteAllText(
+            utf8BomSource,
+            "$app_data_root$ = true | false | appdata\n; Кириллический комментарий\n",
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        var destination = Path.Combine(_root, "utf8bom-out", "fsgame.ltx");
+        var dataPath = Path.Combine(_root, "utf8bom-data");
+        ProfileDataConfigurator.WriteProfileFsgame(utf8BomSource, destination, dataPath);
+
+        var lines = File.ReadAllLines(destination, XRayTextEncoding.Config);
+        Assert.Contains($"; Кириллический комментарий", lines);
+        Assert.Equal(dataPath, ProfileAppDataSourceLocator.ResolveConfiguredRootFromFile(destination, _root));
+    }
+
+    [Fact]
+    public void WriteProfileFsgameAndWritableStoreHandleReadOnlyWithoutClearingHardLinkedSource()
+    {
+        var game = Path.Combine(_root, "ro-game");
+        var sourceFsgame = Path.Combine(game, "fsgame.ltx");
+        Write(game, "fsgame.ltx", "$app_data_root$ = true | false | appdata");
+        File.SetAttributes(sourceFsgame, File.GetAttributes(sourceFsgame) | FileAttributes.ReadOnly);
+
+        var current = Path.Combine(_root, "ro-profile", "current");
+        var profileData = Path.Combine(_root, "ro-profile", "userdata");
+        Directory.CreateDirectory(current);
+        var linkedFsgame = Path.Combine(current, "fsgame.ltx");
+        Assert.True(CreateHardLink(linkedFsgame, sourceFsgame, IntPtr.Zero));
+
+        ProfileDataConfigurator.WriteProfileFsgame(sourceFsgame, linkedFsgame, profileData);
+        Assert.True((File.GetAttributes(sourceFsgame) & FileAttributes.ReadOnly) != 0);
+        Assert.Contains("appdata", File.ReadAllText(sourceFsgame));
+        Assert.Contains(profileData, File.ReadAllText(linkedFsgame));
+
+        var sourceModWritable = Path.Combine(game, "AnomalyLauncher.cfg");
+        Write(game, "AnomalyLauncher.cfg", "source original");
+        File.SetAttributes(sourceModWritable, File.GetAttributes(sourceModWritable) | FileAttributes.ReadOnly);
+        var linkedWorkspaceWritable = Path.Combine(current, "AnomalyLauncher.cfg");
+        Assert.True(CreateHardLink(linkedWorkspaceWritable, sourceModWritable, IntPtr.Zero));
+
+        var storedWritable = ProfileWritableGameFileStore.GetStoredFilePath(
+            Path.Combine(_root, "ro-profile"),
+            "AnomalyLauncher.cfg");
+        Write(Path.Combine(_root, "ro-profile", "userdata", "writable-game-files"), "AnomalyLauncher.cfg", "profile saved");
+        File.SetAttributes(storedWritable, File.GetAttributes(storedWritable) | FileAttributes.ReadOnly);
+
+        var snapshot = new OverlayWritableFileSnapshot("AnomalyLauncher.cfg", storedWritable, "test");
+        ProfileWritableGameFileStore.RestoreToWorkspace(
+            current,
+            [snapshot],
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            progress: null);
+
+        Assert.True((File.GetAttributes(sourceModWritable) & FileAttributes.ReadOnly) != 0);
+        Assert.Equal("source original", File.ReadAllText(sourceModWritable));
+        Assert.Equal("profile saved", File.ReadAllText(linkedWorkspaceWritable));
+
+        var roMod = Path.Combine(_root, "ro-mod");
+        var roUserLtx = Path.Combine(profileData, "user.ltx");
+        Write(game, "appdata/user.ltx", "base settings");
+        Write(roMod, "appdata/user.ltx", "updated user settings");
+        Write(profileData, "user.ltx", "base settings");
+        File.SetAttributes(roUserLtx, File.GetAttributes(roUserLtx) | FileAttributes.ReadOnly);
+        var roProfile = new ModProfile { GameInstallPath = game, WorkspacePath = Path.Combine(_root, "ro-profile") };
+        roProfile.Mods.Add(new ModEntry { Name = "Mod", SourcePath = roMod, IsEnabled = true, Order = 1 });
+        var roPlan = FileLayerPlan.CreateForProfile(game, roProfile, roProfile.WorkspacePath);
+        ProfileDataConfigurator.EnsureProfileUserLtx(roPlan, profileData, progress: null);
+        Assert.Equal("updated user settings", File.ReadAllText(roUserLtx));
+
+        var overwriteFile = Path.Combine(profileData, "overwrite", "AnomalyLauncher.cfg");
+        Write(Path.Combine(profileData, "overwrite"), "AnomalyLauncher.cfg", "new overwrite");
+        File.SetAttributes(overwriteFile, File.GetAttributes(overwriteFile) | FileAttributes.ReadOnly);
+        var manifest = OverlayManifestBuilder.BuildLinkedWorkspace(roProfile, roPlan, roProfile.WorkspacePath);
+        ProfileWritableGameFileStore.Prepare(roPlan, manifest, roProfile.WorkspacePath, linkedWorkspace: true);
+        Assert.False(File.Exists(overwriteFile));
+        Assert.Equal("new overwrite", File.ReadAllText(storedWritable));
+    }
+
+    [Fact]
+    public void BuiltInWritableAndShaderCacheRejectDirectoryLinksAndFindFileDirectorySkipsReparse()
+    {
+        var externalTarget = Path.Combine(_root, "external-target");
+        Directory.CreateDirectory(externalTarget);
+        Write(externalTarget, "fsgame.ltx", "$app_data_root$ = true | false | external");
+        Write(externalTarget, "localization.ltx", "external");
+        Write(externalTarget, "test.ps", "external-shader");
+
+        var searchGame = Path.Combine(_root, "link-search-game");
+        Directory.CreateDirectory(searchGame);
+        var linkedDir = Path.Combine(searchGame, "linked_sub");
+        CreateJunction(linkedDir, externalTarget);
+        try
+        {
+            Assert.Null(ProfileDataConfigurator.FindFileDirectory(searchGame, "fsgame.ltx"));
+        }
+        finally
+        {
+            Directory.Delete(linkedDir, recursive: false);
+        }
+
+        var profileRoot = Path.Combine(_root, "linked-writable-profile");
+        var current = Path.Combine(profileRoot, "current");
+        Directory.CreateDirectory(Path.Combine(current, "gamedata"));
+        var currentConfigsJunction = Path.Combine(current, "gamedata", "configs");
+        CreateJunction(currentConfigsJunction, externalTarget);
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() =>
+                ProfileWritableGameFileStore.CaptureFromWorkspace(current, profileRoot));
+        }
+        finally
+        {
+            Directory.Delete(currentConfigsJunction, recursive: false);
+        }
+
+        Directory.CreateDirectory(Path.Combine(profileRoot, "userdata", "overwrite", "gamedata"));
+        var overwriteConfigsJunction = Path.Combine(profileRoot, "userdata", "overwrite", "gamedata", "configs");
+        CreateJunction(overwriteConfigsJunction, externalTarget);
+        var shaderGame = Path.Combine(_root, "shader-game");
+        Write(shaderGame, "fsgame.ltx", "$app_data_root$ = true | false | appdata");
+        Write(shaderGame, "appdata/shaders_cache/r4/test.ps", "cache");
+        var shaderProfile = new ModProfile { GameInstallPath = shaderGame, WorkspacePath = profileRoot };
+        var shaderPlan = FileLayerPlan.CreateForProfile(shaderGame, shaderProfile, profileRoot);
+        var shaderManifest = OverlayManifestBuilder.BuildVirtualFileSystem(shaderProfile, shaderPlan, profileRoot);
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() =>
+                ProfileWritableGameFileStore.Prepare(shaderPlan, shaderManifest, profileRoot));
+        }
+        finally
+        {
+            Directory.Delete(overwriteConfigsJunction, recursive: false);
+        }
+
+        var shaderDataRoot = Path.Combine(profileRoot, "userdata-shader-link");
+        Directory.CreateDirectory(shaderDataRoot);
+        var shaderCacheJunction = Path.Combine(shaderDataRoot, "shaders_cache");
+        CreateJunction(shaderCacheJunction, externalTarget);
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() =>
+                ProfileShaderCacheSeeder.Seed(shaderPlan, shaderDataRoot));
+        }
+        finally
+        {
+            Directory.Delete(shaderCacheJunction, recursive: false);
+        }
+    }
+
+    private static void CreateJunction(string junctionPath, string targetPath)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "cmd.exe",
+            Arguments = $"/c mklink /J \"{junctionPath}\" \"{targetPath}\"",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        using var process = System.Diagnostics.Process.Start(start)!;
+        process.WaitForExit();
+        Assert.Equal(0, process.ExitCode);
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool CreateHardLink(string lpFileName, string lpExistingFileName, IntPtr lpSecurityAttributes);
+
     private static void Write(string root, string relative, string contents)
     {
         var file = Path.Combine(root, relative);
@@ -278,6 +547,25 @@ public sealed class GameDataStorageTests : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(_root)) Directory.Delete(_root, true);
+        if (!Directory.Exists(_root))
+        {
+            return;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(_root, "*", new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint
+        }))
+        {
+            var attributes = File.GetAttributes(file);
+            if ((attributes & FileAttributes.ReadOnly) != 0)
+            {
+                File.SetAttributes(file, attributes & ~FileAttributes.ReadOnly);
+            }
+        }
+
+        Directory.Delete(_root, true);
     }
 }

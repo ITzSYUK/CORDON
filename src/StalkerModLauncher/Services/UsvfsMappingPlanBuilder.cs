@@ -85,6 +85,11 @@ public static class UsvfsMappingPlanBuilder
 
         foreach (var sourceDirectory in Directory.EnumerateDirectories(sourceRoot, "*", SearchOption.TopDirectoryOnly))
         {
+            if (FileSystemSafety.IsLinkReparsePoint(sourceDirectory))
+            {
+                continue;
+            }
+
             var directoryName = Path.GetFileName(sourceDirectory);
             if (!directoryName.Equals("bin", StringComparison.OrdinalIgnoreCase))
             {
@@ -97,6 +102,11 @@ public static class UsvfsMappingPlanBuilder
                          "*",
                          SearchOption.TopDirectoryOnly))
             {
+                if (FileSystemSafety.IsLinkReparsePoint(binSubdirectory))
+                {
+                    continue;
+                }
+
                 AddLayerDirectory(operations, layer, binSubdirectory,
                     Path.Combine(virtualRoot, "bin", Path.GetFileName(binSubdirectory)), dataTargets);
             }
@@ -105,14 +115,34 @@ public static class UsvfsMappingPlanBuilder
 
     private static void AddLayerDirectory(
         List<UsvfsMappingOperation> operations, FileLayer layer, string sourceDirectory, string destinationDirectory,
-        string[] dataTargets)
+        string[] dataTargets, HashSet<string>? layerExclusions = null, bool exclusionsResolved = false)
     {
-        if (dataTargets.Any(target => FileSystemSafety.IsDirectoryInside(destinationDirectory, target))) return;
-        var exclusions = (layer.Mod?.ExcludedFiles ?? [])
-            .Select(path => FileSystemSafety.ResolvePathInside(layer.RootPath, path, Strings.Safety_ExcludedModFile))
-            .Where(path => FileSystemSafety.IsDirectoryInside(path, sourceDirectory))
-            .ToArray();
-        if (exclusions.Length == 0 && !dataTargets.Any(target => FileSystemSafety.IsDirectoryInside(target, destinationDirectory)))
+        if (FileSystemSafety.IsLinkReparsePoint(sourceDirectory) ||
+            dataTargets.Any(target => FileSystemSafety.IsDirectoryInside(destinationDirectory, target)))
+        {
+            return;
+        }
+
+        if (!exclusionsResolved)
+        {
+            layerExclusions = ResolveLayerExclusionFullPaths(layer);
+            exclusionsResolved = true;
+        }
+
+        var hasMatchingExclusion = false;
+        if (layerExclusions is not null)
+        {
+            foreach (var excludedPath in layerExclusions)
+            {
+                if (FileSystemSafety.IsDirectoryInside(excludedPath, sourceDirectory))
+                {
+                    hasMatchingExclusion = true;
+                    break;
+                }
+            }
+        }
+
+        if (!hasMatchingExclusion && !dataTargets.Any(target => FileSystemSafety.IsDirectoryInside(target, destinationDirectory)))
         {
             operations.Add(new UsvfsMappingOperation(
                 UsvfsMappingKind.DirectoryStatic, sourceDirectory, destinationDirectory,
@@ -124,15 +154,35 @@ public static class UsvfsMappingPlanBuilder
         if (!Directory.Exists(sourceDirectory)) return;
         foreach (var entry in Directory.EnumerateFileSystemEntries(sourceDirectory))
         {
-            if (exclusions.Contains(entry, StringComparer.OrdinalIgnoreCase)) continue;
+            if (FileSystemSafety.IsLinkReparsePoint(entry) ||
+                layerExclusions is not null && layerExclusions.Contains(entry))
+            {
+                continue;
+            }
             var destination = Path.Combine(destinationDirectory, Path.GetFileName(entry));
             if (Directory.Exists(entry))
-                AddLayerDirectory(operations, layer, entry, destination, dataTargets);
+                AddLayerDirectory(operations, layer, entry, destination, dataTargets, layerExclusions, exclusionsResolved: true);
             else
                 operations.Add(new UsvfsMappingOperation(
                     UsvfsMappingKind.File, entry, destination,
                     FileLayerPlan.GetDisplayName(layer), layer.Order, MonitorChanges: false, CreateTarget: false));
         }
+    }
+
+    private static HashSet<string>? ResolveLayerExclusionFullPaths(FileLayer layer)
+    {
+        if (layer.Mod is null || layer.Mod.ExcludedFiles.Count == 0)
+        {
+            return null;
+        }
+
+        var exclusions = new HashSet<string>(layer.Mod.ExcludedFiles.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var path in layer.Mod.ExcludedFiles)
+        {
+            exclusions.Add(FileSystemSafety.ResolvePathInside(layer.RootPath, path, Strings.Safety_ExcludedModFile));
+        }
+
+        return exclusions;
     }
 
     private static void AddMissingParentDirectories(
@@ -154,11 +204,15 @@ public static class UsvfsMappingPlanBuilder
             {
                 // Physical parents can be hidden by a sparse mod mapping. LinkFile
                 // needs mapped parents even when those directories exist on disk.
-                emptyDirectory ??= Path.GetFullPath(Path.Combine(manifest.WriteOverlayRoot, "..", "..", ".usvfs-empty-directory"));
-                FileSystemSafety.EnsureNoDirectoryLinks(emptyDirectory);
-                Directory.CreateDirectory(emptyDirectory);
-                if (Directory.EnumerateFileSystemEntries(emptyDirectory).Any())
-                    throw new InvalidOperationException(LocalizedText.Format(Strings.Error_WorkspaceUnverifiedFormat, emptyDirectory));
+                if (emptyDirectory is null)
+                {
+                    emptyDirectory = Path.GetFullPath(Path.Combine(manifest.WriteOverlayRoot, "..", "..", ".usvfs-empty-directory"));
+                    FileSystemSafety.EnsureNoDirectoryLinks(emptyDirectory);
+                    Directory.CreateDirectory(emptyDirectory);
+                    if (Directory.EnumerateFileSystemEntries(emptyDirectory).Any())
+                        throw new InvalidOperationException(LocalizedText.Format(Strings.Error_WorkspaceUnverifiedFormat, emptyDirectory));
+                }
+
                 operations.Add(new UsvfsMappingOperation(UsvfsMappingKind.DirectoryStatic,
                     emptyDirectory, parent, operation.SourceName, operation.Order));
                 directories.Add(parent);
@@ -203,7 +257,17 @@ public static class UsvfsMappingPlanBuilder
     {
         var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (FileSystemSafety.IsDirectoryInside(layerPlan.GameDataRoot, virtualRoot))
+        {
             targets.Add(Path.TrimEndingDirectorySeparator(layerPlan.GameDataRoot));
+        }
+        else if (layerPlan.UsesSharedGameData &&
+                 !FileSystemSafety.IsSameDirectory(layerPlan.GameDataRoot, layerPlan.BaseGame.RootPath) &&
+                 FileSystemSafety.IsDirectoryInside(layerPlan.GameDataRoot, layerPlan.BaseGame.RootPath))
+        {
+            var relativeDataRoot = Path.GetRelativePath(layerPlan.BaseGame.RootPath, layerPlan.GameDataRoot);
+            targets.Add(Path.TrimEndingDirectorySeparator(Path.Combine(virtualRoot, relativeDataRoot)));
+        }
+
         if (includeAppDataAlias && layerPlan.UsesAnomalyAppDataAlias)
             targets.Add(Path.Combine(virtualRoot, "appdata"));
         return targets.ToArray();
@@ -235,6 +299,7 @@ public static class UsvfsMappingPlanBuilder
         {
             foreach (var entry in Directory.EnumerateFileSystemEntries(source))
             {
+                if (FileSystemSafety.IsLinkReparsePoint(entry)) continue;
                 var targetPath = Path.Combine(destination, Path.GetFileName(entry));
                 if (dataTargets.Any(target => FileSystemSafety.IsDirectoryInside(targetPath, target))) continue;
                 var directory = Directory.Exists(entry);
@@ -259,6 +324,7 @@ public static class UsvfsMappingPlanBuilder
     {
         var excludedPaths = layerPlan.Mods
             .SelectMany(layer => layer.Mod?.ExcludedFiles ?? [])
+            .Select(FileSystemSafety.NormalizeRelativePath)
             .Distinct(StringComparer.OrdinalIgnoreCase);
         foreach (var relativePath in excludedPaths)
         {

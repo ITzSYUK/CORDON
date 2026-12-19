@@ -21,6 +21,15 @@ public sealed class FileSystemSafetyTests
     [InlineData(@"..\outside.exe")]
     [InlineData(@"bin\..\..\outside.exe")]
     [InlineData(@"C:\Windows\notepad.exe")]
+    [InlineData(@".")]
+    [InlineData(@"gamedata\CON")]
+    [InlineData(@"gamedata\nul.ltx")]
+    [InlineData(@"gamedata\COM1.ini")]
+    [InlineData(@"gamedata\LPT9.cfg")]
+    [InlineData(@"gamedata\file.ltx:stream")]
+    [InlineData(@"gamedata\*.ltx")]
+    [InlineData(@"gamedata\bad.")]
+    [InlineData(@"gamedata\bad ")]
     public void ResolvePathInsideRejectsPathsOutsideRoot(string relativePath)
     {
         var root = Path.Combine(Path.GetTempPath(), "StalkerModLauncherTests", Guid.NewGuid().ToString("N"));

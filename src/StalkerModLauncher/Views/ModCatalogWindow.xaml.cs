@@ -12,11 +12,15 @@ public partial class ModCatalogWindow : Window
     public ModCatalogWindow(ModCatalogViewModel viewModel)
     {
         InitializeComponent();
+        VirtualizingStackPanel.AddCleanUpVirtualizedItemHandler(CatalogListBox, CatalogListBox_OnCleanUpVirtualizedItem);
         DataContext = viewModel;
         Loaded += async (_, _) =>
         {
-            UpdateCategoryButtons(ApProCatalogCategory.ShadowOfChernobyl);
-            await viewModel.LoadInitialAsync(ApProCatalogCategory.ShadowOfChernobyl);
+            await App.RunSafelyAsync(async () =>
+            {
+                UpdateCategoryButtons(ApProCatalogCategory.ShadowOfChernobyl);
+                await viewModel.LoadInitialAsync(ApProCatalogCategory.ShadowOfChernobyl);
+            });
         };
     }
 
@@ -31,27 +35,48 @@ public partial class ModCatalogWindow : Window
 
     private void Window_OnSourceInitialized(object? sender, EventArgs e) => WindowSystemIntegrationService.Initialize(this);
 
-    private async void ShadowOfChernobylButton_OnClick(object sender, RoutedEventArgs e) => await LoadCategoryAsync(ApProCatalogCategory.ShadowOfChernobyl);
+    private async void ShadowOfChernobylButton_OnClick(object sender, RoutedEventArgs e) =>
+        await App.RunSafelyAsync(() => LoadCategoryAsync(ApProCatalogCategory.ShadowOfChernobyl));
 
-    private async void ClearSkyButton_OnClick(object sender, RoutedEventArgs e) => await LoadCategoryAsync(ApProCatalogCategory.ClearSky);
+    private async void ClearSkyButton_OnClick(object sender, RoutedEventArgs e) =>
+        await App.RunSafelyAsync(() => LoadCategoryAsync(ApProCatalogCategory.ClearSky));
 
-    private async void CallOfPripyatButton_OnClick(object sender, RoutedEventArgs e) => await LoadCategoryAsync(ApProCatalogCategory.CallOfPripyat);
+    private async void CallOfPripyatButton_OnClick(object sender, RoutedEventArgs e) =>
+        await App.RunSafelyAsync(() => LoadCategoryAsync(ApProCatalogCategory.CallOfPripyat));
 
     private async void RefreshButton_OnClick(object sender, RoutedEventArgs e)
     {
-        if (ViewModel is not null)
+        await App.RunSafelyAsync(async () =>
         {
-            var loadTask = ViewModel.LoadInitialAsync(ViewModel.SelectedCategory, forceRefresh: true);
-            CatalogScrollViewer.ScrollToTop();
-            await loadTask;
-        }
+            if (ViewModel is not null)
+            {
+                var loadTask = ViewModel.LoadInitialAsync(ViewModel.SelectedCategory, forceRefresh: true);
+                ScrollCatalogToTop();
+                await loadTask;
+            }
+        });
     }
 
     private void ApProLink_OnMouseLeftButtonUp(object sender, MouseButtonEventArgs e) => ModCatalogViewModel.OpenWebsite();
 
     private void ListingButton_OnClick(object sender, RoutedEventArgs e) => ModCatalogViewModel.OpenListing((sender as FrameworkElement)?.DataContext as ModCatalogItemViewModel);
 
-    private void SearchTextBox_OnTextChanged(object sender, TextChangedEventArgs e) => CatalogScrollViewer.ScrollToTop();
+    private void CardButton_OnLoaded(object sender, RoutedEventArgs e) =>
+        ((sender as FrameworkElement)?.DataContext as ModCatalogItemViewModel)?.SetVisible(true);
+
+    private void CardButton_OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        (e.OldValue as ModCatalogItemViewModel)?.SetVisible(false);
+        if ((sender as FrameworkElement)?.IsLoaded == true)
+        {
+            (e.NewValue as ModCatalogItemViewModel)?.SetVisible(true);
+        }
+    }
+
+    private void CatalogListBox_OnCleanUpVirtualizedItem(object sender, CleanUpVirtualizedItemEventArgs e) =>
+        (e.Value as ModCatalogItemViewModel)?.SetVisible(false);
+
+    private void SearchTextBox_OnTextChanged(object sender, TextChangedEventArgs e) => ScrollCatalogToTop();
 
     private void SearchBoxChrome_OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
@@ -67,17 +92,41 @@ public partial class ModCatalogWindow : Window
         {
             UpdateCategoryButtons(category);
             var loadTask = ViewModel.LoadInitialAsync(category);
-            CatalogScrollViewer.ScrollToTop();
+            ScrollCatalogToTop();
             await loadTask;
         }
     }
 
+    private void ScrollCatalogToTop() => FindVisualChild<ScrollViewer>(CatalogListBox)?.ScrollToTop();
+
+    private static T? FindVisualChild<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match)
+            {
+                return match;
+            }
+
+            if (FindVisualChild<T>(child) is { } nested)
+            {
+                return nested;
+            }
+        }
+
+        return null;
+    }
+
     private async void CatalogScrollViewer_OnScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        if (e.VerticalOffset + e.ViewportHeight >= e.ExtentHeight - 420)
+        await App.RunSafelyAsync(async () =>
         {
-            await (ViewModel?.LoadNextPageAsync() ?? Task.CompletedTask);
-        }
+            if (e.VerticalOffset + e.ViewportHeight >= e.ExtentHeight - 420)
+            {
+                await (ViewModel?.LoadNextPageAsync() ?? Task.CompletedTask);
+            }
+        });
     }
 
     private void UpdateCategoryButtons(ApProCatalogCategory category)

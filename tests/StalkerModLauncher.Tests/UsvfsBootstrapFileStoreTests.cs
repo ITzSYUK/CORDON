@@ -68,5 +68,22 @@ public sealed class UsvfsBootstrapFileStoreTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(workspace, ProfileWritableGameFiles.DefaultOverwriteRootRelativePath)));
     }
 
+    [Fact]
+    public void PreserveBeforeClearCapturesModifiedMutableFilesAfterCrash()
+    {
+        var bootstrap = Path.Combine(_root, ".usvfs-bootstrap");
+        Directory.CreateDirectory(Path.Combine(bootstrap, "gamedata", "configs"));
+        var runtimeConfig = Path.Combine(bootstrap, "gamedata", "configs", "axr_options.ltx");
+        File.WriteAllText(runtimeConfig, "initial=1");
+        ProfileWritableGameFileStore.RecordBootstrapState(bootstrap, [Path.Combine("gamedata", "configs", "axr_options.ltx")]);
+        File.WriteAllText(runtimeConfig, "modified_before_crash=2");
+        UsvfsBootstrapFileStore.Record(bootstrap, hasSeparateWorkingTree: false);
+
+        UsvfsBootstrapFileStore.PreserveBeforeClear(bootstrap, _root, default);
+
+        var storedConfig = Path.Combine(_root, ProfileWritableGameFiles.WritableGameFilesRootRelativePath, "gamedata", "configs", "axr_options.ltx");
+        Assert.Equal("modified_before_crash=2", File.ReadAllText(storedConfig));
+    }
+
     public void Dispose() => Directory.Delete(_root, recursive: true);
 }

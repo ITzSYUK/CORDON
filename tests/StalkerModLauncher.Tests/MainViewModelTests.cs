@@ -930,6 +930,85 @@ public sealed class MainViewModelTests
     }
 
     [Fact]
+    public void GetWatchDirectoriesAndRequestsAvoidRecursiveParentWatching()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "StalkerModLauncherTests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var parent = Directory.CreateDirectory(Path.Combine(root, "Games")).FullName;
+            var existingGame = Directory.CreateDirectory(Path.Combine(parent, "STALKER")).FullName;
+            var missingMod = Path.Combine(parent, "MissingMod");
+
+            Assert.Equal([existingGame], MainViewModel.GetWatchDirectories(existingGame));
+            Assert.Equal([parent], MainViewModel.GetWatchDirectories(missingMod));
+
+            var requests = MainViewModel.BuildWatchRequests([existingGame, missingMod]);
+            Assert.Contains((existingGame, true), requests);
+            Assert.Contains((parent, false), requests);
+            Assert.DoesNotContain((parent, true), requests);
+            Assert.DoesNotContain((root, true), requests);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void WatcherFilterIgnoresUnrelatedSiblingFoldersInParentDirectory()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "StalkerModLauncherTests", Guid.NewGuid().ToString("N"));
+        var parent = Path.Combine(root, "Games");
+        var target = Path.Combine(parent, "STALKER");
+        var siblingFile = Path.Combine(parent, "OtherGame", "userdata", "save.sav");
+        var siblingFolder = Path.Combine(parent, "OtherGame");
+        var fsgame = Path.Combine(target, "fsgame.ltx");
+        var fsgameSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { fsgame };
+        string[] watchedTargets = [target];
+
+        Assert.False(MainViewModel.ShouldProcessWatcherEvent(siblingFile, null, isContentChangeOnly: false, fsgameSet, watchedTargets));
+        Assert.False(MainViewModel.ShouldProcessWatcherEvent(siblingFolder, null, isContentChangeOnly: false, fsgameSet, watchedTargets));
+        Assert.False(MainViewModel.ShouldProcessWatcherEvent(Path.Combine(target, "unrelated.txt"), null, isContentChangeOnly: true, fsgameSet, watchedTargets));
+
+        Assert.True(MainViewModel.ShouldProcessWatcherEvent(fsgame, null, isContentChangeOnly: true, fsgameSet, watchedTargets));
+        Assert.True(MainViewModel.ShouldProcessWatcherEvent(target, null, isContentChangeOnly: false, fsgameSet, watchedTargets));
+        Assert.True(MainViewModel.ShouldProcessWatcherEvent(parent, null, isContentChangeOnly: false, fsgameSet, watchedTargets));
+        Assert.True(MainViewModel.ShouldProcessWatcherEvent(Path.Combine(target, "bin", "xrEngine.exe"), null, isContentChangeOnly: false, fsgameSet, watchedTargets));
+        Assert.True(MainViewModel.ShouldProcessWatcherEvent(siblingFolder, target, isContentChangeOnly: false, fsgameSet, watchedTargets));
+    }
+
+    [Fact]
+    public async Task RunningProfileSuppressesWatcherRefreshUntilSessionEnds()
+    {
+        await RunWithViewModelAsync(async (viewModel, root) =>
+        {
+            var gameRoot = CreateValidGameRoot(root);
+            var modRoot = Directory.CreateDirectory(Path.Combine(root, "mods", "watched-running")).FullName;
+            var profile = new ModProfile
+            {
+                Name = "Running suppression",
+                GameInstallPath = gameRoot,
+                ExecutableRelativePath = @"bin\xr_3da.exe",
+                Mods = { new ModEntry { Name = "Watched", SourcePath = modRoot, IsEnabled = true } }
+            };
+            viewModel.AddCreatedProfile(profile);
+            Assert.True(viewModel.IsGameValid);
+
+            profile.IsRunning = true;
+            Directory.Delete(modRoot);
+            await Task.Delay(500);
+            Assert.False(profile.HasLaunchError);
+            Assert.True(viewModel.IsGameValid);
+
+            profile.IsRunning = false;
+            await WaitUntilAsync(() => profile.HasLaunchError && !viewModel.IsGameValid);
+        });
+    }
+
+    [Fact]
     public async Task MoveModsWithinGroupToBoundariesKeepsSelectionInItsGroup()
     {
         await RunWithViewModelAsync((viewModel, root) =>
@@ -1271,7 +1350,8 @@ public sealed class MainViewModelTests
             profileManager,
             new LaunchPreflightService(profileManager),
             new ApplicationLogService(paths),
-            startupRegistrationService);
+            startupRegistrationService,
+            ownsSharedServices: true);
     }
 
     [Fact]

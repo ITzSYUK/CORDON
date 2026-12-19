@@ -36,6 +36,8 @@ public static class FomodMaterializer
         {
             var count = CopyToStaging(fullPackageRoot, outputPath, fullInstallRoot, files, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
+            FileSystemSafety.EnsureNoDirectoryLinks(fullStaging);
+            FileSystemSafety.ClearReadOnlyAttributesInDirectory(fullStaging);
             Directory.Delete(fullStaging, recursive: true);
             Directory.Move(outputPath, fullStaging);
             return count;
@@ -119,12 +121,18 @@ public static class FomodMaterializer
         if (File.Exists(sourcePath))
         {
             EnsureNoLinks(packageRoot, sourcePath);
-            var target = string.IsNullOrEmpty(destinationRelative) || file.Destination.EndsWith('/') || file.Destination.EndsWith('\\')
+            var target = string.IsNullOrEmpty(destinationRelative) ||
+                         file.Destination.EndsWith('/') ||
+                         file.Destination.EndsWith('\\') ||
+                         Directory.Exists(destinationBase)
                 ? Path.Combine(destinationBase, Path.GetFileName(sourcePath))
                 : destinationBase;
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            var targetDirectory = Path.GetDirectoryName(target)!;
+            FileSystemSafety.EnsureNoDirectoryLinks(targetDirectory);
+            Directory.CreateDirectory(targetDirectory);
+            FileSystemSafety.PrepareOverwriteTarget(target);
             File.Copy(sourcePath, target, overwrite: true);
-            File.SetAttributes(target, File.GetAttributes(target) & ~FileAttributes.ReadOnly);
+            FileSystemSafety.ClearReadOnlyAttribute(target);
         }
         else if (Directory.Exists(sourcePath))
         {
@@ -140,6 +148,7 @@ public static class FomodMaterializer
     private static void CopyDirectory(string packageRoot, string source, string destination, CancellationToken cancellationToken)
     {
         EnsureNoLinks(packageRoot, source);
+        FileSystemSafety.EnsureNoDirectoryLinks(destination);
         Directory.CreateDirectory(destination);
         foreach (var file in Directory.EnumerateFiles(source))
         {
@@ -147,9 +156,12 @@ public static class FomodMaterializer
             EnsureNoLinks(packageRoot, file);
             var relative = Path.GetRelativePath(source, file);
             var target = Path.Combine(destination, relative);
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            var targetDirectory = Path.GetDirectoryName(target)!;
+            FileSystemSafety.EnsureNoDirectoryLinks(targetDirectory);
+            Directory.CreateDirectory(targetDirectory);
+            FileSystemSafety.PrepareOverwriteTarget(target);
             File.Copy(file, target, overwrite: true);
-            File.SetAttributes(target, File.GetAttributes(target) & ~FileAttributes.ReadOnly);
+            FileSystemSafety.ClearReadOnlyAttribute(target);
         }
         foreach (var directory in Directory.EnumerateDirectories(source))
         {
@@ -188,7 +200,7 @@ public static class FomodMaterializer
     {
         for (var current = path; current is not null && FileSystemSafety.IsDirectoryInside(current, root); current = Path.GetDirectoryName(current))
         {
-            if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+            if (FileSystemSafety.IsLinkReparsePoint(current))
             {
                 throw new InvalidDataException(Resources.LocalizedText.Format(Resources.Strings.Archive_FomodInvalidFormat, path));
             }

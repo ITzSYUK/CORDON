@@ -39,7 +39,7 @@ public partial class SavesView : UserControl
         GameMenuActions.Visibility = Visibility.Collapsed;
         try
         {
-            var profile = CaptureCatalogProfile(_profile);
+            var profile = _profile.CreateInspectionSnapshot();
             var canLaunch = _canLaunch;
             var (hasDirectLaunch, saves) = await Task.Run(() =>
             {
@@ -70,33 +70,11 @@ public partial class SavesView : UserControl
             if (IsLoaded && loadVersion == _loadVersion)
                 StatusText.Text = LocalizedText.Format(Strings.Saves_ReadFailedFormat, ex.Message);
         }
-    }
-
-    private static ModProfile CaptureCatalogProfile(ModProfile profile) => new()
-    {
-        Id = profile.Id,
-        IsStandalone = profile.IsStandalone,
-        UseBaseGameData = profile.UseBaseGameData,
-        LaunchBackendKind = profile.LaunchBackendKind,
-        GameInstallPath = profile.GameInstallPath,
-        WorkspacePath = profile.WorkspacePath,
-        Mo2OverwritePath = profile.Mo2OverwritePath,
-        ExecutableRelativePath = profile.ExecutableRelativePath,
-        ExecutableSourcePath = profile.ExecutableSourcePath,
-        UsvfsExecutableOverrideRelativePath = profile.UsvfsExecutableOverrideRelativePath,
-        FsgameSourcePath = profile.FsgameSourcePath,
-        WorkingDirectoryRelative = profile.WorkingDirectoryRelative,
-        LaunchArguments = profile.LaunchArguments,
-        Mods = new(profile.Mods.Select(mod => new ModEntry
+        catch (Exception ex)
         {
-            Id = mod.Id,
-            Name = mod.Name,
-            SourcePath = mod.SourcePath,
-            IsEnabled = mod.IsEnabled,
-            Order = mod.Order,
-            ExcludedFiles = [.. mod.ExcludedFiles]
-        }))
-    };
+            App.ReportUnhandledException(ex);
+        }
+    }
 
     private static BitmapSource? ReadThumbnail(string savePath)
     {

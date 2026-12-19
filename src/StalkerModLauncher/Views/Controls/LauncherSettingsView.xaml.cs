@@ -23,15 +23,18 @@ public partial class LauncherSettingsView : UserControl
 
     private async void SaveButton_OnClick(object sender, RoutedEventArgs e)
     {
-        if (DataContext is LauncherSettingsViewModel viewModel && await viewModel.TrySaveAsync())
+        await App.RunSafelyAsync(async () =>
         {
-            if (viewModel.IsLanguageChangePending)
+            if (DataContext is LauncherSettingsViewModel viewModel && await viewModel.TrySaveAsync())
             {
-                DialogService.ShowInfo(Strings.Settings_LanguageRestartTitle, Strings.Settings_LanguageRestartMessage);
-            }
+                if (viewModel.IsLanguageChangePending)
+                {
+                    DialogService.ShowInfo(Strings.Settings_LanguageRestartTitle, Strings.Settings_LanguageRestartMessage);
+                }
 
-            Saved?.Invoke(this, EventArgs.Empty);
-        }
+                Saved?.Invoke(this, EventArgs.Empty);
+            }
+        });
     }
 
     private void CancelButton_OnClick(object sender, RoutedEventArgs e) =>

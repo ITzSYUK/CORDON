@@ -378,6 +378,35 @@ public sealed class LaunchPreflightServiceTests : IDisposable
                      check.Details.Contains(UsvfsRuntimeFiles.X86ProxyFileName));
     }
 
+    [Fact]
+    public async Task AnalyzeAsyncValidatesUncreatedNewProfileWorkspaceLocation()
+    {
+        var game = Path.Combine(_root, "overlap-game");
+        CreateFile("overlap-game/fsgame.ltx", ValidFsgame);
+        CreateFile("overlap-game/bin_x64/xrEngine.exe");
+        var paths = new AppPaths(_root, Path.Combine(game, "uncreated-workspaces"), false);
+        var builder = new WorkspaceBuilder(paths);
+        var service = new LaunchPreflightService(
+            new ProfileManager(paths, builder),
+            Path.Combine(_root, "runtime"),
+            _ => { });
+        var profile = new ModProfile
+        {
+            Name = "Overlapping uncreated workspace",
+            GameInstallPath = game,
+            ExecutableRelativePath = @"bin_x64\xrEngine.exe",
+            LaunchBackendKind = LaunchBackendKind.LinkedWorkspace
+        };
+
+        Assert.False(Directory.Exists(Path.Combine(game, "uncreated-workspaces")));
+        var report = await service.AnalyzeAsync(profile);
+
+        Assert.False(report.CanLaunch);
+        Assert.Contains(
+            report.Checks,
+            check => check.Status == ProfileHealthStatus.Error);
+    }
+
     private string CreateFile(string relativePath, string contents = "test")
     {
         var path = Path.Combine(_root, relativePath.Replace('/', Path.DirectorySeparatorChar));

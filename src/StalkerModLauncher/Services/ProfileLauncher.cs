@@ -71,7 +71,18 @@ public sealed class ProfileLauncher : IProfileLauncher
             LaunchBackendKind.LinkedWorkspace => Strings.Launch_ModeWorkspace,
             _ => Strings.Profile_Standalone
         }));
-        var context = CreateBackendContext(gamePath, profile, progress) with { SavedGamePath = savedGamePath };
+        var snapshot = profile.CreateInspectionSnapshot();
+        var context = await Task.Run(
+            () => CreateBackendContext(gamePath, snapshot, progress) with { SavedGamePath = savedGamePath },
+            cancellationToken);
+        if (!profile.IsStandalone &&
+            !string.IsNullOrWhiteSpace(snapshot.WorkspacePath) &&
+            !string.Equals(profile.WorkspacePath, snapshot.WorkspacePath, StringComparison.Ordinal))
+        {
+            profile.WorkspacePath = snapshot.WorkspacePath;
+        }
+
+        context = context with { Profile = profile };
         var plan = await backend.PrepareAsync(context, progress, cancellationToken);
         try
         {
@@ -79,7 +90,7 @@ public sealed class ProfileLauncher : IProfileLauncher
                 plan = SavedGameLaunch.ApplyToPhysicalPlan(plan, savedGamePath);
 
             progress.Report(LocalizedText.Format(Strings.Launch_ExecutableFormat, plan.ExecutablePath));
-            var launch = _launchPlanExecutor.Start(plan, progress);
+            var launch = await _launchPlanExecutor.StartAsync(plan, progress, cancellationToken);
             var completion = launch.Completion;
             if (plan.RuntimeCompletion is not null)
             {
@@ -95,9 +106,16 @@ public sealed class ProfileLauncher : IProfileLauncher
                 completion = DisposeRuntimeAfterCompletionAsync(completion, plan.RuntimeLease);
             }
 
-            return completion == launch.Completion
+            if (plan.PostExitCapture is not null)
+            {
+                var baseCompletion = completion ?? WaitForProcessExitAsync(launch.Process);
+                completion = CaptureAfterExitAsync(baseCompletion, plan.PostExitCapture);
+            }
+
+            return ReferenceEquals(completion, launch.Completion) &&
+                   (plan.ActiveProcessIds is null)
                 ? launch
-                : new ProfileLaunchHandle(launch.Process, completion, plan.ActiveProcessIds);
+                : launch.WithCompletion(completion, plan.ActiveProcessIds);
         }
         catch
         {
@@ -166,5 +184,14 @@ public sealed class ProfileLauncher : IProfileLauncher
                 // Runtime cleanup must not crash the launcher after the game exits.
             }
         }
+    }
+
+    private static async Task<int> CaptureAfterExitAsync(
+        Task<int> completion,
+        Func<Task> postExitCapture)
+    {
+        var exitCode = await completion.ConfigureAwait(false);
+        await postExitCapture().ConfigureAwait(false);
+        return exitCode;
     }
 }

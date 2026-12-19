@@ -11,65 +11,125 @@ public sealed record UsvfsRuntimeFileStatus(
     string X86ProxyPath,
     string X86HostPath)
 {
+    private string[]? _missingFileNames;
+    private string[]? _validationErrors;
+    private string? _runtimeVersion;
+    private bool _runtimeVersionComputed;
+
     public IReadOnlyList<string> MissingFileNames =>
-        RuntimeFiles
+        _missingFileNames ??= RuntimeFiles
             .Where(file => !File.Exists(file.Path))
             .Select(file => file.Name)
             .ToArray();
 
-    public IReadOnlyList<string> ValidationErrors
+    public IReadOnlyList<string> ValidationErrors => _validationErrors ??= ValidateRuntimeFiles();
+
+    private string[] ValidateRuntimeFiles()
     {
-        get
+        var errors = new List<string>();
+        var versions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in RuntimeFiles)
         {
-            var errors = new List<string>();
-            foreach (var file in RuntimeFiles.Where(file => File.Exists(file.Path)))
+            var metadata = GetCachedFileMetadata(file.Path, file.IsUpstreamComponent);
+            if (metadata is null)
             {
-                var actualArchitecture = WindowsExecutableArchitectureDetector.Detect(file.Path);
-                if (actualArchitecture != file.Architecture)
-                {
-                    errors.Add(LocalizedText.Format(Strings.Usvfs_ArchitectureMismatchFormat, file.Name, FormatArchitecture(file.Architecture), FormatArchitecture(actualArchitecture)));
-                }
+                continue;
             }
 
-            var versionedFiles = RuntimeFiles
-                .Where(file => file.IsUpstreamComponent && File.Exists(file.Path))
-                .Select(file => new
-                {
-                    file.Name,
-                    Version = FileVersionInfo.GetVersionInfo(file.Path).FileVersion
-                })
-                .ToArray();
-            foreach (var file in versionedFiles.Where(file => string.IsNullOrWhiteSpace(file.Version)))
+            if (metadata.Architecture != file.Architecture)
+            {
+                errors.Add(LocalizedText.Format(Strings.Usvfs_ArchitectureMismatchFormat, file.Name, FormatArchitecture(file.Architecture), FormatArchitecture(metadata.Architecture)));
+            }
+
+            if (!file.IsUpstreamComponent)
+            {
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(metadata.FileVersion))
             {
                 errors.Add(LocalizedText.Format(Strings.Usvfs_FileVersionMissingFormat, file.Name));
             }
-
-            var versions = versionedFiles
-                .Select(file => file.Version)
-                .Where(version => !string.IsNullOrWhiteSpace(version))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-            if (versions.Length > 1)
+            else
             {
-                errors.Add(LocalizedText.Format(Strings.Usvfs_VersionMismatchFormat, string.Join(", ", versions)));
+                versions.Add(metadata.FileVersion);
             }
-
-            return errors;
         }
+
+        if (versions.Count > 1)
+        {
+            errors.Add(LocalizedText.Format(Strings.Usvfs_VersionMismatchFormat, string.Join(", ", versions)));
+        }
+
+        return errors.ToArray();
     }
 
     public string? RuntimeVersion
     {
         get
         {
-            if (!IsReady)
+            if (_runtimeVersionComputed)
             {
-                return null;
+                return _runtimeVersion;
             }
 
-            return FileVersionInfo.GetVersionInfo(ControllerDllPath).FileVersion;
+            _runtimeVersion = IsReady
+                ? GetCachedFileMetadata(ControllerDllPath, includeFileVersion: true)?.FileVersion
+                : null;
+            _runtimeVersionComputed = true;
+            return _runtimeVersion;
         }
     }
+
+    private static CachedRuntimeFileMetadata? GetCachedFileMetadata(string path, bool includeFileVersion)
+    {
+        var info = new FileInfo(path);
+        if (!info.Exists)
+        {
+            MetadataCache.TryRemove(path, out _);
+            return null;
+        }
+
+        var length = info.Length;
+        var creationTicks = info.CreationTimeUtc.Ticks;
+        var lastWriteTicks = info.LastWriteTimeUtc.Ticks;
+        if (MetadataCache.TryGetValue(path, out var cached) &&
+            cached.Length == length &&
+            cached.CreationTimeUtcTicks == creationTicks &&
+            cached.LastWriteTimeUtcTicks == lastWriteTicks &&
+            (!includeFileVersion || cached.HasFileVersion))
+        {
+            return cached;
+        }
+
+        var architecture = WindowsExecutableArchitectureDetector.Detect(path);
+        var fileVersion = includeFileVersion ? FileVersionInfo.GetVersionInfo(path).FileVersion : null;
+        var entry = new CachedRuntimeFileMetadata(
+            length,
+            creationTicks,
+            lastWriteTicks,
+            architecture,
+            fileVersion,
+            HasFileVersion: includeFileVersion);
+        if (MetadataCache.Count > 64)
+        {
+            MetadataCache.Clear();
+        }
+
+        MetadataCache[path] = entry;
+        return entry;
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, CachedRuntimeFileMetadata> MetadataCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private sealed record CachedRuntimeFileMetadata(
+        long Length,
+        long CreationTimeUtcTicks,
+        long LastWriteTimeUtcTicks,
+        WindowsExecutableArchitecture Architecture,
+        string? FileVersion,
+        bool HasFileVersion);
 
     public bool IsX64Ready => IsReady;
     public bool IsX86Ready => IsReady;

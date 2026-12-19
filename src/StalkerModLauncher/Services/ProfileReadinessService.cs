@@ -68,8 +68,21 @@ public static class ProfileReadinessService
             messages.Add(LocalizedText.Format(Strings.Ready_OverwriteMissingFormat, profile.Mo2OverwritePath));
         }
 
-        var executableIsSafe = ValidateExecutablePath(profile, messages);
-        var exclusionsAreValid = ValidateExcludedFiles(profile, enabledMods, messages);
+        List<FileLayer>? sourceLayers = null;
+        if (!string.IsNullOrWhiteSpace(profile.GameInstallPath))
+        {
+            try
+            {
+                sourceLayers = FileLayerPlan.CreateSourceLayers(profile.GameInstallPath, profile);
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                sourceLayers = null;
+            }
+        }
+
+        var executableIsSafe = ValidateExecutablePath(profile, sourceLayers, messages);
+        var exclusionsAreValid = ValidateExcludedFiles(profile, sourceLayers, enabledMods, messages);
         var fsgameIsValid = ValidateFsgamePath(profile, messages);
         var ready = gameValidation.IsValid &&
                     profile.IsEnabled &&
@@ -83,11 +96,18 @@ public static class ProfileReadinessService
 
     private static bool ValidateExcludedFiles(
         ModProfile profile,
+        IReadOnlyList<FileLayer>? sourceLayers,
         IReadOnlyList<ModEntry> enabledMods,
         List<string> messages)
     {
         var valid = true;
-        var orderedMods = enabledMods.OrderBy(mod => mod.Order).ToArray();
+        var orderedMods = enabledMods.Where(mod => mod.ExcludedFiles.Count > 0).OrderBy(mod => mod.Order).ToArray();
+        if (orderedMods.Length == 0)
+        {
+            return true;
+        }
+
+        FileLayer[]? existingLayers = null;
         foreach (var mod in orderedMods)
         {
             foreach (var excluded in mod.ExcludedFiles.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -95,7 +115,10 @@ public static class ProfileReadinessService
                 try
                 {
                     FileSystemSafety.EnsureRelativePath(excluded, Strings.Safety_ExcludedModFile);
-                    var hasOtherProvider = FileLayerPlan.CreateSourceLayers(profile.GameInstallPath, profile)
+                    existingLayers ??= (sourceLayers ?? FileLayerPlan.CreateSourceLayers(profile.GameInstallPath, profile))
+                        .Where(layer => Directory.Exists(layer.RootPath))
+                        .ToArray();
+                    var hasOtherProvider = existingLayers
                         .Any(layer => !ReferenceEquals(layer.Mod, mod) &&
                                       !FileLayerPlan.IsExcluded(layer, excluded) &&
                                       File.Exists(Path.Combine(layer.RootPath, excluded)));
@@ -116,17 +139,42 @@ public static class ProfileReadinessService
         return valid;
     }
 
-    private static bool ValidateExecutablePath(ModProfile profile, List<string> messages)
+    private static bool ValidateExecutablePath(ModProfile profile, List<string> messages) =>
+        ValidateExecutablePath(profile, sourceLayers: null, messages);
+
+    private static bool ValidateExecutablePath(ModProfile profile, IReadOnlyList<FileLayer>? sourceLayers, List<string> messages)
     {
         try
         {
             FileSystemSafety.EnsureRelativePath(profile.ExecutableRelativePath, Strings.Safety_LaunchExecutable);
             if (profile.IsStandalone)
             {
-                return true;
+                var enabledMods = profile.Mods
+                    .Where(mod => mod.IsEnabled)
+                    .ToArray();
+                if (enabledMods.Length != 1 || !Directory.Exists(enabledMods[0].SourcePath))
+                {
+                    return true;
+                }
+
+                var standaloneExecutable = ProfileLaunchPlanResolver.ResolveExecutableSource(
+                    profile,
+                    [new LaunchExecutableSearchRoot(Path.GetFullPath(enabledMods[0].SourcePath), Strings.Profile_Standalone, 1)],
+                    profile.ExecutableRelativePath,
+                    allowPinnedSource: false,
+                    allowDedicatedFallback: false);
+                if (standaloneExecutable is { IsAvailable: true })
+                {
+                    return true;
+                }
+
+                messages.Add(
+                    standaloneExecutable?.Reason ??
+                    LocalizedText.Format(Strings.Ready_ExecutableMissingFormat, profile.ExecutableRelativePath));
+                return false;
             }
 
-            var roots = FileLayerPlan.CreateSourceLayers(profile.GameInstallPath, profile)
+            var roots = (sourceLayers ?? FileLayerPlan.CreateSourceLayers(profile.GameInstallPath, profile))
                 .Select(layer => new LaunchExecutableSearchRoot(
                     layer.RootPath, FileLayerPlan.GetDisplayName(layer), layer.Order,
                     layer.Kind == FileLayerKind.BaseGame, layer.Mod))

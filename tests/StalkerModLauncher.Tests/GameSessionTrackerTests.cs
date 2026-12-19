@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using DiscordRPC;
 using StalkerModLauncher.Models;
 using StalkerModLauncher.Services;
 using Xunit;
@@ -51,7 +52,7 @@ public sealed class GameSessionTrackerTests
             Assert.DoesNotContain(rootId, active);
             using var child = Process.GetProcessById(active[0]);
             Assert.True(launch.TryTerminate());
-            Assert.Equal(0, (await session.WaitAsync(timeout.Token)).ExitCode);
+            Assert.Equal(1, (await session.WaitAsync(timeout.Token)).ExitCode);
             await child.WaitForExitAsync(timeout.Token);
             Assert.Empty(launch.GetActiveProcessIds());
         }
@@ -61,6 +62,51 @@ public sealed class GameSessionTrackerTests
             if (launch?.Completion is { } completion)
                 await completion.WaitAsync(TimeSpan.FromSeconds(5));
             launch?.Process.Dispose();
+            Directory.Delete(fixture, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DirectProfileReturnsNonZeroExitCodeWhenChildCrashesBehindWrapper()
+    {
+        var fixture = Directory.CreateTempSubdirectory("CordonChildCrash-").FullName;
+        var game = Path.Combine(fixture, "game");
+        var executable = Path.Combine(game, "launcher.exe");
+        ProfileLaunchHandle? launch = null;
+        try
+        {
+            Directory.CreateDirectory(game);
+            var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+            File.Copy(cmd, executable);
+            File.WriteAllText(Path.Combine(game, "fsgame.ltx"), "$app_data_root$ = true | false | appdata");
+            var profile = new ModProfile
+            {
+                GameInstallPath = game,
+                ExecutableRelativePath = "launcher.exe",
+                IsStandalone = true,
+                LaunchBackendKind = LaunchBackendKind.Standalone,
+                LaunchArguments = $"/d /c start \"\" /b /d \"{Environment.SystemDirectory}\" \"{cmd}\" /d /c \"ping -n 2 127.0.0.1 >nul & exit 23\""
+            };
+            profile.Mods.Add(new ModEntry { SourcePath = game });
+
+            var paths = new AppPaths(Path.Combine(fixture, "config"), Path.Combine(fixture, "workspaces"), false);
+            var builder = new WorkspaceBuilder(paths);
+            var launcher = new ProfileLauncher(
+                [new StandaloneLaunchBackend()],
+                profileManager: new ProfileManager(paths, builder));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            launch = await launcher.LaunchAsync(game, profile, new Progress<string>(), cancellationToken: timeout.Token);
+
+            using var tracker = new GameSessionTracker();
+            var result = await tracker.TrackAsync(launch.Process, "CrashFixture", false, launch.Completion).WaitAsync(timeout.Token);
+
+            Assert.Equal(23, result.ExitCode);
+        }
+        finally
+        {
+            launch?.TryTerminate();
+            if (launch?.Completion is { } completion)
+                await completion.WaitAsync(TimeSpan.FromSeconds(5));
             Directory.Delete(fixture, recursive: true);
         }
     }
@@ -124,5 +170,97 @@ public sealed class GameSessionTrackerTests
 
         Assert.Equal(TimeSpan.Zero, result.Duration);
         Assert.False(result.ShouldRecord);
+    }
+
+    [Fact]
+    public async Task DiagnosticCallbackDuringTrackDoesNotDeadlockWithParallelDispose()
+    {
+        using var diagnosticEntered = new ManualResetEventSlim(false);
+        using var disposeCompleted = new ManualResetEventSlim(false);
+        string? reportedDiagnostic = null;
+
+        var tracker = new GameSessionTracker((clientId, diagnostic) =>
+            new DiscordPresenceService(clientId, diagnostic, _ => new FailingSetPresenceClient()));
+        tracker.ConfigureDiscord("client-id", message =>
+        {
+            reportedDiagnostic = message;
+            diagnosticEntered.Set();
+            Assert.True(disposeCompleted.Wait(TimeSpan.FromSeconds(5)));
+        });
+
+        using var process = Process.GetCurrentProcess();
+        var completion = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var trackTask = Task.Run(() => tracker.TrackAsync(process, "Profile", publishDiscordStatus: true, completion.Task));
+
+        Assert.True(diagnosticEntered.Wait(TimeSpan.FromSeconds(5)));
+        var disposeTask = Task.Run(() =>
+        {
+            tracker.Dispose();
+            disposeCompleted.Set();
+        });
+
+        await disposeTask.WaitAsync(TimeSpan.FromSeconds(5));
+        completion.SetResult(0);
+        await trackTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(string.IsNullOrWhiteSpace(reportedDiagnostic));
+    }
+
+    [Fact]
+    public void DiscordPresenceServiceDisposePreventsFurtherClientCallsAndIsIdempotent()
+    {
+        var client = new RecordingDiscordClient();
+        var service = new DiscordPresenceService("client-id", null, _ => client);
+
+        service.Initialize();
+        service.SetPlaying("Zone");
+        service.Dispose();
+        service.Dispose();
+        service.Initialize();
+        service.SetPlaying("AfterDispose");
+        service.Clear();
+
+        Assert.Equal(1, client.InitializeCalls);
+        Assert.Equal(1, client.SetPresenceCalls);
+        Assert.Equal(1, client.ClearCalls);
+        Assert.Equal(1, client.DisposeCalls);
+    }
+
+    private sealed class FailingSetPresenceClient : IDiscordRpcClient
+    {
+        public bool IsInitialized { get; private set; }
+        public bool Initialize()
+        {
+            IsInitialized = true;
+            return true;
+        }
+
+        public void SetPresence(RichPresence presence) => throw new InvalidOperationException("IPC pipe failure");
+        public void ClearPresence() { }
+        public void Dispose() => IsInitialized = false;
+    }
+
+    private sealed class RecordingDiscordClient : IDiscordRpcClient
+    {
+        public int InitializeCalls { get; private set; }
+        public int SetPresenceCalls { get; private set; }
+        public int ClearCalls { get; private set; }
+        public int DisposeCalls { get; private set; }
+        public bool IsInitialized { get; private set; }
+
+        public bool Initialize()
+        {
+            InitializeCalls++;
+            IsInitialized = true;
+            return true;
+        }
+
+        public void SetPresence(RichPresence presence) => SetPresenceCalls++;
+        public void ClearPresence() => ClearCalls++;
+        public void Dispose()
+        {
+            DisposeCalls++;
+            IsInitialized = false;
+        }
     }
 }

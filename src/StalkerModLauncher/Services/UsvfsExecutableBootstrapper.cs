@@ -82,14 +82,58 @@ internal static class UsvfsExecutableBootstrapper
         var target = Path.GetFullPath(Path.Combine(mappingPlan.VirtualRoot, launchTarget.ExecutableRelativePath));
         var targetDirectory = Path.GetDirectoryName(target)!;
         var filesByDirectory = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+        var virtualRoot = Path.GetFullPath(mappingPlan.VirtualRoot);
         var directoryMappings = mappingPlan.Operations
-            .Where(operation => operation.Kind == UsvfsMappingKind.DirectoryStatic && operation.Recursive).ToArray();
-        var explicitDirectories = mappingPlan.Operations
-            .Where(operation => operation.Kind == UsvfsMappingKind.File && IsLoaderOrExecutable(operation.DestinationPath))
-            .Select(operation => Path.GetDirectoryName(operation.DestinationPath)!)
-            .Append(targetDirectory)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(operation => operation.Kind == UsvfsMappingKind.DirectoryStatic && operation.Recursive)
             .ToArray();
+        var explicitDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { targetDirectory };
+        var explicitAncestorSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        AddDirectoryAncestors(explicitAncestorSet, targetDirectory, virtualRoot);
+        foreach (var operation in mappingPlan.Operations)
+        {
+            if (operation.Kind == UsvfsMappingKind.File && IsLoaderOrExecutable(operation.DestinationPath))
+            {
+                var dir = Path.GetDirectoryName(Path.GetFullPath(operation.DestinationPath));
+                if (!string.IsNullOrEmpty(dir) && explicitDirectories.Add(dir))
+                {
+                    AddDirectoryAncestors(explicitAncestorSet, dir, virtualRoot);
+                }
+            }
+        }
+
+        var mappingsByDest = new Dictionary<string, List<UsvfsMappingOperation>>(StringComparer.OrdinalIgnoreCase);
+        var mappedAncestorSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var topSubdirProviders = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var dirOp in directoryMappings)
+        {
+            var destRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dirOp.DestinationPath));
+            if (!mappingsByDest.TryGetValue(destRoot, out var list))
+            {
+                list = [];
+                mappingsByDest.Add(destRoot, list);
+            }
+
+            list.Add(dirOp);
+            AddDirectoryAncestors(mappedAncestorSet, destRoot, virtualRoot);
+
+            if (!Directory.Exists(dirOp.SourcePath))
+            {
+                continue;
+            }
+
+            try
+            {
+                foreach (var subDir in Directory.EnumerateDirectories(dirOp.SourcePath, "*", SearchOption.TopDirectoryOnly))
+                {
+                    var destSub = Path.Combine(destRoot, Path.GetFileName(subDir));
+                    topSubdirProviders[destSub] = topSubdirProviders.GetValueOrDefault(destSub) + 1;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
         var overlappingDirectories = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         AddFile(target, launchTarget.ExecutablePath);
         foreach (var operation in mappingPlan.Operations)
@@ -106,6 +150,8 @@ internal static class UsvfsExecutableBootstrapper
                 continue;
 
             var sourceRoot = Path.TrimEndingDirectorySeparator(operation.SourcePath);
+            var operationDestRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(operation.DestinationPath));
+            var ancestorMappings = CollectAncestorMappings(mappingsByDest, operationDestRoot, virtualRoot, operation);
             var loaderFiles = new FileSystemEnumerable<string>(sourceRoot,
                 (ref FileSystemEntry entry) => entry.ToFullPath(), LoaderEnumerationOptions)
             {
@@ -114,22 +160,19 @@ internal static class UsvfsExecutableBootstrapper
                 ShouldRecursePredicate = (ref FileSystemEntry entry) =>
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    // shortcut: check the first two levels so dense trees don't pay for a probe in every subdirectory.
-                    if (entry.Directory.Length > sourceRoot.Length &&
-                        entry.Directory[sourceRoot.Length..].TrimStart(Path.DirectorySeparatorChar).Contains(Path.DirectorySeparatorChar))
+                    // Shortcut: recurse into depth >= 2 once the level-1 subtree is known to overlap.
+                    if (entry.Directory.Length > sourceRoot.Length)
                         return true;
 
-                    var relative = Path.GetRelativePath(sourceRoot, entry.ToFullPath());
-                    var destination = Path.Combine(operation.DestinationPath, relative);
+                    var entryName = entry.FileName;
+                    var destination = Path.Join(operationDestRoot, entryName);
                     if (!overlappingDirectories.TryGetValue(destination, out var overlaps))
                     {
-                        // A subtree supplied by one recursive mapping already has all of its physical loader neighbors.
                         overlaps = Directory.Exists(destination) ||
-                            explicitDirectories.Any(path => FileSystemSafety.IsDirectoryInside(path, destination)) ||
-                            directoryMappings.Any(other => !ReferenceEquals(operation, other) &&
-                                (FileSystemSafety.IsDirectoryInside(other.DestinationPath, destination) ||
-                                 FileSystemSafety.IsDirectoryInside(destination, other.DestinationPath) &&
-                                 Directory.Exists(Path.Combine(other.SourcePath, Path.GetRelativePath(other.DestinationPath, destination)))));
+                            explicitAncestorSet.Contains(destination) ||
+                            mappedAncestorSet.Contains(destination) ||
+                            topSubdirProviders.GetValueOrDefault(destination) > 1 ||
+                            HasAncestorSourceDirectory(ancestorMappings, destination);
                         overlappingDirectories.Add(destination, overlaps);
                     }
                     return overlaps;
@@ -173,7 +216,7 @@ internal static class UsvfsExecutableBootstrapper
             foreach (var (name, original) in files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var relativePath = Path.Combine(relativeDirectory, name);
+                var relativePath = relativeDirectory == "." ? name : Path.Combine(relativeDirectory, name);
                 WorkspaceMaterializer.ReplaceFile(original, bootstrapRoot, relativePath, stats, forceIndependentCopy: true);
                 var destination = Path.Combine(directory, name);
                 var source = Path.GetFullPath(Path.Combine(bootstrapRoot, relativePath));
@@ -206,6 +249,59 @@ internal static class UsvfsExecutableBootstrapper
                 filesByDirectory.Add(directory, files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
             files[Path.GetFileName(destination)] = source;
         }
+    }
+
+    private static void AddDirectoryAncestors(HashSet<string> ancestors, string path, string virtualRoot)
+    {
+        var current = Path.TrimEndingDirectorySeparator(path);
+        while (!string.IsNullOrEmpty(current) && FileSystemSafety.IsDirectoryInside(current, virtualRoot))
+        {
+            ancestors.Add(current);
+            current = Path.GetDirectoryName(current) ?? string.Empty;
+        }
+    }
+
+    private static List<(string DestinationRoot, string SourceRoot)> CollectAncestorMappings(
+        Dictionary<string, List<UsvfsMappingOperation>> mappingsByDest,
+        string operationDestRoot,
+        string virtualRoot,
+        UsvfsMappingOperation currentOperation)
+    {
+        var result = new List<(string, string)>();
+        var parent = Path.GetDirectoryName(operationDestRoot);
+        while (!string.IsNullOrEmpty(parent) && FileSystemSafety.IsDirectoryInside(parent, virtualRoot))
+        {
+            if (mappingsByDest.TryGetValue(parent, out var list))
+            {
+                foreach (var other in list)
+                {
+                    if (!ReferenceEquals(other, currentOperation))
+                    {
+                        result.Add((parent, other.SourcePath));
+                    }
+                }
+            }
+
+            parent = Path.GetDirectoryName(parent);
+        }
+
+        return result;
+    }
+
+    private static bool HasAncestorSourceDirectory(
+        List<(string DestinationRoot, string SourceRoot)> ancestorMappings,
+        string destination)
+    {
+        foreach (var (destRoot, sourceRoot) in ancestorMappings)
+        {
+            var relative = Path.GetRelativePath(destRoot, destination);
+            if (Directory.Exists(Path.Combine(sourceRoot, relative)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool RequiresPhysicalNeighbors(string directory, string[] loaderDirectories, Dictionary<string, string> files)
@@ -407,7 +503,7 @@ internal static class UsvfsBootstrapPathResolver
         return profileRoot;
     }
 
-    private static string GetBootstrapPath(string profileWorkspace) => Path.Combine(
+    internal static string GetBootstrapPath(string profileWorkspace) => Path.Combine(
         Path.GetFullPath(profileWorkspace), BootstrapDirectoryName);
 
     public static void DeleteLegacySharedProfile(

@@ -136,7 +136,7 @@ public sealed partial class LocalizationResourcesTests
                 .ToArray();
             if (path.EndsWith("ApProCatalogService.cs", StringComparison.OrdinalIgnoreCase))
             {
-                Assert.All(cyrillicLines, line => Assert.Contains("просмотров", line));
+                Assert.All(cyrillicLines, line => Assert.Contains("просмотр", line));
             }
             else
             {

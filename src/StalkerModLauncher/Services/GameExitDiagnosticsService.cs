@@ -27,6 +27,13 @@ public static class GameExitDiagnosticsService
         return FindLatest(roots, earliestRelevantUtc, _ => true, extensions);
     }
 
+    private static readonly EnumerationOptions SafeEnumerationOptions = new()
+    {
+        RecurseSubdirectories = true,
+        IgnoreInaccessible = true,
+        AttributesToSkip = FileAttributes.ReparsePoint
+    };
+
     private static string? FindLatest(
         IEnumerable<string> roots,
         DateTime earliestRelevantUtc,
@@ -36,7 +43,7 @@ public static class GameExitDiagnosticsService
         try
         {
             return roots.Where(Directory.Exists)
-                .SelectMany(root => Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+                .SelectMany(SafeEnumerateFiles)
                 .Where(predicate)
                 .Select(path => new FileInfo(path))
                 .Where(file => extensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase))
@@ -48,6 +55,18 @@ public static class GameExitDiagnosticsService
         catch
         {
             return null;
+        }
+    }
+
+    private static IEnumerable<string> SafeEnumerateFiles(string root)
+    {
+        try
+        {
+            return Directory.EnumerateFiles(root, "*", SafeEnumerationOptions);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
         }
     }
 }

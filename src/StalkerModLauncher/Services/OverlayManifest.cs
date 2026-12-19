@@ -10,7 +10,10 @@ public static class OverlayManifestBuilder
         "fsgame.ltx",
         "user.ltx",
         Path.Combine("gamedata", "configs", "localization.ltx"),
-        Path.Combine("gamedata", "configs", "axr_options.ltx")
+        Path.Combine("gamedata", "configs", "axr_options.ltx"),
+        "AnomalyLauncher.cfg",
+        "commandline.txt",
+        "launcherconfig.toml"
     ];
 
     public static OverlayManifest BuildLinkedWorkspace(
@@ -110,6 +113,8 @@ public static class OverlayManifestBuilder
             executable,
             launch.Plan,
             ImportantSystemFiles
+                .Concat(GetAdditionalSystemFilePaths(layerPlan))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Select(relativePath => new OverlaySystemFileSnapshot(
                     relativePath,
                     layerPlan.FindFinalFile(relativePath)))
@@ -117,12 +122,18 @@ public static class OverlayManifestBuilder
             Path.Combine(profileWorkspace, ProfileWritableGameFiles.DefaultOverwriteRootRelativePath),
             writableFiles,
             includeOverwrites
-                ? layerPlan.Mods
-                    .SelectMany(layer => layerPlan.GetOverwrittenFiles(layer, cancellationToken))
-                    .ToArray()
+                ? layerPlan.GetAllOverwrittenFiles(cancellationToken)
                 : [])
         {
             UsesMiseryClasses = miseryPaths.Count > 0
         };
+    }
+
+    private static IEnumerable<string> GetAdditionalSystemFilePaths(FileLayerPlan layerPlan)
+    {
+        if (layerPlan.FindFsgameSource() is { RelativePath.Length: > 0 } fsgameSource)
+        {
+            yield return fsgameSource.RelativePath;
+        }
     }
 }

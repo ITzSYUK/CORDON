@@ -35,12 +35,14 @@ internal static class AnomalyAppDataAlias
             throw new IOException(LocalizedText.Format(Strings.Error_AppDataAliasFormat, alias.FullName));
         }
 
+        var createdDirectory = !Directory.Exists(alias.FullName);
         Directory.CreateDirectory(alias.FullName);
         try
         {
             // A directory junction survives atomic replacement of user.ltx and needs no symlink privilege.
-            var substituteName = Encoding.Unicode.GetBytes(@"\??\" + target);
-            var printName = Encoding.Unicode.GetBytes(target);
+            var (substituteTarget, printTarget) = BuildJunctionTargets(target);
+            var substituteName = Encoding.Unicode.GetBytes(substituteTarget);
+            var printName = Encoding.Unicode.GetBytes(printTarget);
             var buffer = new byte[16 + substituteName.Length + printName.Length + 4];
             BinaryPrimitives.WriteUInt32LittleEndian(buffer, 0xA0000003);
             BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(4), checked((ushort)(buffer.Length - 8)));
@@ -57,8 +59,47 @@ internal static class AnomalyAppDataAlias
         }
         catch (Exception ex) when (ex is Win32Exception or OverflowException)
         {
+            if (createdDirectory)
+            {
+                try
+                {
+                    alias.Refresh();
+                    if (alias.Exists &&
+                        alias.LinkTarget is null &&
+                        !Directory.EnumerateFileSystemEntries(alias.FullName).Any())
+                    {
+                        Directory.Delete(alias.FullName, recursive: false);
+                    }
+                }
+                catch
+                {
+                }
+            }
+
             throw new IOException(LocalizedText.Format(Strings.Error_AppDataAliasFormat, alias.FullName), ex);
         }
+    }
+
+    internal static (string SubstituteName, string PrintName) BuildJunctionTargets(string target)
+    {
+        if (target.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+        {
+            var share = target[8..];
+            return (@"\??\UNC\" + share, @"\\" + share);
+        }
+
+        if (target.StartsWith(@"\\?\", StringComparison.Ordinal))
+        {
+            var local = target[4..];
+            return (@"\??\" + local, local);
+        }
+
+        if (target.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            return (@"\??\UNC\" + target[2..], target);
+        }
+
+        return (@"\??\" + target, target);
     }
 
     public static void ArchiveLegacyUserFiles(string profileWorkspace, string gameDataRoot, bool includeCurrent = false)

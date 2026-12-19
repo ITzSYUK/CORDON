@@ -202,6 +202,45 @@ public sealed class Mo2ImportServiceTests : IDisposable
         Assert.Equal(LaunchBackendKind.VirtualFileSystem, profile.LaunchBackendKind);
     }
 
+    [Fact]
+    public void DiscoverRespectsIniSectionsAndExpandsBaseDirBeforeEnvironmentVariables()
+    {
+        var source = CreatePortableMo2("+One");
+        CreateMod(source.ModsPath, "One", @"gamedata\one.txt");
+        var wrongBaseDir = Path.Combine(_root, "wrong-env-base");
+        File.WriteAllLines(Path.Combine(source.RootPath, "ModOrganizer.ini"),
+        [
+            "[General]",
+            $"gamePath={source.GamePath.Replace("\\", "\\\\", StringComparison.Ordinal)}",
+            "selected_profile=@ByteArray(Default)",
+            "[Settings]",
+            $"base_directory={source.RootPath.Replace("\\", "\\\\", StringComparison.Ordinal)}",
+            "mods_directory=%BASE_DIR%/mods",
+            "profiles_directory=%BASE_DIR%/profiles",
+            "overwrite_directory=%BASE_DIR%/overwrite",
+            "[Plugins]",
+            $"mods_directory={wrongBaseDir.Replace("\\", "\\\\", StringComparison.Ordinal)}",
+            "[customExecutables]",
+            @"1\gamePath=C:\\WrongGame",
+            "selected_profile=NonExistent"
+        ]);
+
+        var previousEnv = Environment.GetEnvironmentVariable("BASE_DIR");
+        try
+        {
+            Environment.SetEnvironmentVariable("BASE_DIR", wrongBaseDir);
+            var discovery = Mo2ImportService.Discover(source.RootPath);
+
+            Assert.Equal(source.ModsPath, discovery.ModsPath);
+            Assert.Equal(source.GamePath, discovery.GamePath);
+            Assert.Equal("Default", discovery.SelectedProfile?.Name);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("BASE_DIR", previousEnv);
+        }
+    }
+
     private Mo2Source CreatePortableMo2(params string[] modListLines)
     {
         var root = Directory.CreateDirectory(Path.Combine(_root, "MO2")).FullName;

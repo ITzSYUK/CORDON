@@ -51,12 +51,22 @@ public sealed class ProfileLaunchHandle
                 ids.Add(Process.Id);
             }
         }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
         {
         }
 
         return ids.ToArray();
     }
+
+    internal ProfileLaunchHandle WithCompletion(
+        Task<int>? completion,
+        Func<IReadOnlyList<int>>? activeProcessIdsOverride = null) =>
+        new(
+            Process,
+            completion,
+            activeProcessIdsOverride ?? _activeProcessIds,
+            _terminate,
+            _includeRootProcess);
 
     public bool TryTerminate()
     {

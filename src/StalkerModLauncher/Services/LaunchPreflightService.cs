@@ -309,7 +309,7 @@ public sealed class LaunchPreflightService
         CancellationToken cancellationToken)
     {
         var workspace = _profileManager.GetProfileFolderPath(profile);
-        if (fileLayerPlan is null || string.IsNullOrWhiteSpace(workspace) || !Directory.Exists(workspace))
+        if (fileLayerPlan is null || string.IsNullOrWhiteSpace(workspace))
         {
             return;
         }
@@ -320,7 +320,13 @@ public sealed class LaunchPreflightService
             var sources = WorkspaceMaterializer.FindCrossVolumeLinkSources(
                 fileLayerPlan, workspace, snapshot: null, cancellationToken);
             if (sources.Length == 0) return;
-            WorkspaceMaterializer.ValidateLinkSupport(sources, workspace);
+            var probeDirectory = FindLinkProbeDirectory(workspace);
+            if (probeDirectory is null)
+            {
+                return;
+            }
+
+            WorkspaceMaterializer.ValidateLinkSupport(sources, probeDirectory);
             checks.Add(new ProfileHealthCheck(
                 ProfileHealthStatus.Healthy,
                 Strings.Preflight_CrossDriveLinks,
@@ -333,6 +339,22 @@ public sealed class LaunchPreflightService
                 Strings.Preflight_CrossDriveLinks,
                 LocalizedText.Format(Strings.Preflight_CrossDriveDeniedFormat, ex.Message)));
         }
+    }
+
+    private static string? FindLinkProbeDirectory(string workspace)
+    {
+        var fullWorkspace = Path.GetFullPath(workspace);
+        var workspaceRoot = Path.GetPathRoot(fullWorkspace);
+        for (var current = new DirectoryInfo(fullWorkspace); current is not null; current = current.Parent)
+        {
+            if (current.Exists &&
+                string.Equals(Path.GetPathRoot(current.FullName), workspaceRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                return current.FullName;
+            }
+        }
+
+        return null;
     }
 
     private static void AddCompanionDllCheck(
@@ -438,7 +460,7 @@ public sealed class LaunchPreflightService
     {
         if (!profile.IsStandalone)
         {
-            yield return new LaunchExecutableSearchRoot(profile.GameInstallPath, Strings.Layer_BaseGame, 0);
+            yield return new LaunchExecutableSearchRoot(profile.GameInstallPath, Strings.Layer_BaseGame, 0, IsBaseGameRoot: true);
         }
 
         foreach (var mod in profile.Mods

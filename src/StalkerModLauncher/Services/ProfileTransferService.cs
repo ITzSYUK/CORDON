@@ -6,6 +6,8 @@ namespace StalkerModLauncher.Services;
 
 public static class ProfileTransferService
 {
+    private const long MaxProfileTransferBytes = 4L * 1024 * 1024;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -25,11 +27,41 @@ public static class ProfileTransferService
         {
             mod.SourcePath = ToPortableModPath(mod.SourcePath);
         }
-        File.WriteAllText(filePath, JsonSerializer.Serialize(exported, JsonOptions));
+
+        var fullPath = Path.GetFullPath(filePath);
+        var directory = Path.GetDirectoryName(fullPath);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            FileSystemSafety.EnsureNoDirectoryLinks(directory);
+            Directory.CreateDirectory(directory);
+        }
+
+        var tempPath = Path.Combine(directory ?? Path.GetTempPath(), $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.WriteAllText(tempPath, JsonSerializer.Serialize(exported, JsonOptions));
+            FileSystemSafety.PrepareOverwriteTarget(fullPath);
+            File.Move(tempPath, fullPath, overwrite: true);
+        }
+        finally
+        {
+            FileSystemSafety.DeleteFileSafely(tempPath);
+        }
     }
 
     public static ModProfile Import(string filePath, AppPaths? paths = null)
     {
+        var fileInfo = new FileInfo(filePath);
+        if (!fileInfo.Exists)
+        {
+            throw new FileNotFoundException(fileInfo.FullName, fileInfo.FullName);
+        }
+
+        if (fileInfo.Length > MaxProfileTransferBytes)
+        {
+            throw new InvalidDataException(Strings.Profile_ImportInvalid);
+        }
+
         var json = File.ReadAllText(filePath);
         ExportedProfile? exported;
         try
@@ -56,6 +88,8 @@ public static class ProfileTransferService
             throw new InvalidDataException(string.Join(Environment.NewLine, validation.Messages));
         }
 
+        ValidateImportedRelativePaths(exported);
+
         paths ??= AppPaths.Current;
         exported.ExecutableSourcePath = paths.FromStoredPath(exported.ExecutableSourcePath ?? string.Empty);
         exported.FsgameSourcePath = paths.FromStoredPath(exported.FsgameSourcePath ?? string.Empty);
@@ -64,6 +98,45 @@ public static class ProfileTransferService
             mod.SourcePath = paths.FromStoredPath(mod.SourcePath);
         }
         return ToModProfile(exported);
+    }
+
+    private static void ValidateImportedRelativePaths(ExportedProfile exported)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(exported.UsvfsExecutableOverrideRelativePath))
+            {
+                FileSystemSafety.EnsureRelativePath(
+                    exported.UsvfsExecutableOverrideRelativePath,
+                    Strings.Safety_UsvfsExecutable);
+            }
+
+            if (!string.IsNullOrWhiteSpace(exported.WorkingDirectoryRelative))
+            {
+                if (exported.WorkingDirectoryRelative.Trim() == ".")
+                {
+                    exported.WorkingDirectoryRelative = string.Empty;
+                }
+                else
+                {
+                    FileSystemSafety.EnsureRelativePath(
+                        exported.WorkingDirectoryRelative,
+                        Strings.Safety_UsvfsWorkingDirectory);
+                }
+            }
+
+            foreach (var mod in exported.Mods)
+            {
+                foreach (var excluded in mod.ExcludedFiles ?? [])
+                {
+                    FileSystemSafety.EnsureRelativePath(excluded, Strings.Safety_ExcludedModFile);
+                }
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new InvalidDataException(ex.Message, ex);
+        }
     }
 
     internal static ExportedProfile ToExportedProfile(ModProfile profile)

@@ -18,7 +18,6 @@ internal static class ProfileBadgeMenu
             return;
         }
 
-        var images = (ProfileBadgeImageConverter)owner.Resources["ProfileBadgeImages"];
         var choices = new (ProfileBadge Badge, string Label)[]
         {
             (ProfileBadge.Default, Strings.Profile_DefaultBadge),
@@ -71,7 +70,7 @@ internal static class ProfileBadgeMenu
             }
             else
             {
-                var image = new Image { Source = images.GetImage(badge) };
+                var image = new Image { Source = ProfileBadgeImageConverter.GetImage(badge) };
                 RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.Fant);
                 icon.Children.Add(image);
             }

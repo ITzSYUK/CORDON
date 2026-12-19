@@ -29,11 +29,19 @@ public partial class MainWindow : Window
         viewModel.PropertyChanged += ViewModel_PropertyChanged;
         viewModel.ProfileCreationRequested += ViewModel_ProfileCreationRequested;
         viewModel.StorageMigrationRequested += ViewModel_StorageMigrationRequested;
-        Closed += (_, _) => viewModel.StorageMigrationRequested -= ViewModel_StorageMigrationRequested;
         viewModel.Mo2ImportRequested += ViewModel_Mo2ImportRequested;
         viewModel.ProfileImportRequested += ViewModel_ProfileImportRequested;
-        Closed += (_, _) => viewModel.ProfileImportRequested -= ViewModel_ProfileImportRequested;
         viewModel.ConflictExplorerRequested += ViewModel_ConflictExplorerRequested;
+        Closed += (_, _) =>
+        {
+            viewModel.ActivityLog.PropertyChanged -= ActivityLog_PropertyChanged;
+            viewModel.PropertyChanged -= ViewModel_PropertyChanged;
+            viewModel.ProfileCreationRequested -= ViewModel_ProfileCreationRequested;
+            viewModel.StorageMigrationRequested -= ViewModel_StorageMigrationRequested;
+            viewModel.Mo2ImportRequested -= ViewModel_Mo2ImportRequested;
+            viewModel.ProfileImportRequested -= ViewModel_ProfileImportRequested;
+            viewModel.ConflictExplorerRequested -= ViewModel_ConflictExplorerRequested;
+        };
         DataContext = viewModel;
     }
 
@@ -43,8 +51,11 @@ public partial class MainWindow : Window
 
     private async void ViewModel_StorageMigrationRequested(object? sender, EventArgs e)
     {
-        if (ViewModel is not null && _pdaWindow is null)
-            await _navigation.ShowStorageMigrationAsync(OwnedWindows.OfType<LauncherSettingsWindow>().FirstOrDefault(window => window.IsActive) ?? (Window)this, ViewModel);
+        await App.RunSafelyAsync(async () =>
+        {
+            if (ViewModel is not null && _pdaWindow is null)
+                await _navigation.ShowStorageMigrationAsync(OwnedWindows.OfType<LauncherSettingsWindow>().FirstOrDefault(window => window.IsActive) ?? (Window)this, ViewModel);
+        });
     }
 
     private void ViewModel_ProfileCreationRequested(object? sender, EventArgs e)
@@ -152,12 +163,15 @@ public partial class MainWindow : Window
 
     private async void SavesButton_OnClick(object sender, RoutedEventArgs e)
     {
-        if (ViewModel is not { SelectedProfile: { } profile } viewModel)
-            return;
+        await App.RunSafelyAsync(async () =>
+        {
+            if (ViewModel is not { SelectedProfile: { } profile } viewModel)
+                return;
 
-        var window = new SavesWindow(profile, viewModel.CanLaunchProfile(profile)) { Owner = this };
-        if (window.ShowDialog() == true)
-            await viewModel.LaunchProfileAsync(profile, window.SelectedSavePath);
+            var window = new SavesWindow(profile, viewModel.CanLaunchProfile(profile)) { Owner = this };
+            if (window.ShowDialog() == true)
+                await viewModel.LaunchProfileAsync(profile, window.SelectedSavePath);
+        });
     }
 
     private void ModCatalogButton_OnClick(object sender, RoutedEventArgs e)
@@ -190,7 +204,7 @@ public partial class MainWindow : Window
 
     private async void Title_MouseDown(object sender, MouseButtonEventArgs e)
     {
-        await _navigation.ShowAboutAsync(this);
+        await App.RunSafelyAsync(() => _navigation.ShowAboutAsync(this));
     }
 
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -341,15 +355,24 @@ public partial class MainWindow : Window
         }
 
         _isClosing = true;
-        if (ViewModel is not null)
+        try
         {
-            await ViewModel.CleanupAsync();
+            if (ViewModel is not null)
+            {
+                await ViewModel.CleanupAsync();
+            }
         }
-
-        _isClosingAfterCleanup = true;
-        _pdaWindow?.Close();
-        Close();
-        Application.Current.Shutdown();
+        catch (Exception ex)
+        {
+            App.ReportUnhandledException(ex);
+        }
+        finally
+        {
+            _isClosingAfterCleanup = true;
+            _pdaWindow?.Close();
+            Close();
+            Application.Current?.Shutdown();
+        }
     }
 
 }

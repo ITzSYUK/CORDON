@@ -77,6 +77,26 @@ public sealed class LauncherUpdateServiceTests
         await Assert.ThrowsAsync<InvalidDataException>(() => service.CheckAsync());
     }
 
+    [Theory]
+    [InlineData("1.6.2-rc1", "v1.6.2", true)]
+    [InlineData("1.6.2-alpha.1", "v1.6.2-rc1", true)]
+    [InlineData("1.6.2-rc.2", "v1.6.2-rc.10", true)]
+    [InlineData("1.6.2", "v1.6.2-rc1", false)]
+    [InlineData("1.6.2-rc1", "v1.6.2-rc1", false)]
+    public async Task CheckAsyncComparesPrereleaseVersionsCorrectly(
+        string currentVersion,
+        string latestTag,
+        bool expectedAvailable)
+    {
+        var handler = new StubHttpMessageHandler((_, _) => JsonResponse(
+            $$"""{"tag_name":"{{latestTag}}","html_url":"https://github.com/ITzSYUK/CORDON/releases/tag/{{latestTag}}"}"""));
+        using var service = new LauncherUpdateService(handler, currentVersion);
+
+        var result = await service.CheckAsync();
+
+        Assert.Equal(expectedAvailable, result.IsUpdateAvailable);
+    }
+
     private static Task<HttpResponseMessage> JsonResponse(string json)
     {
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)

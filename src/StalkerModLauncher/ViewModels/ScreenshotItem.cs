@@ -38,6 +38,7 @@ public sealed class ScreenshotItem : ObservableObject
             if (_visible && generation == _generation) Thumbnail = image;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FormatException or System.Runtime.InteropServices.COMException) { }
+        catch (Exception ex) { App.ReportUnhandledException(ex); }
     }
 
     public BitmapImage LoadForDisplay() => ScreenshotImageLoader.LoadForDisplay(FilePath);

@@ -137,14 +137,16 @@ public static class FomodParser
 
     private static FomodModule ParseModule(XElement root)
     {
-        var name = ChildValue(root, "moduleName");
-        if (string.IsNullOrWhiteSpace(name))
+        var nameElement = root.ElementLocal("moduleName");
+        if (nameElement is null)
         {
             throw new InvalidDataException(
                 Resources.LocalizedText.Format(
                     Resources.Strings.Archive_FomodInvalidFormat,
                     Resources.Strings.Archive_FomodNameMissing));
         }
+
+        var name = nameElement.Value;
 
         // Capture file order before sorting steps, groups and plugins for display.
         var documentOrder = 0;

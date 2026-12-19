@@ -1,4 +1,6 @@
 using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
 using System.Security.Cryptography;
 using StalkerModLauncher.Services;
 using Xunit;
@@ -151,6 +153,167 @@ public sealed class LauncherSelfUpdateServiceTests : IDisposable
         var root = Path.GetPathRoot(Path.GetFullPath(_root))!;
 
         Assert.Equal(64L * 1024 * 1024 + 600, required[root]);
+    }
+
+    [Fact]
+    public void ApplyStagedFilesRollsBackReplacedFilesWhenLateEntryFails()
+    {
+        var target = Directory.CreateDirectory(Path.Combine(_root, "rollback-target")).FullName;
+        var staging = Directory.CreateDirectory(Path.Combine(_root, "rollback-staging")).FullName;
+        var existing = Path.Combine(target, LauncherSelfUpdateService.ExecutableFileName);
+        File.WriteAllText(existing, "original launcher");
+        File.WriteAllText(Path.Combine(staging, LauncherSelfUpdateService.ExecutableFileName), "updated launcher");
+        File.WriteAllText(Path.Combine(staging, "zz_Data"), "forbidden file named Data after rename trick");
+        File.Move(Path.Combine(staging, "zz_Data"), Path.Combine(staging, "Data"));
+
+        Assert.Throws<InvalidDataException>(() =>
+            LauncherSelfUpdateService.ApplyStagedFiles(staging, target));
+
+        Assert.Equal("original launcher", File.ReadAllText(existing));
+    }
+
+    [Theory]
+    [InlineData("..\\escape.exe")]
+    [InlineData("CON")]
+    public void ExtractAndValidateRejectsUnsafeEntryNames(string badEntryName)
+    {
+        var archivePath = CreateReleaseArchive(archive =>
+        {
+            var entry = archive.CreateEntry(badEntryName);
+            using var writer = new StreamWriter(entry.Open());
+            writer.Write("bad");
+        });
+
+        Assert.Throws<InvalidDataException>(() =>
+            LauncherSelfUpdateService.ExtractAndValidate(archivePath, Path.Combine(_root, "unsafe-entry")));
+    }
+
+    [Fact]
+    public void ExtractAndValidateEnforcesActualDecompressedByteLimit()
+    {
+        var archivePath = CreateReleaseArchive();
+
+        Assert.Throws<InvalidDataException>(() =>
+            LauncherSelfUpdateService.ExtractAndValidate(
+                archivePath,
+                Path.Combine(_root, "limit-bomb"),
+                maximumUncompressedBytes: 32));
+        Assert.False(Directory.Exists(Path.Combine(_root, "limit-bomb")));
+    }
+
+    [Fact]
+    public void CleanupStaleUpdateArtifactsRemovesOldTempDirsPartialsAndDownloadedZips()
+    {
+        var appDir = Directory.CreateDirectory(Path.Combine(_root, "app")).FullName;
+        var tempDir = LauncherSelfUpdateService.GetUpdateTempDirectory(appDir);
+        var oldUpdateDir = Directory.CreateDirectory(Path.Combine(tempDir, $"CORDON-Update-{Guid.NewGuid():N}")).FullName;
+        var oldBackupDir = Directory.CreateDirectory(Path.Combine(tempDir, $"CORDON-Backup-{Guid.NewGuid():N}")).FullName;
+        var downloadedZip = Path.Combine(appDir, "CORDON-v1.6.2-win-x64.zip");
+        var partialZip = Path.Combine(appDir, "CORDON-v1.6.2-win-x64.zip.partial");
+        var unrelatedZip = Path.Combine(appDir, "user-mod.zip");
+        File.WriteAllText(downloadedZip, "zip");
+        File.WriteAllText(partialZip, "partial");
+        File.WriteAllText(unrelatedZip, "mod");
+
+        LauncherSelfUpdateService.CleanupStaleUpdateArtifacts(appDir, deleteDownloadedPackages: true);
+
+        Assert.False(Directory.Exists(oldUpdateDir));
+        Assert.False(Directory.Exists(oldBackupDir));
+        Assert.False(File.Exists(downloadedZip));
+        Assert.False(File.Exists(partialZip));
+        Assert.True(File.Exists(unrelatedZip));
+    }
+
+    [Theory]
+    [InlineData("../v1.6.2")]
+    [InlineData("v1.6.2?foo=1")]
+    [InlineData("invalid-tag")]
+    [InlineData("")]
+    public void BuildDownloadUriRejectsInvalidReleaseTag(string releaseTag)
+    {
+        Assert.Throws<InvalidDataException>(() =>
+            LauncherReleaseDownloadService.BuildDownloadUri(
+                $"https://github.com/ITzSYUK/CORDON/releases/tag/{releaseTag}",
+                releaseTag));
+    }
+
+    [Fact]
+    public async Task DownloadAsyncVerifiesSha256ViaInjectedHttpHandler()
+    {
+        var payload = "valid-release-archive"u8.ToArray();
+        var hash = Convert.ToHexString(SHA256.HashData(payload));
+        var releaseJson = $$"""{"tag_name":"v1.6.2","assets":[{"name":"CORDON-v1.6.2-win-x64.zip","digest":"sha256:{{hash}}"}]}""";
+        var downloadDir = Path.Combine(_root, "download-target");
+        string? launchedPath = null;
+
+        using var handler = new StubHttpMessageHandler(request =>
+        {
+            if (request.RequestUri!.AbsoluteUri.Contains("/releases/tags/", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(releaseJson, System.Text.Encoding.UTF8, "application/json")
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(payload)
+            };
+        });
+
+        var result = await LauncherReleaseDownloadService.DownloadAsync(
+            "https://github.com/ITzSYUK/CORDON/releases/tag/v1.6.2",
+            "v1.6.2",
+            handler,
+            downloadDir,
+            path => launchedPath = path);
+
+        Assert.Equal(result, launchedPath);
+        Assert.Equal(payload, File.ReadAllBytes(result));
+    }
+
+    [Fact]
+    public async Task DownloadAsyncDeletesDownloadedFileWhenChecksumFails()
+    {
+        var payload = "corrupted-release-archive"u8.ToArray();
+        var wrongHash = new string('0', 64);
+        var releaseJson = $$"""{"tag_name":"v1.6.2","assets":[{"name":"CORDON-v1.6.2-win-x64.zip","digest":"sha256:{{wrongHash}}"}]}""";
+        var downloadDir = Path.Combine(_root, "download-bad-target");
+
+        using var handler = new StubHttpMessageHandler(request =>
+        {
+            if (request.RequestUri!.AbsoluteUri.Contains("/releases/tags/", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(releaseJson, System.Text.Encoding.UTF8, "application/json")
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(payload)
+            };
+        });
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            LauncherReleaseDownloadService.DownloadAsync(
+                "https://github.com/ITzSYUK/CORDON/releases/tag/v1.6.2",
+                "v1.6.2",
+                handler,
+                downloadDir,
+                _ => { }));
+
+        Assert.Empty(Directory.EnumerateFileSystemEntries(downloadDir));
+    }
+
+    private sealed class StubHttpMessageHandler(
+        Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken) => Task.FromResult(handler(request));
     }
 
     public void Dispose()

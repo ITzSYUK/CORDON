@@ -70,7 +70,7 @@ public static class Mo2ModListImporter
         var entries = new List<Mo2ModListEntry>();
         foreach (var rawLine in lines)
         {
-            var line = rawLine.Trim().TrimStart('\uFEFF');
+            var line = rawLine.TrimStart('\uFEFF').Trim();
             if (line.Length < 2 || line[0] == '#')
             {
                 continue;
@@ -83,7 +83,7 @@ public static class Mo2ModListImporter
             }
 
             var name = line[1..].Trim();
-            if (name.Length > 0)
+            if (name.Length > 0 && !name.EndsWith("_separator", StringComparison.OrdinalIgnoreCase))
             {
                 entries.Add(new Mo2ModListEntry(name, marker is '+' or '*'));
             }

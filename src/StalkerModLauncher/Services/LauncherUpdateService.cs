@@ -12,7 +12,7 @@ public sealed record LauncherUpdateResult(
     string ReleaseUrl,
     bool IsUpdateAvailable);
 
-public sealed class LauncherUpdateService
+public sealed class LauncherUpdateService : IDisposable
 {
     private const string GitHubRepository = "ITzSYUK/CORDON";
 
@@ -61,6 +61,8 @@ public sealed class LauncherUpdateService
             latest > current);
     }
 
+    public void Dispose() => _httpClient.Dispose();
+
     private static string GetRequiredString(JsonElement root, string propertyName)
     {
         if (!root.TryGetProperty(propertyName, out var property) ||
@@ -86,25 +88,101 @@ public sealed class LauncherUpdateService
         }
     }
 
-    private static Version ParseVersion(string value, string description)
+    internal static SemanticVersion ParseVersion(string value, string description)
     {
-        var normalized = value.Trim().TrimStart('v', 'V');
-        var suffixIndex = normalized.IndexOfAny(['-', '+']);
-        if (suffixIndex >= 0)
+        var trimmed = value.Trim();
+        var withoutPrefix = trimmed.TrimStart('v', 'V');
+        var buildIndex = withoutPrefix.IndexOf('+');
+        if (buildIndex >= 0)
         {
-            normalized = normalized[..suffixIndex];
+            withoutPrefix = withoutPrefix[..buildIndex];
         }
 
-        if (!Version.TryParse(normalized, out var version))
+        var prereleaseIndex = withoutPrefix.IndexOf('-');
+        var corePart = prereleaseIndex >= 0 ? withoutPrefix[..prereleaseIndex] : withoutPrefix;
+        var prereleasePart = prereleaseIndex >= 0 ? withoutPrefix[(prereleaseIndex + 1)..] : string.Empty;
+        if ((prereleaseIndex >= 0 && string.IsNullOrEmpty(prereleasePart)) ||
+            !Version.TryParse(corePart, out var version))
         {
             throw new InvalidDataException(LocalizedText.Format(Strings.Update_InvalidValueFormat, description, value));
         }
 
-        return new Version(
+        var normalizedCore = new Version(
             version.Major,
             version.Minor,
             Math.Max(version.Build, 0),
             Math.Max(version.Revision, 0));
+        var identifiers = string.IsNullOrEmpty(prereleasePart)
+            ? []
+            : prereleasePart.Split('.', StringSplitOptions.None);
+        if (identifiers.Any(string.IsNullOrEmpty))
+        {
+            throw new InvalidDataException(LocalizedText.Format(Strings.Update_InvalidValueFormat, description, value));
+        }
+
+        return new SemanticVersion(normalizedCore, identifiers);
+    }
+
+    internal readonly record struct SemanticVersion(Version Core, string[] PrereleaseIdentifiers)
+        : IComparable<SemanticVersion>
+    {
+        public int CompareTo(SemanticVersion other)
+        {
+            var coreComparison = Core.CompareTo(other.Core);
+            if (coreComparison != 0)
+            {
+                return coreComparison;
+            }
+
+            var hasPre = PrereleaseIdentifiers.Length > 0;
+            var otherHasPre = other.PrereleaseIdentifiers.Length > 0;
+            if (!hasPre && !otherHasPre)
+            {
+                return 0;
+            }
+
+            if (!hasPre)
+            {
+                return 1;
+            }
+
+            if (!otherHasPre)
+            {
+                return -1;
+            }
+
+            var commonLength = Math.Min(PrereleaseIdentifiers.Length, other.PrereleaseIdentifiers.Length);
+            for (var index = 0; index < commonLength; index++)
+            {
+                var left = PrereleaseIdentifiers[index];
+                var right = other.PrereleaseIdentifiers[index];
+                var leftIsNumber = int.TryParse(left, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var leftNumber);
+                var rightIsNumber = int.TryParse(right, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var rightNumber);
+                int comparison;
+                if (leftIsNumber && rightIsNumber)
+                {
+                    comparison = leftNumber.CompareTo(rightNumber);
+                }
+                else if (leftIsNumber || rightIsNumber)
+                {
+                    comparison = leftIsNumber ? -1 : 1;
+                }
+                else
+                {
+                    comparison = string.Compare(left, right, StringComparison.Ordinal);
+                }
+
+                if (comparison != 0)
+                {
+                    return comparison;
+                }
+            }
+
+            return PrereleaseIdentifiers.Length.CompareTo(other.PrereleaseIdentifiers.Length);
+        }
+
+        public static bool operator >(SemanticVersion left, SemanticVersion right) => left.CompareTo(right) > 0;
+        public static bool operator <(SemanticVersion left, SemanticVersion right) => left.CompareTo(right) < 0;
     }
 
     private static string GetApplicationVersion()

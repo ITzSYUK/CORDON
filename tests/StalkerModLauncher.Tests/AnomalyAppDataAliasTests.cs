@@ -133,6 +133,22 @@ public sealed class AnomalyAppDataAliasTests : IDisposable
         Assert.Equal(contents, File.ReadAllText(config));
     }
 
+    [Theory]
+    [InlineData(@"D:\Games\STALKER\appdata", @"\??\D:\Games\STALKER\appdata", @"D:\Games\STALKER\appdata")]
+    [InlineData(@"\\server\share\appdata", @"\??\UNC\server\share\appdata", @"\\server\share\appdata")]
+    [InlineData(@"\\?\D:\Games\STALKER\appdata", @"\??\D:\Games\STALKER\appdata", @"D:\Games\STALKER\appdata")]
+    [InlineData(@"\\?\UNC\server\share\appdata", @"\??\UNC\server\share\appdata", @"\\server\share\appdata")]
+    public void BuildJunctionTargetsHandlesLocalUncAndVerbatimPaths(
+        string target,
+        string expectedSubstitute,
+        string expectedPrint)
+    {
+        var (substitute, print) = AnomalyAppDataAlias.BuildJunctionTargets(target);
+
+        Assert.Equal(expectedSubstitute, substitute);
+        Assert.Equal(expectedPrint, print);
+    }
+
     private (WorkspaceBuilder Builder, ModProfile Profile) CreateProfile()
     {
         var game = Path.Combine(_root, "game");

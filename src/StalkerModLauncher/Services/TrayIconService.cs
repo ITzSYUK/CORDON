@@ -65,16 +65,25 @@ public sealed class TrayIconService : IDisposable
 
     private void NotifyIcon_OnMouseDown(object? sender, Forms.MouseEventArgs e)
     {
-        if (e.Button == Forms.MouseButtons.Left)
+        if (_disposed || e.Button != Forms.MouseButtons.Left)
         {
-            _panelWasVisibleOnMouseDown = System.Windows.Application.Current.Dispatcher.Invoke(
-                () => _panel.IsPanelOpen || _panel.WasRecentlyHidden);
+            return;
         }
+
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        _panelWasVisibleOnMouseDown = dispatcher.CheckAccess()
+            ? _panel.IsPanelOpen || _panel.WasRecentlyHidden
+            : dispatcher.Invoke(() => !_disposed && (_panel.IsPanelOpen || _panel.WasRecentlyHidden));
     }
 
     private void ViewModel_OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(MainViewModel.ShowTrayIcon))
+        if (_disposed || e.PropertyName != nameof(MainViewModel.ShowTrayIcon))
         {
             return;
         }
@@ -89,11 +98,25 @@ public sealed class TrayIconService : IDisposable
 
     private void NotifyIcon_OnMouseClick(object? sender, Forms.MouseEventArgs e)
     {
-        if (e.Button == Forms.MouseButtons.Left)
+        if (_disposed || e.Button != Forms.MouseButtons.Left)
         {
-            var wasVisible = _panelWasVisibleOnMouseDown;
-            System.Windows.Application.Current.Dispatcher.BeginInvoke(() => TogglePanelSafely(wasVisible));
+            return;
         }
+
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        var wasVisible = _panelWasVisibleOnMouseDown;
+        dispatcher.BeginInvoke(() =>
+        {
+            if (!_disposed)
+            {
+                TogglePanelSafely(wasVisible);
+            }
+        });
     }
 
     private void TogglePanelSafely(bool wasVisible)
@@ -169,6 +192,9 @@ public sealed class TrayIconService : IDisposable
 
         _disposed = true;
         _viewModel.PropertyChanged -= ViewModel_OnPropertyChanged;
+        _notifyIcon.MouseDown -= NotifyIcon_OnMouseDown;
+        _notifyIcon.MouseClick -= NotifyIcon_OnMouseClick;
+        _notifyIcon.BalloonTipClicked -= NotifyIcon_OnBalloonTipClicked;
         _panel.ClosePanel();
         _notifyIcon.Visible = false;
         _notifyIcon.ContextMenuStrip?.Dispose();

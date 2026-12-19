@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using StalkerModLauncher.Resources;
 using StalkerModLauncher.Models;
 
@@ -55,8 +56,9 @@ public static class LaunchExecutableDetector
         }
 
         var candidates = new List<Candidate>();
-        foreach (var root in availableRoots)
+        for (var sourceIndex = 0; sourceIndex < availableRoots.Length; sourceIndex++)
         {
+            var root = availableRoots[sourceIndex];
             foreach (var file in EnumerateExecutables(root.RootPath, cancellationToken))
             {
                 var relative = Normalize(Path.GetRelativePath(root.RootPath, file));
@@ -66,7 +68,7 @@ public static class LaunchExecutableDetector
                 }
 
                 var score = GetExecutableScore(relative, normalizedRequested, out var reason);
-                candidates.Add(new Candidate(file, relative, root.DisplayName, root.Order, score, reason));
+                candidates.Add(new Candidate(file, relative, root.DisplayName, root.Order, sourceIndex, score, reason));
             }
         }
 
@@ -78,6 +80,7 @@ public static class LaunchExecutableDetector
         var best = candidates
             .OrderBy(candidate => GetCandidateTier(candidate.Score))
             .ThenByDescending(candidate => candidate.SourceOrder)
+            .ThenByDescending(candidate => candidate.SourceIndex)
             .ThenBy(candidate => candidate.Score)
             .ThenBy(candidate => candidate.RelativePath, StringComparer.OrdinalIgnoreCase)
             .First();
@@ -99,8 +102,9 @@ public static class LaunchExecutableDetector
     private static int GetCandidateTier(int score) => score switch
     {
         0 => 0,
-        < 100 => 1,
-        _ => 2
+        < 30 => 1,
+        < 100 => 2,
+        _ => 3
     };
 
     private static IEnumerable<string> EnumerateExecutables(string root, CancellationToken cancellationToken)
@@ -166,17 +170,24 @@ public static class LaunchExecutableDetector
         }
 
         if (fileName.Equals("xr_3da.exe", StringComparison.OrdinalIgnoreCase) ||
-            fileName.Equals("XR_3DA.exe", StringComparison.OrdinalIgnoreCase))
+            fileName.Equals("XR_3DA.exe", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("xrEngine.exe", StringComparison.OrdinalIgnoreCase))
         {
             reason = Strings.Executable_XrayBinary;
             return 20;
+        }
+
+        if (Regex.IsMatch(fileName, @"^AnomalyDX\d+.*\.exe$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        {
+            reason = Strings.Executable_AnomalyLikeName;
+            return 22;
         }
 
         if (fileName.Contains("xrEngine", StringComparison.OrdinalIgnoreCase) ||
             fileName.Contains("OGSR", StringComparison.OrdinalIgnoreCase))
         {
             reason = Strings.Executable_XrayLikeName;
-            return 25;
+            return 30;
         }
 
         if (fileName.StartsWith("Anomaly", StringComparison.OrdinalIgnoreCase))
@@ -224,6 +235,7 @@ public static class LaunchExecutableDetector
         string RelativePath,
         string SourceName,
         int SourceOrder,
+        int SourceIndex,
         int Score,
         string Reason);
 }

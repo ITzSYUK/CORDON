@@ -142,24 +142,26 @@ public static class Mo2ImportService
         var selectedProfileDirectory = FindSelectedProfileDirectory(selectedDirectory, selectedModList);
         var rootPath = FindMo2Root(selectedDirectory, selectedProfileDirectory);
         var iniPath = FindIniPath(rootPath, selectedDirectory);
-        var ini = iniPath is null ? new Dictionary<string, string>() : ReadIni(iniPath);
-        var basePath = ResolveConfiguredPath(GetValue(ini, "base_directory"), rootPath, rootPath);
+        var ini = iniPath is null
+            ? new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
+            : ReadIni(iniPath);
+        var basePath = ResolveConfiguredPath(GetSettingValue(ini, "base_directory"), rootPath, rootPath);
         var profilesPath = selectedProfileDirectory is not null
             ? Path.GetDirectoryName(selectedProfileDirectory)!
             : ResolveConfiguredPath(
-                GetValue(ini, "profiles_directory", "profile_directory", @"paths\profiles"),
+                GetSettingValue(ini, "profiles_directory", "profile_directory", @"paths\profiles"),
                 basePath,
                 Path.Combine(rootPath, "profiles"));
         var modsPath = ResolveConfiguredPath(
-            GetValue(ini, "mods_directory", "mod_directory", "mods", @"paths\mods"),
+            GetSettingValue(ini, "mods_directory", "mod_directory", "mods", @"paths\mods"),
             basePath,
             Path.Combine(rootPath, "mods"));
         var overwritePath = ResolveConfiguredPath(
-            GetValue(ini, "overwrite_directory", "overwrite", @"paths\overwrite"),
+            GetSettingValue(ini, "overwrite_directory", "overwrite", @"paths\overwrite"),
             basePath,
             Path.Combine(rootPath, "overwrite"));
         var gamePath = ResolveConfiguredPath(
-            GetValue(ini, "gamepath", "game_path", "game_directory"),
+            GetGeneralValue(ini, "gamepath", "game_path", "game_directory"),
             basePath,
             string.Empty);
 
@@ -169,7 +171,7 @@ public static class Mo2ImportService
             throw new InvalidDataException(Strings.Mo2Service_NoProfiles);
         }
 
-        var selectedProfileName = DecodeIniValue(GetValue(ini, "selected_profile"));
+        var selectedProfileName = DecodeIniValue(GetGeneralValue(ini, "selected_profile"));
         var selectedProfile = profiles.FirstOrDefault(profile =>
                                   selectedProfileDirectory is not null &&
                                   FileSystemSafety.IsSameDirectory(profile.DirectoryPath, selectedProfileDirectory))
@@ -200,14 +202,15 @@ public static class Mo2ImportService
         }
 
         var modDirectories = ReadModDirectories(modsPath);
+        var modIndex = BuildModDirectoryIndex(modDirectories);
         var entriesInMo2Order = new List<PendingEntry>();
         var entriesWaitingForSeparator = new List<PendingEntry>();
         var separatorCount = 0;
 
         foreach (var entry in ParseModList(File.ReadLines(profile.ModListPath)))
         {
-            var candidates = FindCandidates(entry.Name, modDirectories);
-            if (IsSeparator(entry.Name, candidates))
+            var candidates = modIndex.FindCandidates(entry.Name);
+            if (modIndex.IsSeparator(entry.Name, candidates))
             {
                 var groupName = CleanSeparatorName(entry.Name);
                 entriesInMo2Order.AddRange(entriesWaitingForSeparator.Select(
@@ -389,14 +392,32 @@ public static class Mo2ImportService
         return profiles;
     }
 
-    private static Dictionary<string, string> ReadIni(string path)
+    private static Dictionary<string, Dictionary<string, string>> ReadIni(string path)
     {
-        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var sections = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+        var currentSection = string.Empty;
+        sections[currentSection] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var rawLine in File.ReadLines(path))
         {
-            var line = rawLine.Trim().TrimStart('\uFEFF');
-            if (line.Length == 0 || line[0] is ';' or '#' or '[')
+            var line = rawLine.TrimStart('\uFEFF').Trim();
+            if (line.Length == 0 || line[0] is ';' or '#')
             {
+                continue;
+            }
+
+            if (line[0] == '[')
+            {
+                var closing = line.IndexOf(']');
+                if (closing > 0)
+                {
+                    currentSection = line[1..closing].Trim();
+                    if (!sections.ContainsKey(currentSection))
+                    {
+                        sections[currentSection] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    }
+                }
+
                 continue;
             }
 
@@ -406,19 +427,40 @@ public static class Mo2ImportService
                 continue;
             }
 
-            values[line[..separator].Trim()] = line[(separator + 1)..].Trim();
+            sections[currentSection][line[..separator].Trim()] = line[(separator + 1)..].Trim();
         }
 
-        return values;
+        return sections;
     }
 
-    private static string GetValue(Dictionary<string, string> values, params string[] keys)
+    private static string GetSettingValue(
+        Dictionary<string, Dictionary<string, string>> sections,
+        params string[] keys) =>
+        GetValue(sections, ["Settings", "General", string.Empty], keys);
+
+    private static string GetGeneralValue(
+        Dictionary<string, Dictionary<string, string>> sections,
+        params string[] keys) =>
+        GetValue(sections, ["General", "Settings", string.Empty], keys);
+
+    private static string GetValue(
+        Dictionary<string, Dictionary<string, string>> sections,
+        string[] sectionPriority,
+        string[] keys)
     {
-        foreach (var key in keys)
+        foreach (var sectionName in sectionPriority)
         {
-            if (values.TryGetValue(key, out var value))
+            if (!sections.TryGetValue(sectionName, out var values))
             {
-                return value;
+                continue;
+            }
+
+            foreach (var key in keys)
+            {
+                if (values.TryGetValue(key, out var value))
+                {
+                    return value;
+                }
             }
         }
 
@@ -439,7 +481,7 @@ public static class Mo2ImportService
 
     private static string ResolveConfiguredPath(string value, string basePath, string fallback)
     {
-        var decoded = Environment.ExpandEnvironmentVariables(DecodeIniValue(value));
+        var decoded = DecodeIniValue(value);
         if (string.IsNullOrWhiteSpace(decoded))
         {
             return string.IsNullOrWhiteSpace(fallback) ? string.Empty : Path.GetFullPath(fallback);
@@ -447,8 +489,14 @@ public static class Mo2ImportService
 
         decoded = decoded
             .Replace("%BASE_DIR%", basePath, StringComparison.OrdinalIgnoreCase)
-            .Replace("{BASE_DIR}", basePath, StringComparison.OrdinalIgnoreCase)
+            .Replace("{BASE_DIR}", basePath, StringComparison.OrdinalIgnoreCase);
+        decoded = Environment.ExpandEnvironmentVariables(decoded)
             .Replace('/', Path.DirectorySeparatorChar);
+        if (string.IsNullOrWhiteSpace(decoded))
+        {
+            return string.IsNullOrWhiteSpace(fallback) ? string.Empty : Path.GetFullPath(fallback);
+        }
+
         return Path.GetFullPath(Path.IsPathRooted(decoded) ? decoded : Path.Combine(basePath, decoded));
     }
 
@@ -460,69 +508,123 @@ public static class Mo2ImportService
         }
 
         return Directory.EnumerateDirectories(modsPath)
-            .Select(path => new ModDirectory(
-                Path.GetFullPath(path),
-                Path.GetFileName(Path.TrimEndingDirectorySeparator(path)),
-                ReadMetaName(path),
-                IsMetaSeparator(path)))
+            .Select(path =>
+            {
+                var (metaName, isSeparator) = ReadMetaInfo(path);
+                return new ModDirectory(
+                    Path.GetFullPath(path),
+                    Path.GetFileName(Path.TrimEndingDirectorySeparator(path)),
+                    metaName,
+                    isSeparator);
+            })
             .ToArray();
     }
 
-    private static string[] FindCandidates(string name, ModDirectory[] directories)
+    private static ModDirectoryIndex BuildModDirectoryIndex(ModDirectory[] directories)
     {
-        var exact = directories
-            .Where(directory => directory.FolderName.Equals(name, StringComparison.OrdinalIgnoreCase))
-            .Select(directory => directory.Path)
-            .ToArray();
-        if (exact.Length > 0)
+        var exactByFolder = new Dictionary<string, List<string>>(directories.Length, StringComparer.OrdinalIgnoreCase);
+        var normalizedLookup = new Dictionary<string, HashSet<string>>(directories.Length * 2, StringComparer.Ordinal);
+        var separatorByPath = new Dictionary<string, bool>(directories.Length, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var directory in directories)
         {
-            return exact;
+            if (!exactByFolder.TryGetValue(directory.FolderName, out var exactList))
+            {
+                exactList = [];
+                exactByFolder.Add(directory.FolderName, exactList);
+            }
+
+            exactList.Add(directory.Path);
+            separatorByPath[directory.Path] = directory.IsSeparator;
+
+            AddNormalized(normalizedLookup, NormalizeName(directory.FolderName), directory.Path);
+            if (!string.IsNullOrEmpty(directory.MetaName))
+            {
+                AddNormalized(normalizedLookup, NormalizeName(directory.MetaName), directory.Path);
+            }
         }
 
-        var normalized = NormalizeName(name);
-        return directories
-            .Where(directory => NormalizeName(directory.FolderName) == normalized ||
-                                NormalizeName(directory.MetaName) == normalized)
-            .Select(directory => directory.Path)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+        return new ModDirectoryIndex(exactByFolder, normalizedLookup, separatorByPath);
+
+        static void AddNormalized(Dictionary<string, HashSet<string>> lookup, string normalizedKey, string path)
+        {
+            if (!lookup.TryGetValue(normalizedKey, out var set))
+            {
+                set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                lookup.Add(normalizedKey, set);
+            }
+
+            set.Add(path);
+        }
     }
 
-    private static bool IsSeparator(string name, string[] candidates)
+    private sealed class ModDirectoryIndex(
+        Dictionary<string, List<string>> exactByFolder,
+        Dictionary<string, HashSet<string>> normalizedLookup,
+        Dictionary<string, bool> separatorByPath)
     {
-        if (name.EndsWith("_separator", StringComparison.OrdinalIgnoreCase))
+        public string[] FindCandidates(string name)
         {
-            return true;
+            if (exactByFolder.TryGetValue(name, out var exact))
+            {
+                return [.. exact];
+            }
+
+            return normalizedLookup.TryGetValue(NormalizeName(name), out var matches)
+                ? [.. matches]
+                : [];
         }
 
-        return candidates.Length == 1 && IsMetaSeparator(candidates[0]);
+        public bool IsSeparator(string name, string[] candidates)
+        {
+            if (name.EndsWith("_separator", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return candidates.Length == 1 &&
+                   separatorByPath.TryGetValue(candidates[0], out var isSeparator) &&
+                   isSeparator;
+        }
     }
 
-    private static bool IsMetaSeparator(string directory)
-    {
-        var metaPath = Path.Combine(directory, "meta.ini");
-        return File.Exists(metaPath) && File.ReadLines(metaPath).Any(line =>
-            line.Trim().Equals("separator=true", StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static string ReadMetaName(string directory)
+    private static (string MetaName, bool IsSeparator) ReadMetaInfo(string directory)
     {
         var metaPath = Path.Combine(directory, "meta.ini");
         if (!File.Exists(metaPath))
         {
-            return string.Empty;
+            return (string.Empty, false);
         }
 
-        foreach (var line in File.ReadLines(metaPath))
+        var metaName = string.Empty;
+        var isSeparator = false;
+        try
         {
-            var separator = line.IndexOf('=');
-            if (separator > 0 && line[..separator].Trim().Equals("name", StringComparison.OrdinalIgnoreCase))
+            foreach (var rawLine in File.ReadLines(metaPath))
             {
-                return DecodeIniValue(line[(separator + 1)..]);
+                var trimmed = rawLine.Trim();
+                if (trimmed.Equals("separator=true", StringComparison.OrdinalIgnoreCase))
+                {
+                    isSeparator = true;
+                    continue;
+                }
+
+                if (string.IsNullOrEmpty(metaName))
+                {
+                    var separator = rawLine.IndexOf('=');
+                    if (separator > 0 && rawLine[..separator].Trim().Equals("name", StringComparison.OrdinalIgnoreCase))
+                    {
+                        metaName = DecodeIniValue(rawLine[(separator + 1)..]);
+                    }
+                }
             }
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return (string.Empty, false);
+        }
 
-        return string.Empty;
+        return (metaName, isSeparator);
     }
 
     private static string NormalizeName(string value) =>
@@ -541,7 +643,7 @@ public static class Mo2ImportService
         var result = new List<ModListEntry>();
         foreach (var rawLine in lines)
         {
-            var line = rawLine.Trim().TrimStart('\uFEFF');
+            var line = rawLine.TrimStart('\uFEFF').Trim();
             if (line.Length < 2 || line[0] == '#')
             {
                 continue;

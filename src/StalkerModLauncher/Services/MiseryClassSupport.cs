@@ -40,7 +40,7 @@ internal static class MiseryClassSupport
             cancellationToken.ThrowIfCancellationRequested();
             var classRoot = Path.Combine("gamedata", "class_diversity", className);
             var classDataRoot = Path.Combine(classRoot, "gamedata");
-            var candidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var candidates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var layer in layerPlan.SourceLayers)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -53,10 +53,17 @@ internal static class MiseryClassSupport
                         continue;
                     }
 
+                    var excludedSet = FileLayerPlan.CreateExcludedSet(layer);
                     foreach (var file in Directory.EnumerateFiles(sourceRoot, "*", SafeEnumerationOptions))
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        candidates.Add(Path.GetRelativePath(layer.RootPath, file));
+                        var relative = Path.GetRelativePath(layer.RootPath, file);
+                        if (excludedSet is not null && excludedSet.Contains(FileSystemSafety.NormalizeRelativePath(relative)))
+                        {
+                            continue;
+                        }
+
+                        candidates[relative] = file;
                     }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -66,19 +73,13 @@ internal static class MiseryClassSupport
             }
 
             var hasEffectiveFile = false;
-            foreach (var candidate in candidates)
+            foreach (var (candidate, fullPath) in candidates)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var source = layerPlan.FindFinalFile(candidate);
-                if (source is null)
-                {
-                    continue;
-                }
-
                 try
                 {
-                    if ((File.GetAttributes(source.FullPath) & FileAttributes.ReparsePoint) != 0 ||
-                        WorkspaceBuilder.HasDirectoryLinks(Path.GetDirectoryName(source.FullPath)!))
+                    if (FileSystemSafety.IsLinkReparsePoint(fullPath) ||
+                        WorkspaceBuilder.HasDirectoryLinks(Path.GetDirectoryName(fullPath)!))
                     {
                         continue;
                     }

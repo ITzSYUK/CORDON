@@ -256,4 +256,41 @@ public sealed class ModProfile : ObservableObject, IJsonOnDeserializing
         get => _collapsedModGroups;
         set => SetProperty(ref _collapsedModGroups, value ?? []);
     }
+
+    internal ModProfile CreateInspectionSnapshot() => new()
+    {
+        Id = Id,
+        Name = Name,
+        Description = Description,
+        Badge = Badge,
+        IsEnabled = IsEnabled,
+        IsDiscordStatusEnabled = IsDiscordStatusEnabled,
+        IsStandalone = IsStandalone,
+        UseBaseGameData = UseBaseGameData,
+        LaunchBackendKind = LaunchBackendKind,
+        LaunchArguments = LaunchArguments,
+        ExecutableRelativePath = ExecutableRelativePath,
+        ExecutableSourcePath = ExecutableSourcePath,
+        FsgameSourcePath = FsgameSourcePath,
+        UsvfsExecutableOverrideRelativePath = UsvfsExecutableOverrideRelativePath,
+        TotalPlaytimeSeconds = TotalPlaytimeSeconds,
+        LastPlayedAt = LastPlayedAt,
+        WorkspacePath = WorkspacePath,
+        WorkingDirectoryRelative = WorkingDirectoryRelative,
+        GameInstallPath = GameInstallPath,
+        Mo2OverwritePath = Mo2OverwritePath,
+        ModInstallPath = ModInstallPath,
+        SettingsLoadError = SettingsLoadError,
+        CollapsedModGroups = [.. CollapsedModGroups],
+        Mods = new(Mods.Select(mod => new ModEntry
+        {
+            Id = mod.Id,
+            Name = mod.Name,
+            SourcePath = mod.SourcePath,
+            GroupName = mod.GroupName,
+            IsEnabled = mod.IsEnabled,
+            Order = mod.Order,
+            ExcludedFiles = [.. mod.ExcludedFiles]
+        }))
+    };
 }

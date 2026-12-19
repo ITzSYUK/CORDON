@@ -24,7 +24,8 @@ public partial class StorageMigrationView : System.Windows.Controls.UserControl,
     public bool IsTransferring => _isTransferring;
     public event EventHandler<bool>? Completed;
 
-    private async void ProfilesOnly_OnClick(object sender, RoutedEventArgs e) => await TransferAsync();
+    private async void ProfilesOnly_OnClick(object sender, RoutedEventArgs e) =>
+        await App.RunSafelyAsync(TransferAsync);
 
     private async Task TransferAsync()
     {

@@ -11,6 +11,7 @@ internal sealed class UsvfsLogCollector : IDisposable
     private readonly ManualResetEventSlim _stop = new(false);
     private readonly Thread _thread;
     private long _logFileBytes;
+    private int _pollingStopped;
     private int _disposed;
 
     public UsvfsLogCollector(IUsvfsNativeApi nativeApi, string logPath)
@@ -26,6 +27,17 @@ internal sealed class UsvfsLogCollector : IDisposable
         _thread.Start();
     }
 
+    public void StopPolling()
+    {
+        if (Interlocked.Exchange(ref _pollingStopped, 1) != 0)
+        {
+            return;
+        }
+
+        _stop.Set();
+        _thread.Join(TimeSpan.FromSeconds(5));
+    }
+
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
@@ -33,9 +45,31 @@ internal sealed class UsvfsLogCollector : IDisposable
             return;
         }
 
-        _stop.Set();
-        _thread.Join(TimeSpan.FromSeconds(2));
-        _stop.Dispose();
+        StopPolling();
+        try
+        {
+            using var writer = OpenWriter();
+            var activeWriter = writer;
+            try
+            {
+                Drain(ref activeWriter);
+            }
+            finally
+            {
+                if (!ReferenceEquals(activeWriter, writer))
+                {
+                    activeWriter.Dispose();
+                }
+            }
+        }
+        catch
+        {
+            // USVFS diagnostics are best-effort and must never fail session disposal.
+        }
+        finally
+        {
+            _stop.Dispose();
+        }
     }
 
     private void Collect()
@@ -46,14 +80,11 @@ internal sealed class UsvfsLogCollector : IDisposable
             writer = OpenWriter();
             var pollDelayMilliseconds = 0;
 
-            do
+            while (!_stop.Wait(pollDelayMilliseconds))
             {
                 var messagesRead = Drain(ref writer);
                 pollDelayMilliseconds = messagesRead > 0 ? 0 : Math.Min(100, pollDelayMilliseconds + 25);
             }
-            while (!_stop.Wait(pollDelayMilliseconds));
-
-            Drain(ref writer);
         }
         catch
         {
@@ -83,8 +114,7 @@ internal sealed class UsvfsLogCollector : IDisposable
                 if (_logFileBytes + lineBytes > MaxLogFileBytes)
                 {
                     writer.Dispose();
-                    RotateLogFile(_logPath);
-                    writer = OpenWriter();
+                    writer = ReopenAfterRotation(_logPath);
                 }
 
                 writer.WriteLine(line);
@@ -105,6 +135,12 @@ internal sealed class UsvfsLogCollector : IDisposable
         return writer;
     }
 
+    private StreamWriter ReopenAfterRotation(string logPath)
+    {
+        TryRotateLogFile(logPath);
+        return OpenWriter();
+    }
+
     private static void PrepareLogFile(string logPath)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
@@ -113,14 +149,28 @@ internal sealed class UsvfsLogCollector : IDisposable
             return;
         }
 
-        RotateLogFile(logPath);
+        TryRotateLogFile(logPath);
     }
 
-    private static void RotateLogFile(string logPath)
+    private static void TryRotateLogFile(string logPath)
     {
         var oldLogPath = Path.Combine(
             Path.GetDirectoryName(logPath)!,
             Path.GetFileNameWithoutExtension(logPath) + ".old" + Path.GetExtension(logPath));
-        File.Move(logPath, oldLogPath, overwrite: true);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            try
+            {
+                File.Move(logPath, oldLogPath, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt == 0)
+                {
+                    Thread.Sleep(15);
+                }
+            }
+        }
     }
 }

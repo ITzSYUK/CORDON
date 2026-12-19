@@ -160,6 +160,11 @@ public partial class PdaMainView : UserControl
         };
         slide.Completed += (_, _) =>
         {
+            if (_isDrawerOpen)
+            {
+                return;
+            }
+
             ProfileDrawer.Visibility = Visibility.Collapsed;
             DrawerDim.Visibility = Visibility.Collapsed;
         };
@@ -170,7 +175,8 @@ public partial class PdaMainView : UserControl
 
     private void DisposeCurrentPage()
     {
-        _pageLifetime?.Dispose();
+        var lifetime = _pageLifetime;
         _pageLifetime = null;
+        lifetime?.Dispose();
     }
 }

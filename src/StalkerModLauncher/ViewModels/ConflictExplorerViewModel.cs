@@ -15,11 +15,13 @@ public sealed class ConflictExplorerViewModel : ObservableObject, IDisposable
     private readonly Func<Task> _persistAsync;
     private readonly Action _changed;
     private CancellationTokenSource? _refreshCancellation;
+    private CancellationTokenSource? _searchDebounceCancellation;
     private ModEntry? _selectedMod;
     private string _searchText = string.Empty;
     private FinalFileFilter _finalFileFilter;
     private string _summary = Strings.Conflict_Analyzing;
     private bool _isBusy;
+    private bool _isDisposed;
     private int _selectedTabIndex;
     private IReadOnlyList<ConflictFileEntry> _winningFiles = [];
     private IReadOnlyList<ConflictFileEntry> _losingFiles = [];
@@ -113,7 +115,7 @@ public sealed class ConflictExplorerViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _searchText, value))
             {
-                ApplyFinalFileFilter();
+                ScheduleFinalFileFilter();
             }
         }
     }
@@ -186,15 +188,30 @@ public sealed class ConflictExplorerViewModel : ObservableObject, IDisposable
 
     public async Task RefreshAsync()
     {
-        if (_refreshCancellation is not null)
+        if (_isDisposed)
         {
-            await _refreshCancellation.CancelAsync();
+            return;
         }
 
-        _refreshCancellation?.Dispose();
         var cancellation = new CancellationTokenSource();
-        _refreshCancellation = cancellation;
+        var previous = Interlocked.Exchange(ref _refreshCancellation, cancellation);
         var cancellationToken = cancellation.Token;
+        if (previous is not null)
+        {
+            try
+            {
+                await previous.CancelAsync();
+            }
+            finally
+            {
+                previous.Dispose();
+            }
+        }
+
+        if (_isDisposed || _refreshCancellation != cancellation || cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
 
         try
         {
@@ -203,14 +220,18 @@ public sealed class ConflictExplorerViewModel : ObservableObject, IDisposable
             var workspace = string.IsNullOrWhiteSpace(_profile.WorkspacePath)
                 ? Path.Combine(AppPaths.Current.TempDirectory, "analysis", _profile.Id)
                 : _profile.WorkspacePath;
-            var plan = FileLayerPlan.CreateForFileAnalysis(_profile.GameInstallPath, _profile, workspace);
-            var executable = ProfileLaunchPlanResolver.ResolveLayeredExecutable(_profile, plan, cancellationToken);
-            var finalTreeTask = FileLayerExplorerService.BuildFinalTreeAsync(plan, workspace, executable, cancellationToken);
+            var profileSnapshot = _profile.CreateInspectionSnapshot();
+            var finalTreeTask = Task.Run(() =>
+            {
+                var plan = FileLayerPlan.CreateForFileAnalysis(profileSnapshot.GameInstallPath, profileSnapshot, workspace);
+                var executable = ProfileLaunchPlanResolver.ResolveLayeredExecutable(profileSnapshot, plan, cancellationToken);
+                return FileLayerExplorerService.BuildFinalTreeAsync(plan, workspace, executable, cancellationToken);
+            }, cancellationToken);
             var conflictTask = AnalyzeSelectedModAsync(cancellationToken);
             await Task.WhenAll(finalTreeTask, conflictTask);
 
             cancellationToken.ThrowIfCancellationRequested();
-            if (_refreshCancellation != cancellation) return;
+            if (_isDisposed || _refreshCancellation != cancellation) return;
             FinalFiles = await finalTreeTask;
 
             PopulateModFiles(await conflictTask);
@@ -222,12 +243,12 @@ public sealed class ConflictExplorerViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            if (_refreshCancellation == cancellation)
+            if (!_isDisposed && _refreshCancellation == cancellation)
                 Summary = LocalizedText.Format(Strings.Conflict_AnalysisFailedFormat, ex.Message);
         }
         finally
         {
-            if (_refreshCancellation == cancellation)
+            if (!_isDisposed && _refreshCancellation == cancellation)
                 IsBusy = false;
         }
     }
@@ -275,9 +296,14 @@ public sealed class ConflictExplorerViewModel : ObservableObject, IDisposable
 
         var conflicts = analysis.State?.Files.ToDictionary(file => file.RelativePath, StringComparer.OrdinalIgnoreCase)
             ?? new Dictionary<string, ModConflictFileState>(StringComparer.OrdinalIgnoreCase);
+        var excludedFiles = analysis.Mod.ExcludedFiles.Count > 0
+            ? analysis.Mod.ExcludedFiles
+                .Select(FileSystemSafety.NormalizeRelativePath)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : null;
         foreach (var relativePath in analysis.Files)
         {
-            var isExcluded = analysis.Mod.ExcludedFiles.Contains(relativePath, StringComparer.OrdinalIgnoreCase);
+            var isExcluded = excludedFiles is not null && excludedFiles.Contains(FileSystemSafety.NormalizeRelativePath(relativePath));
             if (!conflicts.TryGetValue(relativePath, out var conflict))
             {
                 unique.Add(new ConflictFileEntry(relativePath, Strings.Conflict_UniqueFile, "—", false, isExcluded));
@@ -349,28 +375,95 @@ public sealed class ConflictExplorerViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void ScheduleFinalFileFilter()
+    {
+        if (FinalFiles.Count <= 2000)
+        {
+            ApplyFinalFileFilter();
+            return;
+        }
+
+        _ = DebounceFinalFileFilterAsync();
+    }
+
+    private async Task DebounceFinalFileFilterAsync()
+    {
+        var cancellation = new CancellationTokenSource();
+        var previous = Interlocked.Exchange(ref _searchDebounceCancellation, cancellation);
+        previous?.Cancel();
+        previous?.Dispose();
+        try
+        {
+            await Task.Delay(120, cancellation.Token);
+            var files = FinalFiles;
+            var search = SearchText.Trim();
+            var filter = SelectedFinalFileFilter;
+            var visible = await Task.Run(() => FilterFinalFiles(files, search, filter, cancellation.Token), cancellation.Token);
+            if (!_isDisposed && _searchDebounceCancellation == cancellation && !cancellation.IsCancellationRequested)
+            {
+                VisibleFinalFiles = visible;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
     private void ApplyFinalFileFilter()
     {
-        var search = SearchText.Trim();
-        var files = FinalFiles.Where(file =>
-            (search.Length == 0 ||
-             file.RelativePath.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-             file.FinalProvider.Contains(search, StringComparison.OrdinalIgnoreCase)) &&
-            SelectedFinalFileFilter switch
+        var previous = Interlocked.Exchange(ref _searchDebounceCancellation, null);
+        previous?.Cancel();
+        previous?.Dispose();
+        VisibleFinalFiles = FilterFinalFiles(FinalFiles, SearchText.Trim(), SelectedFinalFileFilter, CancellationToken.None);
+    }
+
+    private static FinalFileEntry[] FilterFinalFiles(
+        IReadOnlyList<FinalFileEntry> finalFiles,
+        string search,
+        FinalFileFilter selectedFilter,
+        CancellationToken cancellationToken)
+    {
+        var matches = new List<FinalFileEntry>();
+        foreach (var file in finalFiles)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (search.Length > 0 &&
+                !file.RelativePath.Contains(search, StringComparison.OrdinalIgnoreCase) &&
+                !file.FinalProvider.Contains(search, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var include = selectedFilter switch
             {
                 FinalFileFilter.Conflicts => file.HasConflict,
                 FinalFileFilter.Binaries => file.IsBinary,
                 FinalFileFilter.Configuration => file.IsConfiguration,
                 _ => true
-            });
+            };
+            if (include)
+            {
+                matches.Add(file);
+            }
+        }
 
-        VisibleFinalFiles = files.ToArray();
+        return matches.ToArray();
     }
 
     public void Dispose()
     {
-        _refreshCancellation?.Cancel();
-        _refreshCancellation?.Dispose();
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        _isDisposed = true;
+        var debounce = Interlocked.Exchange(ref _searchDebounceCancellation, null);
+        debounce?.Cancel();
+        debounce?.Dispose();
+        var cancellation = Interlocked.Exchange(ref _refreshCancellation, null);
+        cancellation?.Cancel();
+        cancellation?.Dispose();
     }
 
     private static EnumerationOptions SafeEnumerationOptions { get; } = new()

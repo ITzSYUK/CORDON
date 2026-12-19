@@ -10,6 +10,7 @@ namespace StalkerModLauncher.ViewModels;
 public sealed partial class MainViewModel
 {
     private readonly HashSet<ModProfile> _profilesAddingMods = new(ReferenceEqualityComparer.Instance);
+    private bool _isAddingDroppedMods;
 
     private void AddMods(ModProfile profile, IEnumerable<(string Path, string? Name)> sources)
     {
@@ -43,7 +44,8 @@ public sealed partial class MainViewModel
 
     internal async Task AddDroppedModsAsync(IEnumerable<string> paths)
     {
-        if (IsBuilding || !CanEditSelectedProfile || SelectedProfile is not { } profile) return;
+        if (_disposed || _isAddingDroppedMods || IsBuilding || !CanEditSelectedProfile || SelectedProfile is not { } profile) return;
+        _isAddingDroppedMods = true;
         var pending = new List<(string Path, string? Name)>();
         var existingPaths = GetModPaths(profile);
         void FlushPending()
@@ -56,7 +58,12 @@ public sealed partial class MainViewModel
         {
             foreach (var path in paths.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                if (!ReferenceEquals(SelectedProfile, profile) || profile.IsStandalone && profile.Mods.Count >= 1) break;
+                if (_disposed || !Profiles.Contains(profile) || !ReferenceEquals(SelectedProfile, profile) ||
+                    profile.IsStandalone && profile.Mods.Count >= 1)
+                {
+                    break;
+                }
+
                 var normalized = NormalizeModPath(path);
                 if (normalized is not null && existingPaths.Contains(normalized)) continue;
                 if (FomodDetector.TryLocate(path) is not null)
@@ -72,15 +79,26 @@ public sealed partial class MainViewModel
                     if (normalized is not null) existingPaths.Add(normalized);
                 }
             }
-            FlushPending();
-            RefreshValidation();
-            _ = SaveAsync();
+            if (!_disposed && Profiles.Contains(profile))
+            {
+                FlushPending();
+                RefreshValidation();
+                _ = SaveAsync();
+            }
         }
         catch (Exception ex)
         {
-            FlushPending();
+            if (!_disposed && Profiles.Contains(profile))
+            {
+                FlushPending();
+            }
+
             Log(LocalizedText.Format(Strings.Log_ArchiveFailedFormat, ex.Message), LauncherLogLevel.ErrorsOnly);
             _dialogService.ShowError(Strings.Mod_InstallFailed, ex.Message);
+        }
+        finally
+        {
+            _isAddingDroppedMods = false;
         }
     }
 
@@ -450,7 +468,7 @@ public sealed partial class MainViewModel
 
     private async Task ScanForModsAsync()
     {
-        if (!CanEditSelectedProfile || SelectedProfile is null)
+        if (!CanEditSelectedProfile || SelectedProfile is not { IsStandalone: false } targetProfile)
         {
             return;
         }
@@ -506,10 +524,19 @@ public sealed partial class MainViewModel
                     return;
                 }
 
-                var profile = SelectedProfile;
-                var previousCount = profile.Mods.Count;
-                AddMods(profile, selected.Select(mod => (mod.Path, (string?)mod.Name)));
-                var added = profile.Mods.Count - previousCount;
+                if (_disposed ||
+                    !Profiles.Contains(targetProfile) ||
+                    targetProfile.IsStandalone ||
+                    targetProfile.IsRunning ||
+                    targetProfile.IsPreparing ||
+                    targetProfile.SettingsLoadError.Length > 0)
+                {
+                    return;
+                }
+
+                var previousCount = targetProfile.Mods.Count;
+                AddMods(targetProfile, selected.Select(mod => (mod.Path, (string?)mod.Name)));
+                var added = targetProfile.Mods.Count - previousCount;
 
                 RefreshValidation();
                 _ = SaveAsync();

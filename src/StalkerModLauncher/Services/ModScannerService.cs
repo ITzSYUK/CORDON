@@ -48,7 +48,7 @@ public static class ModScannerService
         string fullPath;
         try
         {
-            fullPath = Path.GetFullPath(directoryPath);
+            fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directoryPath));
         }
         catch
         {
@@ -67,7 +67,7 @@ public static class ModScannerService
             {
                 result.Add(new DiscoveredMod
                 {
-                    Name = Path.GetFileName(fullPath),
+                    Name = Path.GetFileName(fullPath) is { Length: > 0 } dirName ? dirName : fullPath,
                     Path = fullPath,
                     DetectedBy = string.Join(", ", detectedBy)
                 });
@@ -161,10 +161,7 @@ public static class ModScannerService
 
     private static bool IsXRayArchive(string path)
     {
-        var extension = Path.GetExtension(path);
-        return extension.Length >= 3 &&
-               extension.StartsWith(".db", StringComparison.OrdinalIgnoreCase) &&
-               extension[3..].All(char.IsLetterOrDigit);
+        return ModArchiveInstaller.IsDatabaseArchive(path);
     }
 
     private static EnumerationOptions SafeEnumerationOptions { get; } = new()

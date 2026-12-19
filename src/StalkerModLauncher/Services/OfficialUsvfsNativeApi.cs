@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using StalkerModLauncher.Resources;
 using System.Text;
 
@@ -7,7 +8,10 @@ namespace StalkerModLauncher.Services;
 
 public sealed class OfficialUsvfsNativeApi : IUsvfsNativeApi
 {
+    internal const int ErrorElevationRequired = 740;
+    private const int ErrorInsufficientBuffer = 122;
     private readonly byte[] _logBuffer = new byte[8192];
+    private readonly object _logBufferSync = new();
 
     public IntPtr CreateParameters()
     {
@@ -42,61 +46,89 @@ public sealed class OfficialUsvfsNativeApi : IUsvfsNativeApi
 
     public IReadOnlyList<int> GetVfsProcessIds()
     {
-        nuint count = 0;
-        if (!Native.usvfsGetVFSProcessList(ref count, IntPtr.Zero))
-        {
-            throw new Win32Exception(
-                Marshal.GetLastWin32Error(),
-                LocalizedText.Format(Strings.Error_NativeOperationFailedFormat, "usvfsGetVFSProcessList"));
-        }
+        return ReadVfsProcessIdsWithRetry(
+            Native.usvfsGetVFSProcessList,
+            (capacity, buffer) =>
+            {
+                var ok = Native.usvfsGetVFSProcessList(ref capacity, buffer);
+                return (ok, capacity, ok ? 0 : Marshal.GetLastWin32Error());
+            });
+    }
 
-        if (count == 0)
-        {
-            return [];
-        }
+    internal delegate bool ProcessCountQuery(ref nuint count, IntPtr buffer);
 
-        var buffer = Marshal.AllocHGlobal(checked((int)count * sizeof(uint)));
-        try
+    internal static IReadOnlyList<int> ReadVfsProcessIdsWithRetry(
+        ProcessCountQuery queryCount,
+        Func<nuint, IntPtr, (bool Ok, nuint Count, int LastError)> fillIds)
+    {
+        const int maxAttempts = 5;
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
-            var capacity = count;
-            if (!Native.usvfsGetVFSProcessList(ref capacity, buffer))
+            nuint count = 0;
+            if (!queryCount(ref count, IntPtr.Zero))
             {
                 throw new Win32Exception(
                     Marshal.GetLastWin32Error(),
                     LocalizedText.Format(Strings.Error_NativeOperationFailedFormat, "usvfsGetVFSProcessList"));
             }
 
-            var result = new int[Math.Min(checked((int)capacity), checked((int)count))];
-            for (var index = 0; index < result.Length; index++)
+            if (count == 0)
             {
-                result[index] = Marshal.ReadInt32(buffer, index * sizeof(uint));
+                return [];
             }
 
-            return result;
+            var bufferCapacity = checked(count + 8);
+            var buffer = Marshal.AllocHGlobal(checked((int)bufferCapacity * sizeof(uint)));
+            try
+            {
+                var (ok, filledCount, error) = fillIds(bufferCapacity, buffer);
+                if (ok && filledCount <= bufferCapacity)
+                {
+                    var result = new int[checked((int)filledCount)];
+                    for (var index = 0; index < result.Length; index++)
+                    {
+                        result[index] = Marshal.ReadInt32(buffer, index * sizeof(uint));
+                    }
+
+                    return result;
+                }
+
+                if (attempt == maxAttempts - 1 || (error != ErrorInsufficientBuffer && filledCount <= bufferCapacity))
+                {
+                    throw new Win32Exception(
+                        error,
+                        LocalizedText.Format(Strings.Error_NativeOperationFailedFormat, "usvfsGetVFSProcessList"));
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
         }
-        finally
-        {
-            Marshal.FreeHGlobal(buffer);
-        }
+
+        return [];
     }
 
     public bool TryGetLogMessage(out string message)
     {
-        var buffer = _logBuffer;
-        if (!Native.usvfsGetLogMessages(buffer, (nuint)buffer.Length, blocking: false))
+        lock (_logBufferSync)
         {
-            message = string.Empty;
-            return false;
-        }
+            var buffer = _logBuffer;
+            if (!Native.usvfsGetLogMessages(buffer, (nuint)buffer.Length, blocking: false))
+            {
+                message = string.Empty;
+                return false;
+            }
 
-        var length = Array.IndexOf(buffer, (byte)0);
-        if (length < 0)
-        {
-            length = buffer.Length;
-        }
+            var length = Array.IndexOf(buffer, (byte)0);
+            if (length < 0)
+            {
+                length = buffer.Length;
+            }
 
-        message = Encoding.UTF8.GetString(buffer, 0, length);
-        return true;
+            message = Encoding.UTF8.GetString(buffer, 0, length);
+            return true;
+        }
     }
 
     public bool LinkDirectoryStatic(string sourcePath, string destinationPath, UsvfsLinkOptions flags)
@@ -154,49 +186,56 @@ public sealed class OfficialUsvfsNativeApi : IUsvfsNativeApi
         }
     }
 
-    private static Task<int> WaitForExitAsync(ProcessInformation processInfo, CancellationToken cancellationToken)
+    private static async Task<int> WaitForExitAsync(ProcessInformation processInfo, CancellationToken cancellationToken)
     {
-        return Task.Run(() =>
+        var completion = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var processWait = new ManualResetEvent(false)
         {
-            try
+            SafeWaitHandle = new SafeWaitHandle(processInfo.hProcess, ownsHandle: false)
+        };
+        var registeredWait = ThreadPool.RegisterWaitForSingleObject(
+            processWait,
+            static (state, _) => ((TaskCompletionSource<int>)state!).TrySetResult(0),
+            completion,
+            Timeout.Infinite,
+            executeOnlyOnce: true);
+        using var cancellationRegistration = cancellationToken.Register(
+            static state =>
             {
-                while (true)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var wait = Native.WaitForSingleObject(processInfo.hProcess, 100);
-                    if (wait == 0)
-                    {
-                        break;
-                    }
+                var (tcs, token) = ((TaskCompletionSource<int>, CancellationToken))state!;
+                tcs.TrySetCanceled(token);
+            },
+            (completion, cancellationToken));
+        try
+        {
+            await completion.Task.ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
 
-                    if (wait != 0x00000102)
-                    {
-                        throw new Win32Exception(
-                            Marshal.GetLastWin32Error(),
-                            LocalizedText.Format(Strings.Error_NativeOperationFailedFormat, "WaitForSingleObject"));
-                    }
-                }
-
-                if (!Native.GetExitCodeProcess(processInfo.hProcess, out var exitCode))
-                {
-                    throw new Win32Exception(
-                        Marshal.GetLastWin32Error(),
-                        LocalizedText.Format(Strings.Error_NativeOperationFailedFormat, "GetExitCodeProcess"));
-                }
-
-                WaitForVfsProcessTree(cancellationToken);
-
-                return unchecked((int)exitCode);
-            }
-            finally
+            if (!Native.GetExitCodeProcess(processInfo.hProcess, out var exitCode))
             {
-                Native.CloseHandle(processInfo.hThread);
-                Native.CloseHandle(processInfo.hProcess);
+                throw new Win32Exception(
+                    Marshal.GetLastWin32Error(),
+                    LocalizedText.Format(Strings.Error_NativeOperationFailedFormat, "GetExitCodeProcess"));
             }
-        });
+
+            await WaitForVfsProcessTreeAsync(cancellationToken).ConfigureAwait(false);
+
+            return unchecked((int)exitCode);
+        }
+        finally
+        {
+            using var unregistered = new ManualResetEvent(false);
+            if (!registeredWait.Unregister(unregistered))
+            {
+                unregistered.WaitOne(1000);
+            }
+
+            Native.CloseHandle(processInfo.hThread);
+            Native.CloseHandle(processInfo.hProcess);
+        }
     }
 
-    private static void WaitForVfsProcessTree(CancellationToken cancellationToken)
+    private static async Task WaitForVfsProcessTreeAsync(CancellationToken cancellationToken)
     {
         const int requiredEmptyPolls = 10;
         var emptyPolls = 0;
@@ -212,7 +251,10 @@ public sealed class OfficialUsvfsNativeApi : IUsvfsNativeApi
             }
 
             emptyPolls = processCount == 0 ? emptyPolls + 1 : 0;
-            Thread.Sleep(100);
+            if (emptyPolls < requiredEmptyPolls)
+            {
+                await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
@@ -275,7 +317,7 @@ public sealed class OfficialUsvfsNativeApi : IUsvfsNativeApi
         public static extern void usvfsSetCrashDumpPath(IntPtr parameters, [In] byte[] path);
 
         [DllImport("usvfs_x64.dll", CallingConvention = CallingConvention.StdCall)]
-        public static extern void usvfsInitLogging([MarshalAs(UnmanagedType.Bool)] bool toLocal);
+        public static extern void usvfsInitLogging([MarshalAs(UnmanagedType.I1)] bool toLocal);
 
         [DllImport("usvfs_x64.dll", CallingConvention = CallingConvention.StdCall)]
         [return: MarshalAs(UnmanagedType.Bool)]

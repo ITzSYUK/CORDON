@@ -56,7 +56,35 @@ public sealed class LaunchCoordinatorTests
         Assert.False(tracker.PublishDiscordStatus);
     }
 
-    private sealed class FakeProfileLauncher(Process process) : IProfileLauncher
+    [Fact]
+    public async Task StartAsyncReadsProcessIdBeforeImmediateTrackCompletionDisposesProcess()
+    {
+        var startInfo = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c exit 0")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        var completedProcess = Process.Start(startInfo)!;
+        await completedProcess.WaitForExitAsync();
+
+        var launcher = new FakeProfileLauncher(completedProcess, Task.FromResult(0));
+        using var realTracker = new GameSessionTracker();
+        using var coordinator = new LaunchCoordinator(
+            launcher,
+            realTracker,
+            new GameLaunchReadinessMonitor(TimeSpan.FromSeconds(2)));
+        var profile = new ModProfile { Name = "Immediate exit", IsDiscordStatusEnabled = false };
+
+        var session = await coordinator.StartAsync("game path", profile, new Progress<string>());
+        var readiness = await session.Readiness;
+        var completion = await session.Completion;
+
+        Assert.True(session.ProcessId > 0);
+        Assert.Equal(GameLaunchReadinessStatus.ExitedBeforeReady, readiness.Status);
+        Assert.Equal(0, completion.ExitCode);
+    }
+
+    private sealed class FakeProfileLauncher(Process process, Task<int>? completion = null) : IProfileLauncher
     {
         public string? GamePath { get; private set; }
         public ModProfile? Profile { get; private set; }
@@ -70,7 +98,7 @@ public sealed class LaunchCoordinatorTests
         {
             GamePath = gamePath;
             Profile = profile;
-            return Task.FromResult(new ProfileLaunchHandle(process));
+            return Task.FromResult(new ProfileLaunchHandle(process, completion));
         }
     }
 

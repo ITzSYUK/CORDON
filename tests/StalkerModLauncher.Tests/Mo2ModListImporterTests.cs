@@ -52,6 +52,22 @@ public sealed class Mo2ModListImporterTests : IDisposable
         Assert.Empty(result.UnlistedLauncherMods);
     }
 
+    [Fact]
+    public void ImportSkipsSeparatorsAndHandlesBomBeforeWhitespace()
+    {
+        var profile = CreateProfile("Alpha", "Beta");
+        var modList = CreateModList(
+            "\uFEFF  +Beta",
+            "-Visuals_separator",
+            "+Alpha");
+
+        var result = Mo2ModListImporter.Import(profile, modList);
+
+        Assert.Equal(2, result.MatchedCount);
+        Assert.Empty(result.MissingProfileMods);
+        Assert.Equal(["Alpha", "Beta"], profile.Mods.Select(mod => mod.Name));
+    }
+
     private ModProfile CreateProfile(params string[] names)
     {
         var profile = new ModProfile();

@@ -55,28 +55,64 @@ public sealed class ModConflictAnalyzer
         string? launchExecutableSourcePath,
         CancellationToken cancellationToken)
     {
-        var fileCache = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var mod in mods.Where(mod => mod.IsEnabled && !string.IsNullOrWhiteSpace(mod.SourcePath)))
+        var result = new Dictionary<string, ModConflictState>(mods.Count, StringComparer.OrdinalIgnoreCase);
+        var enabledMods = new List<ModConflictInput>(mods.Count);
+        var hasExplicitOrder = false;
+        foreach (var mod in mods)
         {
+            if (!mod.IsEnabled)
+            {
+                result[mod.Id] = ModConflictState.Disabled;
+                continue;
+            }
+
+            if (mod.Order.HasValue)
+            {
+                hasExplicitOrder = true;
+            }
+
+            enabledMods.Add(mod);
+        }
+
+        if (hasExplicitOrder && enabledMods.Count > 1)
+        {
+            enabledMods.Sort(static (left, right) => (left.Order ?? 0).CompareTo(right.Order ?? 0));
+        }
+
+        var fileCache = new Dictionary<string, HashSet<string>>(enabledMods.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var mod in enabledMods)
+        {
+            if (string.IsNullOrWhiteSpace(mod.SourcePath))
+            {
+                continue;
+            }
+
             cancellationToken.ThrowIfCancellationRequested();
             var files = ReadModFiles(mod.SourcePath, cancellationToken);
-            files.ExceptWith(mod.ExcludedFiles.Select(NormalizeRelativePath));
+            if (mod.ExcludedFiles.Count > 0)
+            {
+                foreach (var excluded in mod.ExcludedFiles)
+                {
+                    files.Remove(FileSystemSafety.NormalizeRelativePath(excluded));
+                }
+            }
+
             fileCache[mod.Id] = files;
         }
 
-        var normalizedExecutable = NormalizeRelativePath(launchExecutableRelativePath);
-        var executableProviderId = string.IsNullOrWhiteSpace(launchExecutableSourcePath)
-            ? mods
-                .Where(mod => mod.IsEnabled)
-                .LastOrDefault(mod => fileCache.GetValueOrDefault(mod.Id)?.Contains(normalizedExecutable) == true)
-                ?.Id
-            : FindPinnedExecutableProvider(mods, launchExecutableSourcePath, normalizedExecutable);
+        var normalizedExecutable = FileSystemSafety.NormalizeRelativePath(launchExecutableRelativePath);
+        var executableProviderId = string.IsNullOrEmpty(normalizedExecutable)
+            ? null
+            : string.IsNullOrWhiteSpace(launchExecutableSourcePath)
+                ? enabledMods
+                    .LastOrDefault(mod => fileCache.GetValueOrDefault(mod.Id)?.Contains(normalizedExecutable) == true)
+                    ?.Id
+                : FindPinnedExecutableProvider(enabledMods, launchExecutableSourcePath, normalizedExecutable);
 
         var providersByPath = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
-        for (var index = 0; index < mods.Count; index++)
+        for (var index = 0; index < enabledMods.Count; index++)
         {
-            if (!mods[index].IsEnabled || !fileCache.TryGetValue(mods[index].Id, out var files))
+            if (!fileCache.TryGetValue(enabledMods[index].Id, out var files))
             {
                 continue;
             }
@@ -93,57 +129,133 @@ public sealed class ModConflictAnalyzer
             }
         }
 
-        var providerDetails = providersByPath.Where(pair => pair.Value.Count > 1).ToDictionary(
-            pair => pair.Key,
-            pair => (Ids: pair.Value.Select(provider => mods[provider].Id).ToArray(),
-                Names: pair.Value.Select(provider => mods[provider].Name).ToArray()),
-            StringComparer.OrdinalIgnoreCase);
-        var result = new Dictionary<string, ModConflictState>(StringComparer.OrdinalIgnoreCase);
-        for (var index = 0; index < mods.Count; index++)
+        var providerDetails = new Dictionary<string, (string[] Ids, string[] Names)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (relativePath, providers) in providersByPath)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var currentFiles = fileCache.GetValueOrDefault(mods[index].Id);
-            if (!mods[index].IsEnabled || currentFiles is null)
+            if (providers.Count <= 1)
             {
-                result[mods[index].Id] = ModConflictState.Disabled;
                 continue;
             }
 
-            var conflicts = new List<ModConflictFileState>();
-            foreach (var relativePath in currentFiles.OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
+            var ids = new string[providers.Count];
+            var names = new string[providers.Count];
+            for (var p = 0; p < providers.Count; p++)
+            {
+                var providerMod = enabledMods[providers[p]];
+                ids[p] = providerMod.Id;
+                names[p] = providerMod.Name;
+            }
+
+            providerDetails.Add(relativePath, (ids, names));
+        }
+
+        for (var index = 0; index < enabledMods.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var mod = enabledMods[index];
+            var currentFiles = fileCache.GetValueOrDefault(mod.Id);
+            if (currentFiles is null)
+            {
+                result[mod.Id] = ModConflictState.Disabled;
+                continue;
+            }
+
+            var conflictingPaths = new List<string>();
+            var hasWinningUniqueFile = currentFiles.Count == 0;
+            foreach (var relativePath in currentFiles)
             {
                 var providers = providersByPath[relativePath];
                 if (providers.Count == 1)
                 {
+                    hasWinningUniqueFile = true;
                     continue;
                 }
 
+                conflictingPaths.Add(relativePath);
+                if (providers[^1] <= index)
+                {
+                    hasWinningUniqueFile = true;
+                }
+            }
+
+            if (conflictingPaths.Count > 1)
+            {
+                conflictingPaths.Sort(StringComparer.OrdinalIgnoreCase);
+            }
+
+            var conflicts = new List<ModConflictFileState>(conflictingPaths.Count);
+            var overwrittenCount = 0;
+            var overwrittenByCount = 0;
+            var overwrittenCfgCount = 0;
+            var overwrittenBinCount = 0;
+            var overwrittenByCfgCount = 0;
+            var overwrittenByBinCount = 0;
+            var overwrittenModNames = new List<string>();
+            var overwrittenModNameSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var overwrittenByModNames = new List<string>();
+            var overwrittenByModNameSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var relatedIds = new List<string>();
+            var relatedIdSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var relativePath in conflictingPaths)
+            {
+                var providers = providersByPath[relativePath];
                 var finalProvider = providers[^1];
                 var position = providers.BinarySearch(index);
                 var (ids, names) = providerDetails[relativePath];
+                var lowerIds = new ArraySegment<string>(ids, 0, position);
+                var lowerNames = new ArraySegment<string>(names, 0, position);
+                var higherIds = new ArraySegment<string>(ids, position + 1, ids.Length - position - 1);
+                var higherNames = new ArraySegment<string>(names, position + 1, names.Length - position - 1);
                 conflicts.Add(new ModConflictFileState(
                     relativePath,
-                    new ArraySegment<string>(ids, 0, position),
-                    new ArraySegment<string>(names, 0, position),
-                    new ArraySegment<string>(ids, position + 1, ids.Length - position - 1),
-                    new ArraySegment<string>(names, position + 1, names.Length - position - 1),
-                    mods[finalProvider].Id,
-                    mods[finalProvider].Name));
+                    lowerIds,
+                    lowerNames,
+                    higherIds,
+                    higherNames,
+                    enabledMods[finalProvider].Id,
+                    enabledMods[finalProvider].Name));
+
+                var isConfig = IsConfigurationFile(relativePath);
+                var isBinary = !isConfig && IsBinaryFile(relativePath);
+                if (lowerIds.Count > 0)
+                {
+                    overwrittenCount++;
+                    if (isConfig) overwrittenCfgCount++;
+                    else if (isBinary) overwrittenBinCount++;
+                    foreach (var lowerName in lowerNames)
+                    {
+                        if (overwrittenModNameSet.Add(lowerName)) overwrittenModNames.Add(lowerName);
+                    }
+
+                    foreach (var lowerId in lowerIds)
+                    {
+                        if (relatedIdSet.Add(lowerId)) relatedIds.Add(lowerId);
+                    }
+                }
+
+                if (higherIds.Count > 0)
+                {
+                    overwrittenByCount++;
+                    if (isConfig) overwrittenByCfgCount++;
+                    else if (isBinary) overwrittenByBinCount++;
+                    foreach (var higherName in higherNames)
+                    {
+                        if (overwrittenByModNameSet.Add(higherName)) overwrittenByModNames.Add(higherName);
+                    }
+
+                    foreach (var higherId in higherIds)
+                    {
+                        if (relatedIdSet.Add(higherId)) relatedIds.Add(higherId);
+                    }
+                }
             }
 
-            var overwrittenFiles = conflicts.Where(file => file.LowerPriorityModIds.Count > 0).ToArray();
-            var overwrittenByFiles = conflicts.Where(file => file.HigherPriorityModIds.Count > 0).ToArray();
-            var overwrittenModNames = DistinctProviderNames(overwrittenFiles.SelectMany(file => file.LowerPriorityModNames));
-            var overwrittenByModNames = DistinctProviderNames(overwrittenByFiles.SelectMany(file => file.HigherPriorityModNames));
-            var relatedIds = conflicts
-                .SelectMany(file => file.LowerPriorityModIds.Concat(file.HigherPriorityModIds))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-            var isRedundant = currentFiles.Count > 0 && currentFiles.All(path => providersByPath[path][^1] > index);
+            var isRedundant = !hasWinningUniqueFile && currentFiles.Count > 0;
             var conflictKind = isRedundant
                 ? ModConflictKind.Redundant
-                : (overwrittenFiles.Length > 0, overwrittenByFiles.Length > 0) switch
+                : (overwrittenCount > 0, overwrittenByCount > 0) switch
                 {
                     (true, true) => ModConflictKind.Mixed,
                     (true, false) => ModConflictKind.Overwrite,
@@ -151,20 +263,20 @@ public sealed class ModConflictAnalyzer
                     _ => ModConflictKind.None
                 };
 
-            result[mods[index].Id] = new ModConflictState(
+            result[mod.Id] = new ModConflictState(
                 conflictKind,
-                overwrittenFiles.Length > 0,
-                overwrittenFiles.Length,
+                overwrittenCount > 0,
+                overwrittenCount,
                 overwrittenModNames,
-                overwrittenByFiles.Length,
+                overwrittenByCount,
                 overwrittenByModNames,
                 relatedIds,
                 conflicts,
-                string.Equals(mods[index].Id, executableProviderId, StringComparison.OrdinalIgnoreCase),
-                overwrittenFiles.Count(file => IsConfigurationFile(file.RelativePath)),
-                overwrittenFiles.Count(file => IsBinaryFile(file.RelativePath)),
-                overwrittenByFiles.Count(file => IsConfigurationFile(file.RelativePath)),
-                overwrittenByFiles.Count(file => IsBinaryFile(file.RelativePath)));
+                string.Equals(mod.Id, executableProviderId, StringComparison.OrdinalIgnoreCase),
+                overwrittenCfgCount,
+                overwrittenBinCount,
+                overwrittenByCfgCount,
+                overwrittenByBinCount);
         }
 
         return result;
@@ -180,12 +292,34 @@ public sealed class ModConflictAnalyzer
         string launchExecutableSourcePath,
         string normalizedExecutable)
     {
+        if (string.IsNullOrWhiteSpace(normalizedExecutable))
+        {
+            return null;
+        }
+
         var pinnedRoot = Path.GetFullPath(launchExecutableSourcePath);
         return mods
             .Where(mod => mod.IsEnabled && Directory.Exists(mod.SourcePath))
             .FirstOrDefault(mod =>
-                FileSystemSafety.IsSameDirectory(mod.SourcePath, pinnedRoot) &&
-                File.Exists(Path.Combine(mod.SourcePath, normalizedExecutable)))
+            {
+                if (!FileSystemSafety.IsSameDirectory(mod.SourcePath, pinnedRoot))
+                {
+                    return false;
+                }
+
+                try
+                {
+                    var candidatePath = FileSystemSafety.ResolvePathInside(
+                        mod.SourcePath,
+                        normalizedExecutable,
+                        Resources.Strings.Safety_PinnedExecutable);
+                    return File.Exists(candidatePath);
+                }
+                catch (InvalidOperationException)
+                {
+                    return false;
+                }
+            })
             ?.Id;
     }
 
@@ -222,13 +356,6 @@ public sealed class ModConflictAnalyzer
         return files;
     }
 
-    private static string NormalizeRelativePath(string? path)
-    {
-        return string.IsNullOrWhiteSpace(path)
-            ? string.Empty
-            : path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
-    }
-
 }
 
 public sealed record ModConflictInput(
@@ -236,11 +363,12 @@ public sealed record ModConflictInput(
     string Name,
     string SourcePath,
     bool IsEnabled,
-    IReadOnlyList<string> ExcludedFiles)
+    IReadOnlyList<string> ExcludedFiles,
+    int? Order = null)
 {
     public static ModConflictInput FromMod(ModEntry mod)
     {
-        return new ModConflictInput(mod.Id, mod.Name, mod.SourcePath, mod.IsEnabled, mod.ExcludedFiles);
+        return new ModConflictInput(mod.Id, mod.Name, mod.SourcePath, mod.IsEnabled, mod.ExcludedFiles, mod.Order);
     }
 
     public static ModConflictInput FromLayer(FileLayer layer)
@@ -250,7 +378,8 @@ public sealed record ModConflictInput(
             layer.Name,
             layer.RootPath,
             IsEnabled: true,
-            layer.Mod?.ExcludedFiles ?? []);
+            layer.Mod?.ExcludedFiles ?? [],
+            layer.Order);
     }
 }
 

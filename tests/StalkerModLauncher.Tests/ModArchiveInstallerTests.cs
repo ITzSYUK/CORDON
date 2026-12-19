@@ -220,6 +220,27 @@ public sealed class ModArchiveInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task InstallAsyncHandlesCaseCollisionsAndRelocatesCollidingDatabaseArchivesWithoutThumbsDb()
+    {
+        var archive = CreateZip(
+            "case-collision.zip",
+            ("gamedata/configs/test.ltx", "first"),
+            ("gamedata/configs/Test.ltx", "second"),
+            ("Thumbs.db", "thumbnail"),
+            ("patch.db0", "loose"),
+            ("db/mods/patch.db0", "existing"));
+
+        var result = await ModArchiveInstaller.InstallAsync(archive, InstallRoot);
+
+        Assert.True(result.DatabaseArchivesRelocated);
+        Assert.True(File.Exists(Path.Combine(result.ModPath, "Thumbs.db")));
+        Assert.False(Directory.Exists(Path.Combine(result.ModPath, "db", "mods", "Thumbs.db")));
+        Assert.True(File.Exists(Path.Combine(result.ModPath, "db", "mods", "patch.db0")));
+        Assert.True(File.Exists(Path.Combine(result.ModPath, "db", "mods", "patch(1).db0")));
+        Assert.Equal("second", File.ReadAllText(Path.Combine(result.ModPath, "gamedata", "configs", "test.ltx")));
+    }
+
+    [Fact]
     public async Task InstallAsyncCancellationDuringCopyRemovesPartialInstallation()
     {
         var archive = CreateZip("cancel.zip", ("gamedata/large.ltx", new string('x', 2 * 1024 * 1024)));

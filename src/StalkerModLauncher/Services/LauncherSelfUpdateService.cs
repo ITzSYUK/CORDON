@@ -22,7 +22,9 @@ internal static class LauncherSelfUpdateService
     private const long MaximumUncompressedSize = 512L * 1024 * 1024;
     private const int MaximumFileCount = 32;
     private const long FreeSpaceMargin = 64L * 1024 * 1024;
-    private static readonly TimeSpan UpdaterReadyTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan UpdaterReadyTimeout = TimeSpan.FromSeconds(30);
+    private const int FileReplacementRetryCount = 8;
+    private static readonly TimeSpan InitialFileReplacementRetryDelay = TimeSpan.FromMilliseconds(50);
     private static readonly string[] RequiredCommonFiles =
     [
         "StalkerModLauncher.UsvfsX86Host.exe",
@@ -51,7 +53,7 @@ internal static class LauncherSelfUpdateService
 
         try
         {
-            EnsureSufficientSpaceForUpdate(archivePath, targetDirectory);
+            EnsureSufficientSpaceForUpdate(archivePath, targetDirectory, launcherPath);
             ExtractAndValidate(archivePath, stagingDirectory);
             Directory.CreateDirectory(updaterDirectory);
             var updaterPath = Path.Combine(updaterDirectory, "CORDON-Updater.exe");
@@ -172,8 +174,8 @@ internal static class LauncherSelfUpdateService
             var parentFileName = Path.GetFileName(parentPath);
             if ((!parentFileName.Equals("CORDON.exe", StringComparison.OrdinalIgnoreCase) &&
                  !parentFileName.Equals("CORDON-Standalone.exe", StringComparison.OrdinalIgnoreCase)) ||
-                !Path.GetDirectoryName(Path.GetFullPath(parentPath))!
-                    .Equals(targetDirectory.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+                Path.GetDirectoryName(Path.GetFullPath(parentPath)) is not { } parentDirectory ||
+                !FileSystemSafety.IsSameDirectory(parentDirectory, targetDirectory))
             {
                 throw new InvalidOperationException(Strings.Update_WrongLauncher);
             }
@@ -184,62 +186,123 @@ internal static class LauncherSelfUpdateService
         }
     }
 
-    public static void ScheduleUpdaterCleanup(string[] arguments)
+    public static void ScheduleUpdaterCleanup(string[] arguments) =>
+        ScheduleUpdaterCleanup(arguments, AppContext.BaseDirectory);
+
+    internal static void ScheduleUpdaterCleanup(string[] arguments, string baseDirectory)
     {
         var index = Array.FindIndex(arguments, argument =>
             argument.Equals(CleanupArgument, StringComparison.Ordinal));
-        if (index < 0 || index + 1 >= arguments.Length)
+        string? activeUpdaterDirectory = null;
+        if (index >= 0 && index + 1 < arguments.Length)
         {
-            return;
-        }
-
-        string updaterPath;
-        try
-        {
-            updaterPath = Path.GetFullPath(arguments[index + 1]);
-        }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return;
-        }
-
-        var updaterDirectory = Path.GetDirectoryName(updaterPath);
-        if (!Path.GetFileName(updaterPath).Equals("CORDON-Updater.exe", StringComparison.OrdinalIgnoreCase) ||
-            updaterDirectory is null ||
-            !IsOwnedTemporaryDirectory(updaterDirectory, "CORDON-Updater-", AppContext.BaseDirectory))
-        {
-            return;
-        }
-
-        _ = Task.Run(async () =>
-        {
-            await Task.Delay(2000);
             try
             {
-                File.Delete(updaterPath);
-                Directory.Delete(updaterDirectory);
+                var updaterPath = Path.GetFullPath(arguments[index + 1]);
+                var updaterDirectory = Path.GetDirectoryName(updaterPath);
+                if (Path.GetFileName(updaterPath).Equals("CORDON-Updater.exe", StringComparison.OrdinalIgnoreCase) &&
+                    updaterDirectory is not null &&
+                    IsOwnedTemporaryDirectory(updaterDirectory, "CORDON-Updater-", baseDirectory))
+                {
+                    activeUpdaterDirectory = updaterDirectory;
+                    _ = Task.Run(async () =>
+                    {
+                        await Task.Delay(2000);
+                        TryDeleteDirectory(updaterDirectory);
+                    });
+                }
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
             {
             }
-            catch (UnauthorizedAccessException)
+        }
+
+        CleanupStaleUpdateArtifacts(baseDirectory, activeUpdaterDirectory, deleteDownloadedPackages: index >= 0);
+    }
+
+    internal static void CleanupStaleUpdateArtifacts(
+        string baseDirectory,
+        string? activeUpdaterDirectory = null,
+        bool deleteDownloadedPackages = false)
+    {
+        var updateTemp = GetUpdateTempDirectory(baseDirectory);
+        if (Directory.Exists(updateTemp))
+        {
+            try
+            {
+                foreach (var directory in Directory.EnumerateDirectories(updateTemp))
+                {
+                    var name = Path.GetFileName(directory);
+                    if ((!name.StartsWith("CORDON-Update-", StringComparison.Ordinal) &&
+                         !name.StartsWith("CORDON-Updater-", StringComparison.Ordinal) &&
+                         !name.StartsWith("CORDON-Backup-", StringComparison.Ordinal)) ||
+                        (activeUpdaterDirectory is not null && FileSystemSafety.IsSameDirectory(directory, activeUpdaterDirectory)))
+                    {
+                        continue;
+                    }
+
+                    TryDeleteDirectory(directory);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
             }
-        });
+        }
+
+        var fullBaseDirectory = Path.GetFullPath(baseDirectory);
+        if (!Directory.Exists(fullBaseDirectory))
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(fullBaseDirectory, "CORDON-*.zip*", SearchOption.TopDirectoryOnly))
+            {
+                var fileName = Path.GetFileName(file);
+                if (fileName.EndsWith(".partial", StringComparison.OrdinalIgnoreCase) ||
+                    (deleteDownloadedPackages && fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)))
+                {
+                    FileSystemSafety.DeleteFileSafely(file);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     internal static void ExtractAndValidate(
         string archivePath,
-        string stagingDirectory)
+        string stagingDirectory,
+        long maximumUncompressedBytes = MaximumUncompressedSize)
     {
         Directory.CreateDirectory(stagingDirectory);
         try
         {
             using var archive = ZipFile.OpenRead(archivePath);
-            var files = GetValidatedArchiveFiles(archive);
+            var files = GetValidatedArchiveFiles(archive, maximumUncompressedBytes);
+            long totalActualBytes = 0;
+            var buffer = new byte[81920];
             foreach (var entry in files)
             {
-                entry.ExtractToFile(Path.Combine(stagingDirectory, entry.Name));
+                var destination = FileSystemSafety.ResolvePathInside(
+                    stagingDirectory,
+                    entry.Name,
+                    Strings.Safety_ModFile);
+                using var input = entry.Open();
+                using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                int read;
+                while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    totalActualBytes += read;
+                    if (totalActualBytes > maximumUncompressedBytes)
+                    {
+                        throw new InvalidDataException(Strings.Update_ArchiveInvalid);
+                    }
+
+                    output.Write(buffer, 0, read);
+                }
             }
 
             ValidateStagingDirectory(stagingDirectory);
@@ -291,11 +354,13 @@ internal static class LauncherSelfUpdateService
 
     private static void EnsureSufficientSpaceForUpdate(
         string archivePath,
-        string targetDirectory)
+        string targetDirectory,
+        string launcherPath)
     {
         using var archive = ZipFile.OpenRead(archivePath);
         var files = GetValidatedArchiveFiles(archive);
-        var stagingBytes = files.Sum(entry => entry.Length);
+        var updaterCopyBytes = File.Exists(launcherPath) ? new FileInfo(launcherPath).Length : 0;
+        var stagingBytes = checked(files.Sum(entry => entry.Length) + updaterCopyBytes);
         var backupBytes = files
             .Select(entry => Path.Combine(targetDirectory, entry.Name))
             .Where(File.Exists)
@@ -316,11 +381,14 @@ internal static class LauncherSelfUpdateService
             files.Max(entry => entry.Length)));
     }
 
-    private static ZipArchiveEntry[] GetValidatedArchiveFiles(ZipArchive archive)
+    private static ZipArchiveEntry[] GetValidatedArchiveFiles(
+        ZipArchive archive,
+        long maximumUncompressedBytes = MaximumUncompressedSize)
     {
         var files = archive.Entries.Where(entry => !string.IsNullOrEmpty(entry.Name)).ToArray();
         if (files.Length == 0 || files.Length > MaximumFileCount ||
-            files.Sum(entry => entry.Length) > MaximumUncompressedSize)
+            files.Any(entry => entry.Length < 0 || entry.CompressedLength < 0) ||
+            files.Sum(entry => entry.Length) > maximumUncompressedBytes)
         {
             throw new InvalidDataException(Strings.Update_ArchiveInvalid);
         }
@@ -342,6 +410,15 @@ internal static class LauncherSelfUpdateService
                 entry.Length > 0 && (entry.CompressedLength == 0 || entry.Length / entry.CompressedLength > 200))
             {
                 throw new InvalidDataException(LocalizedText.Format(Strings.Update_EntryInvalidFormat, entry.FullName));
+            }
+
+            try
+            {
+                FileSystemSafety.EnsureRelativePath(entry.Name, Strings.Safety_ModFile);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new InvalidDataException(LocalizedText.Format(Strings.Update_EntryInvalidFormat, entry.FullName), ex);
             }
         }
 
@@ -449,11 +526,11 @@ internal static class LauncherSelfUpdateService
                 try
                 {
                     File.Copy(source, replacement);
-                    File.Move(replacement, target, overwrite: true);
+                    RunWithRetry(() => File.Move(replacement, target, overwrite: true));
                 }
                 finally
                 {
-                    File.Delete(replacement);
+                    FileSystemSafety.DeleteFileSafely(replacement);
                 }
 
                 changedFiles.Add((target, backup));
@@ -466,7 +543,7 @@ internal static class LauncherSelfUpdateService
             {
                 var backup = Path.Combine(backupDirectory, Path.GetFileName(obsoleteExecutable));
                 File.Copy(obsoleteExecutable, backup);
-                File.Delete(obsoleteExecutable);
+                RunWithRetry(() => File.Delete(obsoleteExecutable));
                 changedFiles.Add((obsoleteExecutable, backup));
             }
         }
@@ -479,11 +556,26 @@ internal static class LauncherSelfUpdateService
                 {
                     if (backup is null)
                     {
-                        File.Delete(target);
+                        RunWithRetry(() =>
+                        {
+                            if (File.Exists(target))
+                            {
+                                File.Delete(target);
+                            }
+                        });
                     }
                     else
                     {
-                        File.Copy(backup, target, overwrite: true);
+                        var rollbackTemp = target + $".cordon-rollback-{Guid.NewGuid():N}";
+                        try
+                        {
+                            File.Copy(backup, rollbackTemp, overwrite: true);
+                            RunWithRetry(() => File.Move(rollbackTemp, target, overwrite: true));
+                        }
+                        finally
+                        {
+                            FileSystemSafety.DeleteFileSafely(rollbackTemp);
+                        }
                     }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -539,15 +631,31 @@ internal static class LauncherSelfUpdateService
     internal static string GetUpdateTempDirectory(string targetDirectory) =>
         Path.Combine(Path.GetFullPath(targetDirectory), "Data", "CordonModLauncher", "Temp");
 
+    private static void RunWithRetry(Action operation)
+    {
+        var delay = InitialFileReplacementRetryDelay;
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                operation();
+                return;
+            }
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < FileReplacementRetryCount)
+            {
+                Thread.Sleep(delay);
+                delay = TimeSpan.FromMilliseconds(Math.Min(500, delay.TotalMilliseconds * 1.5));
+            }
+        }
+    }
+
     private static bool IsOwnedTemporaryDirectory(string path, string prefix, string targetDirectory)
     {
         var fullPath = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
-        var parent = Path.GetDirectoryName(fullPath)?.TrimEnd(Path.DirectorySeparatorChar);
+        var parent = Path.GetDirectoryName(fullPath);
         var name = Path.GetFileName(fullPath);
         return parent is not null &&
-               parent.Equals(
-                   GetUpdateTempDirectory(targetDirectory).TrimEnd(Path.DirectorySeparatorChar),
-                   StringComparison.OrdinalIgnoreCase) &&
+               FileSystemSafety.IsSameDirectory(parent, GetUpdateTempDirectory(targetDirectory)) &&
                name.StartsWith(prefix, StringComparison.Ordinal) &&
                Guid.TryParseExact(name[prefix.Length..], "N", out _);
     }

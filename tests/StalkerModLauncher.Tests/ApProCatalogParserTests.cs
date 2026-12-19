@@ -237,6 +237,23 @@ public sealed class ApProCatalogParserTests
         Assert.All(pages, page => Assert.InRange(page.PageNumber, 1, 3));
     }
 
+    [Fact]
+    public void ParsePrefersDataSrcOverPlaceholderAndHandlesSingularViews()
+    {
+        const string html = """
+            <article class="cCmsCategoryFeaturedEntry">
+              <h1><a href="/stuff/mod-1/">Mod One</a></h1>
+              <div class="cCmsRecord_image"><img src="data:image/gif;base64,R0lGOD" data-src="/uploads/real.jpg"></div>
+              <span class="ipsType_light">1&nbsp;просмотр</span>
+            </article>
+            """;
+
+        var item = Assert.Single(ApProCatalogParser.Parse(html));
+
+        Assert.Equal("https://ap-pro.ru/uploads/real.jpg", item.ThumbnailUrl);
+        Assert.Equal("1 просмотр", item.Views);
+    }
+
     private static HttpResponseMessage CreateResponse(HttpStatusCode statusCode, string content) => new(statusCode)
     {
         Content = new StringContent(content)

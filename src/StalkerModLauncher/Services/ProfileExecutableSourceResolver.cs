@@ -30,8 +30,13 @@ public static class ProfileExecutableSourceResolver
 
         foreach (var root in roots)
         {
+            if (!FileSystemSafety.IsDirectoryInside(selectedPath, root.RootPath))
+            {
+                continue;
+            }
+
             var relative = Path.GetRelativePath(root.RootPath, selectedPath);
-            if (relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative))
+            if (string.IsNullOrEmpty(relative) || relative == "." || Path.IsPathRooted(relative))
             {
                 continue;
             }
@@ -105,7 +110,10 @@ public static class ProfileExecutableSourceResolver
         }
 
         foreach (var root in sourceRoots
-                     .OrderByDescending(root => root.Order))
+                     .Select((root, index) => (Root: root, Index: index))
+                     .OrderByDescending(item => item.Root.Order)
+                     .ThenByDescending(item => item.Index)
+                     .Select(item => item.Root))
         {
             var candidate = FileSystemSafety.ResolvePathInside(
                 root.RootPath,
@@ -168,6 +176,17 @@ public static class ProfileExecutableSourceResolver
                 true,
                 IsBaseGameRoot: profile.IsStandalone,
                 Mod: profile.IsStandalone ? null : mod)));
+
+        if (!profile.IsStandalone &&
+            !string.IsNullOrWhiteSpace(profile.Mo2OverwritePath) &&
+            Directory.Exists(profile.Mo2OverwritePath))
+        {
+            roots.Add(new ProfileFileSourceRoot(
+                Path.GetFullPath(profile.Mo2OverwritePath),
+                LocalizedText.Format(Strings.Layer_ModFormat, Strings.Layer_Mo2OverwriteFiles),
+                profile.Mods.Count == 0 ? 1 : profile.Mods.Max(mod => mod.Order) + 1,
+                CanPinExecutableSource: true));
+        }
 
         if (includeWorkspace && !string.IsNullOrWhiteSpace(profile.WorkspacePath))
         {

@@ -17,21 +17,35 @@ public sealed class UiSoundService : IDisposable
 {
     private const float Volume = 0.45f;
     private const string ResourcePrefix = "StalkerModLauncher.Resources.Sounds.";
+    private static readonly TimeSpan DefaultInitializationRetryCooldown = TimeSpan.FromSeconds(30);
     private readonly object _sync = new();
-    private readonly Dictionary<UiSoundEffect, string> _soundFiles = new();
     private readonly Dictionary<UiSoundEffect, CachedSound> _sounds = new();
-    private readonly string _cacheDirectory;
+    private readonly TimeProvider _timeProvider;
+    private readonly Func<IWavePlayer> _playerFactory;
+    private readonly TimeSpan _retryCooldown;
     private MixingSampleProvider? _mixer;
-    private WaveOutEvent? _output;
+    private IWavePlayer? _output;
+    private DateTimeOffset? _lastInitializationFailureUtc;
     private bool _isDisposed;
     private bool _isInitialized;
 
     public UiSoundService()
+        : this(TimeProvider.System, CreateDefaultPlayer, DefaultInitializationRetryCooldown)
     {
-        _cacheDirectory = Path.Combine(
-            AppPaths.Current.CacheDirectory,
-            "RuntimeSounds");
     }
+
+    internal UiSoundService(
+        TimeProvider? timeProvider,
+        Func<IWavePlayer>? playerFactory,
+        TimeSpan? retryCooldown = null)
+    {
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _playerFactory = playerFactory ?? CreateDefaultPlayer;
+        _retryCooldown = retryCooldown ?? DefaultInitializationRetryCooldown;
+    }
+
+    internal int InitializationAttemptCount { get; private set; }
+    internal int SoundDecodeCount { get; private set; }
 
     /// <summary>
     /// Opens the output device and decodes the short interface effects once.
@@ -45,18 +59,26 @@ public sealed class UiSoundService : IDisposable
             return;
         }
 
-        try
+        IWavePlayer? failedOutput = null;
+        lock (_sync)
         {
-            lock (_sync)
+            if (_isDisposed || _isInitialized)
             {
-                if (_isDisposed || _isInitialized)
-                {
-                    return;
-                }
+                return;
+            }
 
-                var buttonPress = LoadSound(UiSoundEffect.ButtonPress);
-                var opened = LoadSound(UiSoundEffect.ProfileActionsOpened);
-                var closed = LoadSound(UiSoundEffect.ProfileActionsClosed);
+            if (_lastInitializationFailureUtc is { } lastFailure &&
+                _timeProvider.GetUtcNow() - lastFailure < _retryCooldown)
+            {
+                return;
+            }
+
+            InitializationAttemptCount++;
+            try
+            {
+                var buttonPress = GetOrLoadSound(UiSoundEffect.ButtonPress);
+                var opened = GetOrLoadSound(UiSoundEffect.ProfileActionsOpened);
+                var closed = GetOrLoadSound(UiSoundEffect.ProfileActionsClosed);
 
                 if (!buttonPress.WaveFormat.Equals(opened.WaveFormat) ||
                     !buttonPress.WaveFormat.Equals(closed.WaveFormat))
@@ -68,31 +90,31 @@ public sealed class UiSoundService : IDisposable
                 {
                     ReadFully = true
                 };
-                _output = new WaveOutEvent
-                {
-                    // Three 80 ms buffers are stable even on busy or older audio
-                    // drivers. The output is already running, so this does not
-                    // reintroduce the missed first-click issue.
-                    DesiredLatency = 240,
-                    NumberOfBuffers = 3,
-                    Volume = Volume
-                };
+                _output = _playerFactory();
                 _output.Init(_mixer);
                 _output.Play();
+                _lastInitializationFailureUtc = null;
                 _isInitialized = true;
             }
+            catch
+            {
+                // Interface sounds are optional and must never interrupt the launcher.
+                _lastInitializationFailureUtc = _timeProvider.GetUtcNow();
+                _isInitialized = false;
+                _mixer = null;
+                failedOutput = _output;
+                _output = null;
+            }
         }
-        catch
-        {
-            // Interface sounds are optional and must never interrupt the launcher.
-            ResetAfterInitializationFailure();
-        }
+
+        DisposeOutputQuietly(failedOutput);
     }
 
     public void Play(UiSoundEffect effect)
     {
         Initialize();
 
+        IWavePlayer? failedOutput = null;
         lock (_sync)
         {
             if (_isDisposed || !_isInitialized || _mixer is null ||
@@ -110,13 +132,20 @@ public sealed class UiSoundService : IDisposable
             catch
             {
                 // Keep the UI responsive if the current output device disappears.
+                _lastInitializationFailureUtc = _timeProvider.GetUtcNow();
+                _isInitialized = false;
+                _mixer = null;
+                failedOutput = _output;
+                _output = null;
             }
         }
+
+        DisposeOutputQuietly(failedOutput);
     }
 
     public void Dispose()
     {
-        WaveOutEvent? output;
+        IWavePlayer? output;
         lock (_sync)
         {
             if (_isDisposed)
@@ -143,33 +172,11 @@ public sealed class UiSoundService : IDisposable
         }
     }
 
-    private CachedSound LoadSound(UiSoundEffect effect)
+    private CachedSound GetOrLoadSound(UiSoundEffect effect)
     {
-        var soundPath = GetSoundFile(effect);
-        using var reader = new VorbisWaveReader(soundPath);
-        var source = reader.ToSampleProvider();
-        var samples = new List<float>();
-        var buffer = new float[reader.WaveFormat.SampleRate * reader.WaveFormat.Channels];
-
-        int read;
-        while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+        if (_sounds.TryGetValue(effect, out var cached))
         {
-            for (var index = 0; index < read; index++)
-            {
-                samples.Add(buffer[index]);
-            }
-        }
-
-        var sound = new CachedSound(source.WaveFormat, samples.ToArray());
-        _sounds[effect] = sound;
-        return sound;
-    }
-
-    private string GetSoundFile(UiSoundEffect effect)
-    {
-        if (_soundFiles.TryGetValue(effect, out var path))
-        {
-            return path;
+            return cached;
         }
 
         var fileName = effect switch
@@ -180,34 +187,49 @@ public sealed class UiSoundService : IDisposable
             _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, null)
         };
 
-        Directory.CreateDirectory(_cacheDirectory);
-        path = Path.Combine(_cacheDirectory, fileName);
-
-        using var source = Assembly.GetExecutingAssembly()
+        using var source = typeof(UiSoundService).Assembly
             .GetManifestResourceStream(ResourcePrefix + fileName)
             ?? throw new InvalidOperationException(LocalizedText.Format(Strings.Error_SoundMissingFormat, fileName));
-        using var destination = File.Create(path);
-        source.CopyTo(destination);
+        using var reader = new VorbisWaveReader(source);
+        var sampleProvider = reader.ToSampleProvider();
+        var samples = new List<float>();
+        var buffer = new float[reader.WaveFormat.SampleRate * reader.WaveFormat.Channels];
 
-        _soundFiles[effect] = path;
-        return path;
+        int read;
+        while ((read = sampleProvider.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            for (var index = 0; index < read; index++)
+            {
+                samples.Add(buffer[index]);
+            }
+        }
+
+        var sound = new CachedSound(sampleProvider.WaveFormat, samples.ToArray());
+        _sounds[effect] = sound;
+        SoundDecodeCount++;
+        return sound;
     }
 
-    private void ResetAfterInitializationFailure()
+    private static IWavePlayer CreateDefaultPlayer() => new WaveOutEvent
     {
-        WaveOutEvent? output;
-        lock (_sync)
+        // Three 80 ms buffers are stable even on busy or older audio
+        // drivers. The output is already running, so this does not
+        // reintroduce the missed first-click issue.
+        DesiredLatency = 240,
+        NumberOfBuffers = 3,
+        Volume = Volume
+    };
+
+    private static void DisposeOutputQuietly(IWavePlayer? output)
+    {
+        if (output is null)
         {
-            _isInitialized = false;
-            _sounds.Clear();
-            _mixer = null;
-            output = _output;
-            _output = null;
+            return;
         }
 
         try
         {
-            output?.Dispose();
+            output.Dispose();
         }
         catch
         {

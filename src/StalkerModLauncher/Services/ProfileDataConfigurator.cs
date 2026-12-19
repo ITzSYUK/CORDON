@@ -143,19 +143,32 @@ internal static class ProfileDataConfigurator
             LocalizedText.Format(Strings.ProfileData_MigratedFormat, result.Copied, result.Skipped));
     }
 
+    internal static void ValidateFsgameDataPath(string profileDataPath)
+    {
+        if (profileDataPath.Contains(';'))
+        {
+            throw new InvalidDataException(
+                LocalizedText.Format(Strings.Fsgame_DataPathSemicolonFormat, profileDataPath));
+        }
+
+        XRayTextEncoding.EnsurePathSupportedByConfig(profileDataPath);
+    }
+
     internal static void WriteProfileFsgame(
         string sourcePath,
         string destinationPath,
         string profileDataPath,
         bool usesMiseryClasses = false)
     {
+        ValidateFsgameDataPath(profileDataPath);
         var appDataDefinition = $"true | false| {profileDataPath}";
-        WriteProfileFsgameDefinition(sourcePath, destinationPath, appDataDefinition, usesMiseryClasses);
+        WriteProfileFsgameDefinition(sourcePath, destinationPath, profileDataPath, appDataDefinition, usesMiseryClasses);
         if (!Path.GetFileName(destinationPath).Equals("fsgame.ltx", StringComparison.OrdinalIgnoreCase))
         {
             WriteProfileFsgameDefinition(
                 sourcePath,
                 Path.Combine(Path.GetDirectoryName(destinationPath)!, "fsgame.ltx"),
+                profileDataPath,
                 appDataDefinition,
                 usesMiseryClasses);
         }
@@ -164,55 +177,115 @@ internal static class ProfileDataConfigurator
     private static void WriteProfileFsgameDefinition(
         string sourcePath,
         string destinationPath,
+        string profileDataPath,
         string appDataDefinition,
         bool usesMiseryClasses)
     {
-        var (lines, appDataLineIndex) = ReadValidatedFsgame(sourcePath);
-        lines[appDataLineIndex] = $"$app_data_root$ = {appDataDefinition}";
+        ValidateFsgameDataPath(profileDataPath);
+        var (lines, appDataLineIndices) = ReadValidatedFsgame(sourcePath);
+        var replacement = $"$app_data_root$ = {appDataDefinition}";
+        foreach (var index in appDataLineIndices)
+        {
+            lines[index] = replacement;
+        }
         if (usesMiseryClasses)
             lines = MiseryClassSupport.AddMissingAliases(lines);
-        Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
-        if (File.Exists(destinationPath))
+        var writeEncoding = XRayTextEncoding.ResolveConfigWriteEncoding(lines, profileDataPath);
+        var destinationDirectory = Path.GetDirectoryName(destinationPath)!;
+        FileSystemSafety.EnsureNoDirectoryLinks(destinationDirectory);
+        Directory.CreateDirectory(destinationDirectory);
+        if (Path.Exists(destinationPath))
         {
             // The workspace entry can be a link to a read-only source. Recreate the entry
             // instead of ever writing through that link into the game or a mod folder.
-            File.Delete(destinationPath);
+            FileSystemSafety.DeleteFileSafely(destinationPath);
         }
 
-        File.WriteAllLines(destinationPath, lines, XRayTextEncoding.Config);
+        File.WriteAllLines(destinationPath, lines, writeEncoding);
     }
 
     internal static void ValidateFsgameSource(string sourcePath) => _ = ReadValidatedFsgame(sourcePath);
 
-    private static (string[] Lines, int AppDataLineIndex) ReadValidatedFsgame(string sourcePath)
+    private static (string[] Lines, int[] AppDataLineIndices) ReadValidatedFsgame(string sourcePath)
     {
-        var lines = File.ReadAllLines(sourcePath, XRayTextEncoding.Config);
-        var appDataLineIndex = Array.FindIndex(
-            lines,
-            line => line.TrimStart().StartsWith("$app_data_root$", StringComparison.OrdinalIgnoreCase));
-        if (appDataLineIndex < 0)
+        var lines = XRayTextEncoding.ReadAllLines(sourcePath);
+        var indices = new List<int>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (TryGetFsgameAliasName(lines[i], out var aliasName) &&
+                aliasName.Equals("$app_data_root$", StringComparison.OrdinalIgnoreCase))
+            {
+                indices.Add(i);
+            }
+        }
+
+        if (indices.Count == 0)
         {
             throw new InvalidDataException(LocalizedText.Format(Strings.Fsgame_AppDataMissingFormat, sourcePath));
         }
 
-        return (lines, appDataLineIndex);
+        return (lines, indices.ToArray());
     }
+
+    private static bool TryGetFsgameAliasName(string line, out string aliasName)
+    {
+        var commentIndex = line.IndexOf(';');
+        var content = commentIndex >= 0 ? line.AsSpan(0, commentIndex) : line.AsSpan();
+        var assignment = content.IndexOf('=');
+        if (assignment < 0)
+        {
+            aliasName = string.Empty;
+            return false;
+        }
+
+        aliasName = content[..assignment].Trim().ToString();
+        return aliasName.Length > 0;
+    }
+
+    private static readonly EnumerationOptions ShallowSafeDirectoryOptions = new()
+    {
+        RecurseSubdirectories = false,
+        IgnoreInaccessible = true,
+        AttributesToSkip = FileAttributes.ReparsePoint
+    };
 
     public static string? FindFileDirectory(string searchRoot, string fileName)
     {
+        if (!Directory.Exists(searchRoot))
+        {
+            return null;
+        }
+
         var rootFile = Path.Combine(searchRoot, fileName);
         if (File.Exists(rootFile)) return searchRoot;
-        foreach (var dir in Directory.EnumerateDirectories(searchRoot, "*", SearchOption.TopDirectoryOnly))
+
+        var topDirectories = new List<string>();
+        try
         {
-            if (File.Exists(Path.Combine(dir, fileName))) return dir;
-        }
-        foreach (var dir in Directory.EnumerateDirectories(searchRoot, "*", SearchOption.TopDirectoryOnly))
-        {
-            foreach (var subDir in Directory.EnumerateDirectories(dir, "*", SearchOption.TopDirectoryOnly))
+            foreach (var dir in Directory.EnumerateDirectories(searchRoot, "*", ShallowSafeDirectoryOptions))
             {
-                if (File.Exists(Path.Combine(subDir, fileName))) return subDir;
+                topDirectories.Add(dir);
+                if (File.Exists(Path.Combine(dir, fileName))) return dir;
             }
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        foreach (var dir in topDirectories)
+        {
+            try
+            {
+                foreach (var subDir in Directory.EnumerateDirectories(dir, "*", ShallowSafeDirectoryOptions))
+                {
+                    if (File.Exists(Path.Combine(subDir, fileName))) return subDir;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
         return null;
     }
 
@@ -230,7 +303,7 @@ internal static class ProfileDataConfigurator
         IProgress<string>? progress)
     {
         var sources = layerPlan.SourceLayers
-            .OrderByDescending(layer => layer.Order)
+            .Reverse()
             .Select(layer => (
                 FileLayerPlan.GetDisplayName(layer),
                 ProfileAppDataSourceLocator.EnumerateRoots(layer)));
@@ -275,20 +348,20 @@ internal static class ProfileDataConfigurator
 
         try
         {
+            FileSystemSafety.EnsureNoDirectoryLinks(profileDataPath);
             Directory.CreateDirectory(profileDataPath);
             var temporary = destination + $".launcher-{Guid.NewGuid():N}.tmp";
             try
             {
                 File.Copy(selected.Path, temporary, overwrite: false);
-                File.SetAttributes(temporary, File.GetAttributes(temporary) & ~FileAttributes.ReadOnly);
+                FileSystemSafety.ClearReadOnlyAttribute(temporary);
+                FileSystemSafety.PrepareOverwriteTarget(destination);
                 File.Move(temporary, destination, overwrite: true);
+                FileSystemSafety.ClearReadOnlyAttribute(destination);
             }
             finally
             {
-                if (File.Exists(temporary))
-                {
-                    File.Delete(temporary);
-                }
+                FileSystemSafety.DeleteFileSafely(temporary);
             }
 
             progress?.Report(LocalizedText.Format(Strings.Progress_UserLtxPreparedFormat, selected.SourceName, selected.Path));

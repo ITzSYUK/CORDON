@@ -12,7 +12,8 @@ public sealed class LaunchPlan
         IAsyncDisposable? runtimeLease = null,
         Func<LaunchPlan, IProgress<string>?, System.Diagnostics.Process>? processStarter = null,
         Func<Task<int>>? runtimeCompletion = null,
-        Func<IReadOnlyList<int>>? activeProcessIds = null)
+        Func<IReadOnlyList<int>>? activeProcessIds = null,
+        Func<Task>? postExitCapture = null)
     {
         if (string.IsNullOrWhiteSpace(executablePath))
         {
@@ -32,6 +33,7 @@ public sealed class LaunchPlan
         ProcessStarter = processStarter;
         RuntimeCompletion = runtimeCompletion;
         ActiveProcessIds = activeProcessIds;
+        PostExitCapture = postExitCapture;
     }
 
     public LaunchBackendKind BackendKind { get; }
@@ -42,4 +44,5 @@ public sealed class LaunchPlan
     public Func<LaunchPlan, IProgress<string>?, System.Diagnostics.Process>? ProcessStarter { get; }
     public Func<Task<int>>? RuntimeCompletion { get; }
     public Func<IReadOnlyList<int>>? ActiveProcessIds { get; }
+    public Func<Task>? PostExitCapture { get; }
 }

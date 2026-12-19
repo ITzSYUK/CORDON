@@ -69,13 +69,18 @@ public static class FomodSelector
         {
             var step = module.Steps[stepIndex];
             var visible = step.Visible is null || Evaluate(step.Visible, flags, selection.FileState);
+            if (!visible)
+            {
+                continue;
+            }
+
             for (var groupIndex = 0; groupIndex < step.Groups.Count; groupIndex++)
             {
                 var group = step.Groups[groupIndex];
                 var types = group.Plugins.Select(plugin => EffectiveType(plugin, flags, selection.FileState)).ToArray();
                 var chosen = Enumerable.Range(0, group.Plugins.Count)
-                    .Where(index => visible && selection.IsSelected(stepIndex, groupIndex, index)).ToHashSet();
-                if (visible && ValidationError(group, types, chosen) is { } error)
+                    .Where(index => selection.IsSelected(stepIndex, groupIndex, index)).ToHashSet();
+                if (ValidationError(group, types, chosen) is { } error)
                 {
                     throw new InvalidDataException(error);
                 }

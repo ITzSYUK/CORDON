@@ -1216,4 +1216,10 @@ public static class Strings
     public static string Migration_CopyingFormat => Get();
     public static string Migration_ProfilesOnly => Get();
     public static string Migration_DestinationHeading => Get();
+    public static string App_UnhandledExceptionFormat => Get();
+    public static string Fsgame_DataPathSemicolonFormat => Get();
+    public static string Fsgame_DataPathEncodingUnsupportedFormat => Get();
+    public static string Materializer_InsufficientSpaceReadOnlyFallbackFormat => Get();
+    public static string Error_UsvfsX86HostFailedFormat => Get();
+    public static string Error_UsvfsX86TooManyMappingsFormat => Get();
 }

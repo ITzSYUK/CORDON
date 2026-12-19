@@ -7,24 +7,28 @@ namespace StalkerModLauncher.Infrastructure;
 
 public sealed class ProfileBadgeImageConverter : IValueConverter
 {
-    private readonly Dictionary<ProfileBadge, BitmapImage> _images = [];
+    private const int BadgeDecodePixelWidth = 64;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<ProfileBadge, BitmapImage> Images = new();
 
-    internal BitmapImage? GetImage(ProfileBadge badge)
+    internal static BitmapImage? GetImage(ProfileBadge badge)
     {
         if (badge == ProfileBadge.Default)
         {
             return null;
         }
 
-        if (!_images.TryGetValue(badge, out var image))
+        return Images.GetOrAdd(badge, static key =>
         {
-            var fileName = badge.ToString().ToLowerInvariant();
-            image = new BitmapImage(new Uri($"pack://application:,,,/CORDON;component/Resources/ProfileBadges/{fileName}.png"));
+            var fileName = key.ToString().ToLowerInvariant();
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.DecodePixelWidth = BadgeDecodePixelWidth;
+            image.UriSource = new Uri($"pack://application:,,,/CORDON;component/Resources/ProfileBadges/{fileName}.png");
+            image.EndInit();
             image.Freeze();
-            _images.Add(badge, image);
-        }
-
-        return image;
+            return image;
+        });
     }
 
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>

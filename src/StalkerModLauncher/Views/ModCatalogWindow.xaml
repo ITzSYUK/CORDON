@@ -139,90 +139,118 @@
 
         <Grid Grid.Row="1"
               Margin="0,14,0,0">
-            <ScrollViewer x:Name="CatalogScrollViewer"
-                          VerticalScrollBarVisibility="Auto"
-                          ScrollChanged="CatalogScrollViewer_OnScrollChanged"
-                          HorizontalScrollBarVisibility="Disabled">
-                <Border Margin="0,0,14,0">
-                    <StackPanel>
-                        <ItemsControl ItemsSource="{Binding Items}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                <Button Click="ListingButton_OnClick"
-                                        CommandParameter="{Binding}"
-                                        HorizontalContentAlignment="Stretch"
-                                        Padding="0"
-                                        Margin="0,0,0,10"
-                                        Background="{StaticResource PanelBrush}">
-                                    <Button.Template>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border x:Name="Chrome"
-                                                    Background="{TemplateBinding Background}"
-                                                    BorderBrush="{StaticResource StrokeBrush}"
-                                                    BorderThickness="1"
-                                                    CornerRadius="6"
-                                                    Padding="12">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="230"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <Border Background="{StaticResource FieldBackgroundBrush}"
-                                                            CornerRadius="4"
-                                                            Width="220"
-                                                            Height="124"
-                                                            HorizontalAlignment="Left"
-                                                            VerticalAlignment="Top"
-                                                            ClipToBounds="True">
-                                                        <Image Source="{Binding Thumbnail}"
-                                                               Stretch="Uniform"
-                                                               RenderOptions.BitmapScalingMode="HighQuality"/>
-                                                    </Border>
-                                                    <StackPanel Grid.Column="1"
-                                                                Margin="14,0,0,0">
-                                                        <TextBlock Text="{Binding Title}"
-                                                                   FontSize="17"
-                                                                   FontWeight="SemiBold"
-                                                                   TextTrimming="CharacterEllipsis"/>
-                                                        <TextBlock Text="{Binding Description}"
-                                                                   Foreground="{StaticResource MutedTextBrush}"
-                                                                   Margin="0,7,0,0"
-                                                                   MaxHeight="74"
-                                                                   LineHeight="18"
-                                                                   TextTrimming="CharacterEllipsis"/>
-                                                        <TextBlock Text="{Binding Metadata}"
-                                                                   Foreground="{StaticResource AccentBrush}"
-                                                                   FontSize="12"
-                                                                   Margin="0,10,0,0"/>
-                                                    </StackPanel>
-                                                </Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <ListBox x:Name="CatalogListBox"
+                     ItemsSource="{Binding Items}"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     Padding="0,0,14,0"
+                     FocusVisualStyle="{x:Null}"
+                     VirtualizingPanel.IsVirtualizing="True"
+                     VirtualizingPanel.VirtualizationMode="Recycling"
+                     VirtualizingPanel.ScrollUnit="Pixel"
+                     ScrollViewer.CanContentScroll="True"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.ScrollChanged="CatalogScrollViewer_OnScrollChanged">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Padding" Value="0"/>
+                        <Setter Property="Margin" Value="0"/>
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="BorderThickness" Value="0"/>
+                        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <ContentPresenter/>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Button Click="ListingButton_OnClick"
+                                Loaded="CardButton_OnLoaded"
+                                DataContextChanged="CardButton_OnDataContextChanged"
+                                CommandParameter="{Binding}"
+                                HorizontalContentAlignment="Stretch"
+                                Padding="0"
+                                Margin="0,0,0,10"
+                                Background="{StaticResource PanelBrush}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Chrome"
+                                            Background="{TemplateBinding Background}"
+                                            BorderBrush="{StaticResource StrokeBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="12">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="230"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Background="{StaticResource FieldBackgroundBrush}"
+                                                    CornerRadius="4"
+                                                    Width="220"
+                                                    Height="124"
+                                                    HorizontalAlignment="Left"
+                                                    VerticalAlignment="Top"
+                                                    ClipToBounds="True">
+                                                <Image Source="{Binding Thumbnail}"
+                                                       Stretch="Uniform"
+                                                       RenderOptions.BitmapScalingMode="HighQuality"/>
                                             </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Chrome" Property="Background" Value="{StaticResource PanelHoverBrush}"/>
-                                                    <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                                                </Trigger>
-                                                <Trigger Property="IsPressed" Value="True">
-                                                    <Setter TargetName="Chrome" Property="Background" Value="{StaticResource PanelPressedBrush}"/>
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Text="{x:Static res:Strings.Catalog_LoadingMore}"
-                                   Foreground="{StaticResource MutedTextBrush}"
-                                   FontSize="12"
-                                   HorizontalAlignment="Center"
-                                   Margin="0,4,0,14"
-                                   Visibility="{Binding IsLoadingMore, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-                    </StackPanel>
-                </Border>
-            </ScrollViewer>
+                                            <StackPanel Grid.Column="1"
+                                                        Margin="14,0,0,0">
+                                                <TextBlock Text="{Binding Title}"
+                                                           FontSize="17"
+                                                           FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding Description}"
+                                                           Foreground="{StaticResource MutedTextBrush}"
+                                                           Margin="0,7,0,0"
+                                                           MaxHeight="74"
+                                                           LineHeight="18"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding Metadata}"
+                                                           Foreground="{StaticResource AccentBrush}"
+                                                           FontSize="12"
+                                                           Margin="0,10,0,0"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Chrome" Property="Background" Value="{StaticResource PanelHoverBrush}"/>
+                                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsPressed" Value="True">
+                                            <Setter TargetName="Chrome" Property="Background" Value="{StaticResource PanelPressedBrush}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Grid.Row="1"
+                       Text="{x:Static res:Strings.Catalog_LoadingMore}"
+                       Foreground="{StaticResource MutedTextBrush}"
+                       FontSize="12"
+                       HorizontalAlignment="Center"
+                       Margin="0,6,0,4"
+                       Visibility="{Binding IsLoadingMore, Converter={StaticResource BooleanToVisibilityConverter}}"/>
 
-            <StackPanel HorizontalAlignment="Center"
+            <StackPanel Grid.RowSpan="2"
+                        HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <TextBlock Text="{x:Static res:Strings.Catalog_Loading}"
@@ -230,7 +258,8 @@
                            FontSize="16"/>
             </StackPanel>
 
-            <TextBlock Text="{Binding StatusText}"
+            <TextBlock Grid.RowSpan="2"
+                       Text="{Binding StatusText}"
                        Foreground="{StaticResource MutedTextBrush}"
                        FontSize="16"
                        TextAlignment="Center"

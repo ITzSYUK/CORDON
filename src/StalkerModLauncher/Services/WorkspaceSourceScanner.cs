@@ -67,7 +67,10 @@ internal static class WorkspaceSourceScanner
                 fingerprint.Sources.Add(CreateSourceFingerprint(
                     layer,
                     modSnapshot,
-                    mod.ExcludedFiles.OrderBy(path => path, StringComparer.OrdinalIgnoreCase)));
+                    mod.ExcludedFiles
+                        .Select(FileSystemSafety.NormalizeRelativePath)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)));
             }
         }
 
@@ -100,46 +103,103 @@ internal static class WorkspaceSourceScanner
 
     private static string ComputeSignature(WorkspaceBuildFingerprint fingerprint)
     {
-        var builder = new StringBuilder();
-        builder.AppendLine(fingerprint.FormatVersion);
-        foreach (var layer in fingerprint.Layers)
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var pipe = "|"u8;
+        var newLine = Encoding.UTF8.GetBytes(Environment.NewLine);
+        var byteBuffer = System.Buffers.ArrayPool<byte>.Shared.Rent(4096);
+        try
         {
-            builder.Append(layer.Kind).Append('|')
-                .Append(layer.Order).Append('|')
-                .Append(layer.Id).Append('|')
-                .Append(layer.RootPath).AppendLine();
+            AppendLine(fingerprint.FormatVersion);
+            foreach (var layer in fingerprint.Layers)
+            {
+                AppendText(layer.Kind);
+                hasher.AppendData(pipe);
+                AppendInt(layer.Order);
+                hasher.AppendData(pipe);
+                AppendText(layer.Id);
+                hasher.AppendData(pipe);
+                AppendLine(layer.RootPath);
+            }
+
+            AppendLine(fingerprint.ExecutableRelativePath);
+            AppendLine(fingerprint.ExecutableSourcePath);
+            AppendLine(fingerprint.FsgameSourcePath);
+            AppendLine(fingerprint.FsgameLaunchRelativePath);
+            AppendLine(fingerprint.ProfileMode);
+            AppendLine(fingerprint.WorkspacePath);
+
+            foreach (var source in fingerprint.Sources)
+            {
+                AppendText(source.LayerId);
+                hasher.AppendData(pipe);
+                AppendLine(source.RootPath);
+                foreach (var excluded in source.ExcludedFiles)
+                {
+                    hasher.AppendData("excluded|"u8);
+                    AppendLine(excluded);
+                }
+
+                foreach (var directory in source.Directories)
+                {
+                    hasher.AppendData("directory|"u8);
+                    AppendLine(directory);
+                }
+
+                foreach (var file in source.Files)
+                {
+                    AppendText(file.RelativePath);
+                    hasher.AppendData(pipe);
+                    AppendLong(file.Length);
+                    hasher.AppendData(pipe);
+                    AppendLong(file.LastWriteTimeUtcTicks);
+                    hasher.AppendData(newLine);
+                }
+            }
+
+            return Convert.ToHexString(hasher.GetHashAndReset());
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(byteBuffer);
         }
 
-        builder.AppendLine(fingerprint.ExecutableRelativePath);
-        builder.AppendLine(fingerprint.ExecutableSourcePath);
-        builder.AppendLine(fingerprint.FsgameSourcePath);
-        builder.AppendLine(fingerprint.FsgameLaunchRelativePath);
-        builder.AppendLine(fingerprint.ProfileMode);
-        builder.AppendLine(fingerprint.WorkspacePath);
-
-        foreach (var source in fingerprint.Sources)
+        void AppendText(string text)
         {
-            builder.Append(source.LayerId).Append('|')
-                .Append(source.RootPath).AppendLine();
-            foreach (var excluded in source.ExcludedFiles)
+            if (string.IsNullOrEmpty(text))
             {
-                builder.Append("excluded|").AppendLine(excluded);
+                return;
             }
 
-            foreach (var directory in source.Directories)
+            var maxBytes = Encoding.UTF8.GetMaxByteCount(text.Length);
+            if (maxBytes > byteBuffer.Length)
             {
-                builder.Append("directory|").AppendLine(directory);
+                System.Buffers.ArrayPool<byte>.Shared.Return(byteBuffer);
+                byteBuffer = System.Buffers.ArrayPool<byte>.Shared.Rent(maxBytes);
             }
 
-            foreach (var file in source.Files)
-            {
-                builder.Append(file.RelativePath).Append('|')
-                    .Append(file.Length).Append('|')
-                    .Append(file.LastWriteTimeUtcTicks).AppendLine();
-            }
+            var written = Encoding.UTF8.GetBytes(text, byteBuffer);
+            hasher.AppendData(byteBuffer.AsSpan(0, written));
         }
 
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString())));
+        void AppendLine(string text)
+        {
+            AppendText(text);
+            hasher.AppendData(newLine);
+        }
+
+        void AppendInt(int value)
+        {
+            Span<byte> buf = stackalloc byte[32];
+            System.Buffers.Text.Utf8Formatter.TryFormat(value, buf, out var written);
+            hasher.AppendData(buf[..written]);
+        }
+
+        void AppendLong(long value)
+        {
+            Span<byte> buf = stackalloc byte[32];
+            System.Buffers.Text.Utf8Formatter.TryFormat(value, buf, out var written);
+            hasher.AppendData(buf[..written]);
+        }
     }
 
     private static DirectorySnapshot CaptureDirectory(string directoryPath, CancellationToken cancellationToken, bool skipAppData = false)
@@ -147,24 +207,46 @@ internal static class WorkspaceSourceScanner
         var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directoryPath));
         var directories = new List<string>();
         var files = new List<SourceFileSnapshot>();
-        foreach (var entry in EnumerateEntries(fullRoot, skipAppData))
+        var enumerable = new FileSystemEnumerable<ScannedEntry>(
+            fullRoot,
+            (ref FileSystemEntry entry) =>
+            {
+                var fullPath = entry.ToFullPath();
+                return entry.IsDirectory
+                    ? new ScannedEntry(fullPath, IsDirectory: true, 0, 0, IsReadOnly: false)
+                    : new ScannedEntry(
+                        fullPath,
+                        IsDirectory: false,
+                        entry.Length,
+                        entry.LastWriteTimeUtc.Ticks,
+                        (entry.Attributes & FileAttributes.ReadOnly) != 0);
+            },
+            SafeEnumerationOptions);
+        if (skipAppData)
+        {
+            bool KeepEntry(ref FileSystemEntry entry) =>
+                entry.Directory.Length != fullRoot.Length || !entry.FileName.Equals("appdata", StringComparison.OrdinalIgnoreCase);
+
+            enumerable.ShouldIncludePredicate = KeepEntry;
+            enumerable.ShouldRecursePredicate = KeepEntry;
+        }
+
+        foreach (var entry in enumerable)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var relativePath = Path.GetRelativePath(fullRoot, entry.FullName);
-            if (entry is DirectoryInfo)
+            var relativePath = Path.GetRelativePath(fullRoot, entry.FullPath);
+            if (entry.IsDirectory)
             {
                 directories.Add(relativePath);
                 continue;
             }
 
-            if (entry is FileInfo file)
-            {
-                files.Add(new SourceFileSnapshot(
-                    file.FullName,
-                    relativePath,
-                    file.Length,
-                    file.LastWriteTimeUtc.Ticks));
-            }
+            files.Add(new SourceFileSnapshot(
+                entry.FullPath,
+                relativePath,
+                entry.Length,
+                entry.LastWriteTimeUtcTicks,
+                entry.IsReadOnly));
         }
 
         return new DirectorySnapshot(
@@ -172,6 +254,13 @@ internal static class WorkspaceSourceScanner
             directories,
             files.OrderBy(file => file.RelativePath, StringComparer.OrdinalIgnoreCase).ToArray());
     }
+
+    private readonly record struct ScannedEntry(
+        string FullPath,
+        bool IsDirectory,
+        long Length,
+        long LastWriteTimeUtcTicks,
+        bool IsReadOnly);
 
     internal static IEnumerable<FileSystemInfo> EnumerateEntries(string root, bool skipAppData)
     {
@@ -212,7 +301,8 @@ internal sealed record SourceFileSnapshot(
     string FullPath,
     string RelativePath,
     long Length,
-    long LastWriteTimeUtcTicks);
+    long LastWriteTimeUtcTicks,
+    bool IsReadOnly = false);
 
 internal sealed class WorkspaceBuildFingerprint
 {

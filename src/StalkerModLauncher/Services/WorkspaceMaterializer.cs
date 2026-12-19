@@ -28,6 +28,77 @@ internal static class WorkspaceMaterializer
         FileSystemSafety.DeleteDirectoryContents(workspaceDirectory, allowedRoot);
     }
 
+    private const long LargeReadOnlyFallbackThresholdBytes = 1024L * 1024;
+
+    internal static string? FindSameVolumeHardLinkSource(
+        FileLayerPlan plan,
+        string workspaceRoot,
+        WorkspaceSourceSnapshot? snapshot,
+        CancellationToken cancellationToken)
+    {
+        var workspaceVolume = Path.GetPathRoot(Path.GetFullPath(workspaceRoot));
+        foreach (var layer in plan.SourceLayers)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var volume = Path.GetPathRoot(layer.RootPath)!;
+            if (!string.Equals(volume, workspaceVolume, StringComparison.OrdinalIgnoreCase) ||
+                !Directory.Exists(layer.RootPath))
+            {
+                continue;
+            }
+
+            var files = snapshot is null
+                ? WorkspaceSourceScanner.EnumerateEntries(layer.RootPath, plan.UsesAnomalyAppDataAlias)
+                    .OfType<FileInfo>()
+                    .Select(file => (FullPath: file.FullName, RelativePath: Path.GetRelativePath(layer.RootPath, file.FullName)))
+                : (layer.Kind == FileLayerKind.BaseGame ? snapshot.Game : snapshot.Mods[layer.Id]).Files
+                    .Select(file => (file.FullPath, file.RelativePath));
+            foreach (var (fullPath, relativePath) in files)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (FileLayerPlan.IsExcluded(layer, relativePath) ||
+                    WorkspaceFileStrategy.MustCopy(relativePath, fullPath, Path.Combine(workspaceRoot, relativePath)) ||
+                    (File.GetAttributes(fullPath) & FileAttributes.ReadOnly) != 0)
+                {
+                    continue;
+                }
+
+                return fullPath;
+            }
+        }
+
+        return null;
+    }
+
+    internal static void ValidateHardLinkSupport(
+        string? sameVolumeSourceFile,
+        string workspaceRoot,
+        Func<string, string, bool>? createHardLink = null,
+        Func<string, string, bool>? createSymbolicLink = null)
+    {
+        if (string.IsNullOrWhiteSpace(sameVolumeSourceFile))
+        {
+            return;
+        }
+
+        var hardLinkProbe = createHardLink ?? TryCreateHardLink;
+        var symlinkProbe = createSymbolicLink ?? ((target, source) => TryCreateSymbolicFileLink(target, source) && File.Exists(target));
+        var testLink = Path.Combine(workspaceRoot, $".stalker-launcher-hardlink-test-{Guid.NewGuid():N}");
+        try
+        {
+            if (hardLinkProbe(testLink, sameVolumeSourceFile) || symlinkProbe(testLink, sameVolumeSourceFile))
+            {
+                return;
+            }
+
+            throw CreateLinkFailureException(sameVolumeSourceFile, testLink);
+        }
+        finally
+        {
+            FileSystemSafety.DeleteFileSafely(testLink);
+        }
+    }
+
     internal static string[] FindCrossVolumeLinkSources(
         FileLayerPlan plan,
         string workspaceRoot,
@@ -95,20 +166,34 @@ internal static class WorkspaceMaterializer
         WorkspaceBuildStats stats,
         CancellationToken cancellationToken)
     {
+        var createdDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetRoot))
+        };
         foreach (var relativePath in source.Directories)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Directory.CreateDirectory(Path.Combine(targetRoot, relativePath));
+            EnsureDirectoryCreated(Path.Combine(targetRoot, relativePath), createdDirectories);
         }
 
+        var sourceVolume = Path.GetPathRoot(Path.GetFullPath(source.RootPath));
+        var targetVolume = Path.GetPathRoot(Path.GetFullPath(targetRoot));
         var fileCount = 0;
         foreach (var file in source.Files)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (localFiles.Contains(file.RelativePath)) continue;
             var targetFile = Path.Combine(targetRoot, file.RelativePath);
-            Directory.CreateDirectory(Path.GetDirectoryName(targetFile)!);
-            LinkFile(file.FullPath, targetFile, file.RelativePath, stats);
+            EnsureDirectoryCreated(Path.GetDirectoryName(targetFile)!, createdDirectories);
+            LinkFile(
+                file.FullPath,
+                targetFile,
+                file.RelativePath,
+                stats,
+                knownLength: file.Length,
+                knownIsReadOnly: file.IsReadOnly,
+                knownSourceVolume: sourceVolume,
+                knownWorkspaceVolume: targetVolume);
 
             if (++fileCount % 500 == 0)
             {
@@ -127,29 +212,45 @@ internal static class WorkspaceMaterializer
         CancellationToken cancellationToken)
     {
         progress.Report(LocalizedText.Format(Strings.Materializer_ConnectingModFormat, FileLayerPlan.GetDisplayName(layer)));
+        var createdDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(workspaceRoot))
+        };
         foreach (var relativePath in source.Directories)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Directory.CreateDirectory(Path.Combine(workspaceRoot, relativePath));
+            EnsureDirectoryCreated(Path.Combine(workspaceRoot, relativePath), createdDirectories);
         }
 
+        var excludedSet = FileLayerPlan.CreateExcludedSet(layer);
+        var sourceVolume = Path.GetPathRoot(Path.GetFullPath(source.RootPath));
+        var workspaceVolume = Path.GetPathRoot(Path.GetFullPath(workspaceRoot));
         foreach (var file in source.Files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (localFiles.Contains(file.RelativePath) || FileLayerPlan.IsExcluded(layer, file.RelativePath))
+            if (localFiles.Contains(file.RelativePath) ||
+                (excludedSet is not null && excludedSet.Contains(FileSystemSafety.NormalizeRelativePath(file.RelativePath))))
             {
                 continue;
             }
 
             FileSystemSafety.EnsureRelativePath(file.RelativePath, Strings.Safety_ModFile);
             var targetFile = Path.Combine(workspaceRoot, file.RelativePath);
-            Directory.CreateDirectory(Path.GetDirectoryName(targetFile)!);
-            if (File.Exists(targetFile))
+            EnsureDirectoryCreated(Path.GetDirectoryName(targetFile)!, createdDirectories);
+            if (Path.Exists(targetFile))
             {
-                File.Delete(targetFile);
+                FileSystemSafety.DeleteFileSafely(targetFile);
             }
 
-            LinkFile(file.FullPath, targetFile, file.RelativePath, stats);
+            LinkFile(
+                file.FullPath,
+                targetFile,
+                file.RelativePath,
+                stats,
+                knownLength: file.Length,
+                knownIsReadOnly: file.IsReadOnly,
+                knownSourceVolume: sourceVolume,
+                knownWorkspaceVolume: workspaceVolume);
         }
 
         progress.Report(LocalizedText.Format(Strings.Materializer_ModConnectedFormat, FileLayerPlan.GetDisplayName(layer), source.Files.Count, source.Directories.Count));
@@ -158,6 +259,340 @@ internal static class WorkspaceMaterializer
             progress.Report(LocalizedText.Format(Strings.Materializer_EmptyModFormat, FileLayerPlan.GetDisplayName(layer)));
         }
     }
+
+    internal static void MaterializeResolvedWorkspace(
+        string workspaceRoot,
+        FileLayerPlan fileLayerPlan,
+        WorkspaceSourceSnapshot sourceSnapshot,
+        IReadOnlySet<string> localFiles,
+        IProgress<string> progress,
+        WorkspaceBuildStats stats,
+        CancellationToken cancellationToken)
+    {
+        var (allDirectories, finalFiles) = ResolveFinalWorkspaceEntries(
+            workspaceRoot,
+            fileLayerPlan,
+            sourceSnapshot,
+            localFiles,
+            progress,
+            cancellationToken);
+
+        var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(workspaceRoot));
+        var workspaceVolume = Path.GetPathRoot(fullRoot);
+        var createdDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { fullRoot };
+        foreach (var relativeDir in allDirectories)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            EnsureDirectoryCreated(Path.Combine(fullRoot, relativeDir), createdDirectories);
+        }
+
+        var baseFileCount = 0;
+        foreach (var resolved in finalFiles.Values)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var targetFile = Path.Combine(fullRoot, resolved.File.RelativePath);
+            EnsureDirectoryCreated(Path.GetDirectoryName(targetFile)!, createdDirectories);
+            LinkFile(
+                resolved.File.FullPath,
+                targetFile,
+                resolved.File.RelativePath,
+                stats,
+                knownLength: resolved.File.Length,
+                knownIsReadOnly: resolved.File.IsReadOnly,
+                knownSourceVolume: resolved.SourceVolume,
+                knownWorkspaceVolume: workspaceVolume);
+
+            if (resolved.Layer.Kind == FileLayerKind.BaseGame && ++baseFileCount % 500 == 0)
+            {
+                progress.Report(LocalizedText.Format(Strings.Materializer_GameFilesFormat, baseFileCount));
+            }
+        }
+    }
+
+    internal static void ApplyIncrementalWorkspace(
+        string workspaceRoot,
+        string currentWorkspace,
+        string manifestFileName,
+        FileLayerPlan fileLayerPlan,
+        WorkspaceSourceSnapshot sourceSnapshot,
+        WorkspaceBuildFingerprint previousFingerprint,
+        HashSet<string>? preScannedDirs,
+        Dictionary<string, FileAttributes>? preScannedFiles,
+        IReadOnlySet<string> localFiles,
+        IProgress<string> progress,
+        WorkspaceBuildStats stats,
+        CancellationToken cancellationToken)
+    {
+        var (currentDirs, currentFiles) = ResolveFinalWorkspaceEntries(
+            currentWorkspace,
+            fileLayerPlan,
+            sourceSnapshot,
+            localFiles,
+            progress,
+            cancellationToken);
+
+        var previousDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var previousFiles = new Dictionary<string, PreviousSourceFile>(currentFiles.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var source in previousFingerprint.Sources)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var dir in source.Directories)
+            {
+                previousDirs.Add(dir);
+            }
+
+            HashSet<string>? excluded = null;
+            if (source.ExcludedFiles.Count > 0)
+            {
+                excluded = new HashSet<string>(source.ExcludedFiles.Count, StringComparer.OrdinalIgnoreCase);
+                foreach (var ex in source.ExcludedFiles)
+                {
+                    excluded.Add(FileSystemSafety.NormalizeRelativePath(ex));
+                }
+            }
+
+            foreach (var file in source.Files)
+            {
+                if (localFiles.Contains(file.RelativePath) ||
+                    (excluded is not null && excluded.Contains(FileSystemSafety.NormalizeRelativePath(file.RelativePath))))
+                {
+                    continue;
+                }
+
+                previousFiles[file.RelativePath] = new PreviousSourceFile(
+                    source.RootPath,
+                    file.Length,
+                    file.LastWriteTimeUtcTicks);
+            }
+        }
+
+        var (existingDirs, existingFiles) = preScannedDirs is not null && preScannedFiles is not null
+            ? (preScannedDirs, preScannedFiles)
+            : WorkspaceManifestStore.ScanExistingWorkspaceEntries(currentWorkspace, cancellationToken);
+
+        File.Delete(Path.Combine(workspaceRoot, manifestFileName));
+
+        var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(currentWorkspace));
+        var workspaceVolume = Path.GetPathRoot(fullRoot);
+        var releasedReadOnlyLinks = 0;
+
+        foreach (var relativePath in previousFiles.Keys)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (currentFiles.ContainsKey(relativePath) || !existingFiles.TryGetValue(relativePath, out var attrs))
+            {
+                continue;
+            }
+
+            DeleteWorkspaceFileSafely(Path.Combine(fullRoot, relativePath), attrs, ref releasedReadOnlyLinks);
+        }
+
+        var removedDirectories = previousDirs
+            .Where(dir => !currentDirs.Contains(dir) && existingDirs.Contains(dir))
+            .OrderByDescending(dir => dir.Length);
+        foreach (var relativeDir in removedDirectories)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var fullDir = Path.Combine(fullRoot, relativeDir);
+            try
+            {
+                if (!Directory.EnumerateFileSystemEntries(fullDir).Any())
+                {
+                    Directory.Delete(fullDir, recursive: false);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        var createdDirectories = new HashSet<string>(existingDirs.Select(dir => Path.Combine(fullRoot, dir)), StringComparer.OrdinalIgnoreCase)
+        {
+            fullRoot
+        };
+        foreach (var relativeDir in currentDirs)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            EnsureDirectoryCreated(Path.Combine(fullRoot, relativeDir), createdDirectories);
+        }
+
+        foreach (var (relativePath, resolved) in currentFiles)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var targetFile = Path.Combine(fullRoot, relativePath);
+            var existsOnDisk = existingFiles.TryGetValue(relativePath, out var existingAttrs);
+            var matchesPrevious = existsOnDisk &&
+                                  previousFiles.TryGetValue(relativePath, out var prev) &&
+                                  prev.Length == resolved.File.Length &&
+                                  prev.LastWriteTimeUtcTicks == resolved.File.LastWriteTimeUtcTicks &&
+                                  string.Equals(prev.RootPath, resolved.Layer.RootPath, StringComparison.OrdinalIgnoreCase);
+
+            var legacyReadOnlyHardLink = resolved.File.IsReadOnly &&
+                                         existsOnDisk &&
+                                         (existingAttrs & FileAttributes.ReparsePoint) == 0 &&
+                                         (existingAttrs & FileAttributes.ReadOnly) != 0;
+
+            if (matchesPrevious && !legacyReadOnlyHardLink)
+            {
+                RecordPreservedStat(
+                    relativePath,
+                    resolved,
+                    targetFile,
+                    workspaceVolume,
+                    existingAttrs,
+                    stats);
+                continue;
+            }
+
+            if (existsOnDisk)
+            {
+                DeleteWorkspaceFileSafely(targetFile, existingAttrs, ref releasedReadOnlyLinks);
+            }
+
+            EnsureDirectoryCreated(Path.GetDirectoryName(targetFile)!, createdDirectories);
+            LinkFile(
+                resolved.File.FullPath,
+                targetFile,
+                relativePath,
+                stats,
+                knownLength: resolved.File.Length,
+                knownIsReadOnly: resolved.File.IsReadOnly,
+                knownSourceVolume: resolved.SourceVolume,
+                knownWorkspaceVolume: workspaceVolume);
+        }
+
+        if (releasedReadOnlyLinks > 0)
+        {
+            progress.Report(LocalizedText.Format(Strings.Materializer_OldLinksReleasedFormat, releasedReadOnlyLinks));
+        }
+    }
+
+    private static (HashSet<string> Directories, Dictionary<string, ResolvedSourceFile> Files) ResolveFinalWorkspaceEntries(
+        string workspaceRoot,
+        FileLayerPlan fileLayerPlan,
+        WorkspaceSourceSnapshot sourceSnapshot,
+        IReadOnlySet<string> localFiles,
+        IProgress<string> progress,
+        CancellationToken cancellationToken)
+    {
+        var allDirectories = new HashSet<string>(sourceSnapshot.Game.Directories, StringComparer.OrdinalIgnoreCase);
+        var finalFiles = new Dictionary<string, ResolvedSourceFile>(sourceSnapshot.Game.Files.Count, StringComparer.OrdinalIgnoreCase);
+        var baseVolume = Path.GetPathRoot(Path.GetFullPath(sourceSnapshot.Game.RootPath));
+        foreach (var file in sourceSnapshot.Game.Files)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!localFiles.Contains(file.RelativePath))
+            {
+                finalFiles[file.RelativePath] = new ResolvedSourceFile(fileLayerPlan.BaseGame, file, baseVolume);
+            }
+        }
+
+        foreach (var layer in fileLayerPlan.Mods)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var displayName = FileLayerPlan.GetDisplayName(layer);
+            progress.Report(LocalizedText.Format(Strings.Materializer_ConnectingModFormat, displayName));
+            var modSnapshot = sourceSnapshot.Mods[layer.Id];
+            foreach (var dir in modSnapshot.Directories)
+            {
+                allDirectories.Add(dir);
+            }
+
+            var excludedSet = FileLayerPlan.CreateExcludedSet(layer);
+            var modVolume = Path.GetPathRoot(Path.GetFullPath(modSnapshot.RootPath));
+            foreach (var file in modSnapshot.Files)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (localFiles.Contains(file.RelativePath) ||
+                    (excludedSet is not null && excludedSet.Contains(FileSystemSafety.NormalizeRelativePath(file.RelativePath))))
+                {
+                    continue;
+                }
+
+                FileSystemSafety.EnsureRelativePath(file.RelativePath, Strings.Safety_ModFile);
+                finalFiles[file.RelativePath] = new ResolvedSourceFile(layer, file, modVolume);
+            }
+
+            progress.Report(LocalizedText.Format(Strings.Materializer_ModConnectedFormat, displayName, modSnapshot.Files.Count, modSnapshot.Directories.Count));
+            if (modSnapshot.Files.Count == 0)
+            {
+                progress.Report(LocalizedText.Format(Strings.Materializer_EmptyModFormat, displayName));
+            }
+        }
+
+        return (allDirectories, finalFiles);
+    }
+
+    private static void RecordPreservedStat(
+        string relativePath,
+        ResolvedSourceFile resolved,
+        string targetFile,
+        string? workspaceVolume,
+        FileAttributes existingAttrs,
+        WorkspaceBuildStats stats)
+    {
+        if (WorkspaceFileStrategy.MustCopy(
+                relativePath,
+                resolved.File.FullPath,
+                targetFile,
+                resolved.File.Length,
+                resolved.SourceVolume,
+                workspaceVolume))
+        {
+            stats.RecordRequiredLocal(relativePath, resolved.File.Length);
+            return;
+        }
+
+        var isSymLink = (existingAttrs & FileAttributes.ReparsePoint) != 0;
+        if (resolved.File.IsReadOnly)
+        {
+            stats.RecordReadOnly(
+                relativePath,
+                isSymLink ? WorkspaceFileKind.SymbolicLink : WorkspaceFileKind.LocalCopy,
+                resolved.File.Length);
+            return;
+        }
+
+        stats.Record(
+            relativePath,
+            isSymLink ? WorkspaceFileKind.SymbolicLink : WorkspaceFileKind.HardLink,
+            resolved.File.Length);
+    }
+
+    private static void DeleteWorkspaceFileSafely(string targetFile, FileAttributes knownAttributes, ref int releasedReadOnlyLinks)
+    {
+        if ((knownAttributes & FileAttributes.ReadOnly) == 0)
+        {
+            FileSystemSafety.DeleteFileSafely(targetFile);
+            return;
+        }
+
+        using var handle = CreateFile(targetFile, 0x00010000, 7, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero);
+        if (handle.IsInvalid)
+        {
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        }
+
+        uint flags = 0x1 | 0x2 | 0x10;
+        if (!SetFileInformationByHandle(handle, 21, ref flags, sizeof(uint)))
+        {
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        }
+
+        releasedReadOnlyLinks++;
+    }
+
+    private static void EnsureDirectoryCreated(string directoryPath, HashSet<string> createdDirectories)
+    {
+        var trimmed = Path.TrimEndingDirectorySeparator(directoryPath);
+        if (createdDirectories.Add(trimmed))
+        {
+            Directory.CreateDirectory(trimmed);
+        }
+    }
+
+    private readonly record struct ResolvedSourceFile(FileLayer Layer, SourceFileSnapshot File, string? SourceVolume);
+    private readonly record struct PreviousSourceFile(string RootPath, long Length, long LastWriteTimeUtcTicks);
 
     public static void ReplaceFile(
         string sourceFile,
@@ -169,9 +604,9 @@ internal static class WorkspaceMaterializer
         FileSystemSafety.EnsureRelativePath(relativePath, Strings.Safety_WorkspaceFile);
         var targetFile = Path.Combine(workspaceRoot, relativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(targetFile)!);
-        if (File.Exists(targetFile))
+        if (Path.Exists(targetFile))
         {
-            File.Delete(targetFile);
+            FileSystemSafety.DeleteFileSafely(targetFile);
         }
 
         LinkFile(sourceFile, targetFile, relativePath, stats, forceIndependentCopy);
@@ -182,10 +617,20 @@ internal static class WorkspaceMaterializer
         string targetFile,
         string relativePath,
         WorkspaceBuildStats stats,
-        bool forceIndependentCopy = false)
+        bool forceIndependentCopy = false,
+        long? knownLength = null,
+        bool? knownIsReadOnly = null,
+        string? knownSourceVolume = null,
+        string? knownWorkspaceVolume = null)
     {
-        var length = new FileInfo(sourceFile).Length;
-        if (forceIndependentCopy || WorkspaceFileStrategy.MustCopy(relativePath, sourceFile, targetFile))
+        var length = knownLength ?? new FileInfo(sourceFile).Length;
+        if (forceIndependentCopy || WorkspaceFileStrategy.MustCopy(
+                relativePath,
+                sourceFile,
+                targetFile,
+                length,
+                knownSourceVolume,
+                knownWorkspaceVolume))
         {
             CopyIndependentFile(sourceFile, targetFile, relativePath, stats, length, isRequiredLocalFile: true);
             return;
@@ -195,12 +640,18 @@ internal static class WorkspaceMaterializer
         // workspace rebuild would then be unable to remove the link without also
         // changing the user's mod. Prefer a symlink; use a small local copy only
         // when Windows does not permit symbolic links on this machine.
-        if ((File.GetAttributes(sourceFile) & FileAttributes.ReadOnly) != 0)
+        var isReadOnly = knownIsReadOnly ?? (File.GetAttributes(sourceFile) & FileAttributes.ReadOnly) != 0;
+        if (isReadOnly)
         {
             if (TryCreateSymbolicFileLink(targetFile, sourceFile) && File.Exists(targetFile))
             {
                 stats.RecordReadOnly(relativePath, WorkspaceFileKind.SymbolicLink, length);
                 return;
+            }
+
+            if (Path.Exists(targetFile))
+            {
+                FileSystemSafety.DeleteFileSafely(targetFile);
             }
 
             CopyIndependentFile(sourceFile, targetFile, relativePath, stats, length, isReadOnlySource: true);
@@ -219,7 +670,7 @@ internal static class WorkspaceMaterializer
             return;
         }
 
-        File.Delete(targetFile);
+        FileSystemSafety.DeleteFileSafely(targetFile);
         throw CreateLinkFailureException(sourceFile, targetFile);
     }
 
@@ -232,12 +683,13 @@ internal static class WorkspaceMaterializer
         bool isReadOnlySource = false,
         bool isRequiredLocalFile = false)
     {
-        File.Copy(sourceFile, targetFile, overwrite: false);
-        var attributes = File.GetAttributes(targetFile);
-        if ((attributes & FileAttributes.ReadOnly) != 0)
+        if (isReadOnlySource && length >= LargeReadOnlyFallbackThresholdBytes)
         {
-            File.SetAttributes(targetFile, attributes & ~FileAttributes.ReadOnly);
+            EnsureSufficientFreeSpaceForReadOnlyFallback(targetFile, relativePath, length);
         }
+
+        File.Copy(sourceFile, targetFile, overwrite: false);
+        FileSystemSafety.ClearReadOnlyAttribute(targetFile);
 
         if (isRequiredLocalFile)
         {
@@ -296,6 +748,47 @@ internal static class WorkspaceMaterializer
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetFileInformationByHandle(
         Microsoft.Win32.SafeHandles.SafeFileHandle handle, int informationClass, ref uint flags, uint size);
+
+    internal static void EnsureSufficientFreeSpaceForReadOnlyFallback(
+        string targetFile,
+        string relativePath,
+        long requiredBytes,
+        Func<string, long?>? getAvailableFreeSpace = null)
+    {
+        if (requiredBytes <= 0)
+        {
+            return;
+        }
+
+        var root = Path.GetPathRoot(Path.GetFullPath(targetFile));
+        if (string.IsNullOrWhiteSpace(root))
+        {
+            return;
+        }
+
+        long? availableBytes;
+        try
+        {
+            availableBytes = getAvailableFreeSpace is not null
+                ? getAvailableFreeSpace(root)
+                : new DriveInfo(root).AvailableFreeSpace;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return;
+        }
+
+        if (availableBytes is { } available && available < requiredBytes)
+        {
+            throw new IOException(LocalizedText.Format(
+                Strings.Materializer_InsufficientSpaceReadOnlyFallbackFormat,
+                GetVolumeDisplayName(targetFile),
+                relativePath,
+                WorkspaceStatus.FormatSize(requiredBytes),
+                WorkspaceStatus.FormatSize(available),
+                Environment.NewLine));
+        }
+    }
 
     private static IOException CreateLinkFailureException(string sourceFile, string targetFile)
     {

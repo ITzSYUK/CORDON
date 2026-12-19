@@ -43,17 +43,26 @@ public sealed class UsvfsLaunchBackend : IProfileLaunchBackend
             GameInstallPath = profile.GameInstallPath,
             ExecutableRelativePath = profile.ExecutableRelativePath,
             ExecutableSourcePath = profile.ExecutableSourcePath,
+            FsgameSourcePath = profile.FsgameSourcePath,
             LaunchArguments = profile.LaunchArguments,
             UsvfsExecutableOverrideRelativePath = profile.UsvfsExecutableOverrideRelativePath,
+            Mo2OverwritePath = profile.Mo2OverwritePath,
+            UseBaseGameData = profile.UseBaseGameData,
             Mods = new(profile.Mods.Select(mod => new ModEntry
             {
+                Id = mod.Id,
                 Name = mod.Name,
                 SourcePath = mod.SourcePath,
                 Order = mod.Order,
-                IsEnabled = mod.IsEnabled
+                IsEnabled = mod.IsEnabled,
+                ExcludedFiles = [.. mod.ExcludedFiles]
             }))
         };
-        return Task.Run(() => PrepareCoreAsync(context with { Profile = snapshot }, progress, cancellationToken), cancellationToken);
+        var frozenPlan = context.FileLayerPlan.WithSnapshot(snapshot);
+        return Task.Run(() => PrepareCoreAsync(
+            context with { Profile = snapshot, FileLayerPlan = frozenPlan },
+            progress,
+            cancellationToken), cancellationToken);
     }
 
     private async Task<LaunchPlan> PrepareCoreAsync(
@@ -73,19 +82,25 @@ public sealed class UsvfsLaunchBackend : IProfileLaunchBackend
         var layerPlan = context.FileLayerPlan!;
         var manifest = context.OverlayManifest!;
         var profileWorkspace = Path.GetFullPath(Path.Combine(manifest.WriteOverlayRoot, "..", ".."));
-        var bootstrapRoot = UsvfsBootstrapPathResolver.Resolve(profileWorkspace);
-        var profileFsgamePath = UsvfsProfileDataPreparer.Prepare(
-            layerPlan,
-            manifest,
-            profileWorkspace,
-            progress,
-            cancellationToken);
         var launchResolution = ProfileLaunchPlanResolver.PreviewVirtualFileSystem(profile, layerPlan);
         if (!launchResolution.IsReady || launchResolution.Plan is null)
         {
             throw new InvalidOperationException(launchResolution.Error ?? Strings.Error_UsvfsLaunchPlanNotReady);
         }
 
+        var initialTarget = AnomalyUsvfsLaunchTargetResolver.Resolve(profile, layerPlan, launchResolution, forSavedGame: context.SavedGamePath is not null);
+        var initialMode = ComputeLaunchRootMode(profile, layerPlan, initialTarget);
+        if (initialMode.NeedsBootstrapRoot)
+        {
+            UsvfsBootstrapPathResolver.Resolve(profileWorkspace);
+        }
+
+        var profileFsgamePath = UsvfsProfileDataPreparer.Prepare(
+            layerPlan,
+            manifest,
+            profileWorkspace,
+            progress,
+            cancellationToken);
         var launchTarget = AnomalyUsvfsLaunchTargetResolver.Resolve(profile, layerPlan, launchResolution, forSavedGame: context.SavedGamePath is not null);
         if (context.SavedGamePath is { } savedGamePath)
         {
@@ -124,21 +139,21 @@ public sealed class UsvfsLaunchBackend : IProfileLaunchBackend
             ? Strings.Progress_UsvfsArchitectureX86
             : Strings.Progress_UsvfsArchitectureX64);
 
-        var useAnomalyLauncherBootstrap = IsAnomalyLauncher(profile.GameInstallPath, launchTarget.ExecutablePath);
-        var isAnomalyEngine = IsAnomalyEngine(launchTarget.ExecutableRelativePath);
-        var hasPhysicalWorkingDirectory = Directory.Exists(launchTarget.WorkingDirectory);
-        var useVirtualExecutable = CanUseVirtualExecutablePath(
-            layerPlan, launchTarget, useAnomalyLauncherBootstrap, isAnomalyEngine);
-        var useSharedAnomalyBootstrap = layerPlan.UsesSharedGameData && isAnomalyEngine;
-        var usePhysicalAnomalyRoot = isAnomalyEngine && !useSharedAnomalyBootstrap && hasPhysicalWorkingDirectory;
-        var usePhysicalBaseGameRoot = !useAnomalyLauncherBootstrap &&
-                                      !useSharedAnomalyBootstrap &&
-                                      hasPhysicalWorkingDirectory &&
-                                      ShouldUsePhysicalBaseGameRoot(layerPlan, launchTarget);
-        var usePhysicalArchiveRoot = !useAnomalyLauncherBootstrap &&
-                                     !useSharedAnomalyBootstrap &&
-                                     hasPhysicalWorkingDirectory &&
-                                     RequiresPhysicalArchiveRoot(layerPlan);
+        var rootMode = ComputeLaunchRootMode(profile, layerPlan, launchTarget);
+        var useAnomalyLauncherBootstrap = rootMode.UseAnomalyLauncherBootstrap;
+        var isAnomalyEngine = rootMode.IsAnomalyEngine;
+        var hasPhysicalWorkingDirectory = rootMode.HasPhysicalWorkingDirectory;
+        var useVirtualExecutable = rootMode.UseVirtualExecutable;
+        var useSharedAnomalyBootstrap = rootMode.UseSharedAnomalyBootstrap;
+        var usePhysicalAnomalyRoot = rootMode.UsePhysicalAnomalyRoot;
+        var usePhysicalBaseGameRoot = rootMode.UsePhysicalBaseGameRoot;
+        var usePhysicalArchiveRoot = rootMode.UsePhysicalArchiveRoot;
+        var needsBootstrapExecutable = rootMode.NeedsBootstrapExecutable;
+        var usePhysicalGameRoot = rootMode.UsePhysicalGameRoot;
+        var bootstrapRoot = rootMode.NeedsBootstrapRoot
+            ? UsvfsBootstrapPathResolver.Resolve(profileWorkspace)
+            : UsvfsBootstrapPathResolver.GetBootstrapPath(profileWorkspace);
+
         UsvfsBootstrapPathResolver.DeleteLegacySharedProfile(
             profileWorkspace,
             layerPlan.BaseGame.RootPath,
@@ -149,7 +164,7 @@ public sealed class UsvfsLaunchBackend : IProfileLaunchBackend
         UsvfsBootstrapFileStore.PreserveBeforeClear(bootstrapRoot, profileWorkspace, cancellationToken);
         UsvfsBootstrapFileStore.PreserveBeforeClear(Path.Combine(profileWorkspace, "userdata", "usvfs-bootstrap"), profileWorkspace, cancellationToken);
         UsvfsExecutableBootstrapper.Clear(profileWorkspace, bootstrapRoot);
-        if (!usePhysicalBaseGameRoot && !useVirtualExecutable)
+        if (needsBootstrapExecutable)
         {
             bootstrapExecutable = useAnomalyLauncherBootstrap
                 ? UsvfsExecutableBootstrapper.PrepareAnomalyLauncher(
@@ -167,7 +182,6 @@ public sealed class UsvfsLaunchBackend : IProfileLaunchBackend
             MaterializeBootstrapFsgame(profileFsgamePath, manifest.WriteOverlayRoot, bootstrapRoot);
         }
 
-        var usePhysicalGameRoot = usePhysicalAnomalyRoot || usePhysicalBaseGameRoot || usePhysicalArchiveRoot || useVirtualExecutable;
         var virtualRoot = usePhysicalGameRoot
             ? layerPlan.BaseGame.RootPath
             : bootstrapRoot;
@@ -260,7 +274,7 @@ public sealed class UsvfsLaunchBackend : IProfileLaunchBackend
         {
             cancellationToken.ThrowIfCancellationRequested();
             var processStarter = new Func<LaunchPlan, IProgress<string>?, System.Diagnostics.Process>(
-                (_, startProgress) => session.StartProcess(launchRequest, startProgress, cancellationToken));
+                (_, startProgress) => session.StartProcess(launchRequest, startProgress));
 
             return new LaunchPlan(
                 LaunchBackendKind.VirtualFileSystem,
@@ -301,6 +315,11 @@ public sealed class UsvfsLaunchBackend : IProfileLaunchBackend
             : [profileFsgamePath, Path.Combine(Path.GetDirectoryName(profileFsgamePath)!, "fsgame.ltx")];
         foreach (var sourcePath in sourcePaths)
         {
+            if (!File.Exists(sourcePath))
+            {
+                continue;
+            }
+
             var relativePath = Path.GetRelativePath(writeOverlayRoot, sourcePath);
             var destination = FileSystemSafety.ResolvePathInside(
                 bootstrapRoot,
@@ -326,6 +345,56 @@ public sealed class UsvfsLaunchBackend : IProfileLaunchBackend
         return layers.Mods.Any(layer => Path.GetFullPath(Path.Combine(layer.RootPath, target.ExecutableRelativePath))
             .Equals(selectedImage, StringComparison.OrdinalIgnoreCase));
     }
+
+    private static UsvfsLaunchRootMode ComputeLaunchRootMode(
+        ModProfile profile,
+        FileLayerPlan layerPlan,
+        UsvfsLaunchTarget launchTarget)
+    {
+        var useAnomalyLauncherBootstrap = IsAnomalyLauncher(profile.GameInstallPath, launchTarget.ExecutablePath);
+        var isAnomalyEngine = IsAnomalyEngine(launchTarget.ExecutableRelativePath);
+        var hasPhysicalWorkingDirectory = Directory.Exists(launchTarget.WorkingDirectory);
+        var useVirtualExecutable = CanUseVirtualExecutablePath(
+            layerPlan, launchTarget, useAnomalyLauncherBootstrap, isAnomalyEngine);
+        var useSharedAnomalyBootstrap = layerPlan.UsesSharedGameData && isAnomalyEngine;
+        var usePhysicalAnomalyRoot = isAnomalyEngine && !useSharedAnomalyBootstrap && hasPhysicalWorkingDirectory;
+        var usePhysicalBaseGameRoot = !useAnomalyLauncherBootstrap &&
+                                      !useSharedAnomalyBootstrap &&
+                                      hasPhysicalWorkingDirectory &&
+                                      ShouldUsePhysicalBaseGameRoot(layerPlan, launchTarget);
+        var usePhysicalArchiveRoot = !useAnomalyLauncherBootstrap &&
+                                     !useSharedAnomalyBootstrap &&
+                                     hasPhysicalWorkingDirectory &&
+                                     RequiresPhysicalArchiveRoot(layerPlan);
+        var needsBootstrapExecutable = !usePhysicalBaseGameRoot && !useVirtualExecutable;
+        var usePhysicalGameRoot = usePhysicalAnomalyRoot || usePhysicalBaseGameRoot || usePhysicalArchiveRoot || useVirtualExecutable;
+        var needsBootstrapRoot = needsBootstrapExecutable || !usePhysicalGameRoot || useVirtualExecutable;
+        return new UsvfsLaunchRootMode(
+            useAnomalyLauncherBootstrap,
+            isAnomalyEngine,
+            hasPhysicalWorkingDirectory,
+            useVirtualExecutable,
+            useSharedAnomalyBootstrap,
+            usePhysicalAnomalyRoot,
+            usePhysicalBaseGameRoot,
+            usePhysicalArchiveRoot,
+            needsBootstrapExecutable,
+            usePhysicalGameRoot,
+            needsBootstrapRoot);
+    }
+
+    private readonly record struct UsvfsLaunchRootMode(
+        bool UseAnomalyLauncherBootstrap,
+        bool IsAnomalyEngine,
+        bool HasPhysicalWorkingDirectory,
+        bool UseVirtualExecutable,
+        bool UseSharedAnomalyBootstrap,
+        bool UsePhysicalAnomalyRoot,
+        bool UsePhysicalBaseGameRoot,
+        bool UsePhysicalArchiveRoot,
+        bool NeedsBootstrapExecutable,
+        bool UsePhysicalGameRoot,
+        bool NeedsBootstrapRoot);
 
     private static bool IsAnomalyLauncher(string gamePath, string executablePath) =>
         AnomalyLauncherLocator.IsBaseGameLauncher(gamePath, executablePath) ||
@@ -383,7 +452,8 @@ public sealed class UsvfsLaunchBackend : IProfileLaunchBackend
             }
 
             if (Directory.EnumerateFiles(modExecutableDirectory, "*", SearchOption.TopDirectoryOnly)
-                .Any(IsEngineLoaderFile))
+                .Any(file => IsEngineLoaderFile(file) &&
+                             !FileLayerPlan.IsExcluded(mod, Path.GetRelativePath(mod.RootPath, file))))
             {
                 return false;
             }

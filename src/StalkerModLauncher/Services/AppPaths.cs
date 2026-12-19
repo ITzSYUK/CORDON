@@ -71,17 +71,73 @@ public sealed class AppPaths
     public string ExecutableDirectory { get; } = AppContext.BaseDirectory;
     public bool IsPortable { get; }
     private string MigrationDecisionFile => Path.Combine(ConfigDirectory, "storage-migration-choice.txt");
-    internal bool? MigrationDecision => File.Exists(MigrationDecisionFile)
-        ? File.ReadAllText(MigrationDecisionFile) switch { "accepted" => true, "declined" => false, _ => null }
-        : null;
+    internal bool? MigrationDecision => ReadMigrationDecision();
+
+    private bool? ReadMigrationDecision()
+    {
+        try
+        {
+            if (!File.Exists(MigrationDecisionFile))
+            {
+                return null;
+            }
+
+            using var stream = new FileStream(
+                MigrationDecisionFile,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd().Trim().ToLowerInvariant() switch
+            {
+                "accepted" => true,
+                "declined" => false,
+                _ => null
+            };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     internal void ClearMigrationDecision()
     {
-        if (File.Exists(MigrationDecisionFile)) File.Delete(MigrationDecisionFile);
+        try
+        {
+            if (File.Exists(MigrationDecisionFile))
+            {
+                File.Delete(MigrationDecisionFile);
+            }
+        }
+        catch (FileNotFoundException)
+        {
+        }
     }
+
     internal void SetMigrationDecision(bool accepted)
     {
         Directory.CreateDirectory(ConfigDirectory);
-        File.WriteAllText(MigrationDecisionFile, accepted ? "accepted" : "declined");
+        var tempPath = MigrationDecisionFile + ".tmp";
+        try
+        {
+            File.WriteAllText(tempPath, accepted ? "accepted" : "declined");
+            File.Move(tempPath, MigrationDecisionFile, overwrite: true);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+            }
+            catch
+            {
+                // Preserve the primary I/O exception when temp cleanup fails.
+            }
+        }
     }
     internal static bool IsStandaloneExecutable(string? path) =>
         string.Equals(Path.GetFileName(path), "CORDON-Standalone.exe", StringComparison.OrdinalIgnoreCase);
@@ -127,8 +183,9 @@ public sealed class AppPaths
     internal string FromStoredPath(string path)
     {
         if (!IsPortable || string.IsNullOrWhiteSpace(path)) return path;
+        if (Path.IsPathFullyQualified(path)) return path;
+        if (Path.IsPathRooted(path)) throw new InvalidDataException(Strings.Portable_PathEscapes);
         var fullPath = Path.GetFullPath(path, ExecutableDirectory);
-        if (Path.IsPathRooted(path)) return path;
         if (!FileSystemSafety.IsDirectoryInside(fullPath, ExecutableDirectory))
             throw new InvalidDataException(Strings.Portable_PathEscapes);
         return fullPath;

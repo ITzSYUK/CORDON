@@ -83,7 +83,11 @@ internal static class AnomalyUsvfsLaunchTargetResolver
             : FindProfileFile(layerPlan, "commandline.txt");
         var launcherArguments = forSavedGame || commandLine is null
             ? string.Empty
-            : File.ReadAllText(commandLine).Trim();
+            : string.Join(
+                ' ',
+                File.ReadLines(commandLine)
+                    .Select(line => line.Trim())
+                    .Where(line => line.Length > 0));
 
         return new UsvfsLaunchTarget(
             engine.FullPath,

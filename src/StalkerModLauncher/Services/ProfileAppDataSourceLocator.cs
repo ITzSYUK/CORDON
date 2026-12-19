@@ -48,7 +48,7 @@ internal static class ProfileAppDataSourceLocator
     internal static Dictionary<string, string[]> ReadAliases(string configPath)
     {
         var aliases = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
-        foreach (var line in File.ReadLines(configPath, XRayTextEncoding.Config))
+        foreach (var line in XRayTextEncoding.ReadAllLines(configPath))
         {
             var content = line.Split(';', 2)[0];
             var assignment = content.IndexOf('=');
@@ -74,10 +74,25 @@ internal static class ProfileAppDataSourceLocator
                 throw new InvalidDataException(LocalizedText.Format(Strings.ProfileData_AliasInvalidFormat, alias));
             }
 
-            var root = parts[2].Trim('"');
+            var root = parts[2].Trim('"').Trim();
+            if (!root.StartsWith('$') &&
+                !Path.IsPathFullyQualified(root) &&
+                !root.StartsWith(@"\\", StringComparison.Ordinal) &&
+                !root.StartsWith("//", StringComparison.Ordinal))
+            {
+                root = root.TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            }
+
             if (string.IsNullOrWhiteSpace(root)) throw new InvalidDataException(LocalizedText.Format(Strings.ProfileData_AliasEmptyFormat, alias));
             var path = root.StartsWith('$') ? Resolve(root) : Path.GetFullPath(root, fsRoot);
-            if (parts.Length > 3 && !string.IsNullOrWhiteSpace(parts[3])) path = Path.GetFullPath(parts[3].Trim('"'), path);
+            if (parts.Length > 3)
+            {
+                var subPath = parts[3].Trim('"').Trim().TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (!string.IsNullOrWhiteSpace(subPath))
+                {
+                    path = Path.GetFullPath(subPath, path);
+                }
+            }
             visiting.Remove(alias);
             return path;
         }

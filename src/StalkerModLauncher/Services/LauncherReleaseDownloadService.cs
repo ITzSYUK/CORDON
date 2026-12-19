@@ -2,81 +2,112 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using StalkerModLauncher.Resources;
 
 namespace StalkerModLauncher.Services;
 
-public static class LauncherReleaseDownloadService
+public static partial class LauncherReleaseDownloadService
 {
     private const string GitHubRepository = "ITzSYUK/CORDON";
-    private static readonly HttpClient HttpClient = CreateHttpClient();
+    private static readonly HttpClient DefaultHttpClient = CreateHttpClient(handler: null);
 
-    public static async Task<string> DownloadAsync(
+    [GeneratedRegex(@"^[vV]?\d+\.\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.-]+)?$")]
+    private static partial Regex ReleaseTagPattern();
+
+    public static Task<string> DownloadAsync(
         string releaseUrl,
         string releaseTag,
+        CancellationToken cancellationToken = default) =>
+        DownloadAsync(
+            releaseUrl,
+            releaseTag,
+            httpMessageHandler: null,
+            destinationDirectoryOverride: null,
+            launchUpdater: null,
+            cancellationToken);
+
+    internal static async Task<string> DownloadAsync(
+        string releaseUrl,
+        string releaseTag,
+        HttpMessageHandler? httpMessageHandler,
+        string? destinationDirectoryOverride = null,
+        Action<string>? launchUpdater = null,
         CancellationToken cancellationToken = default)
     {
-        using var downloadCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        downloadCancellation.CancelAfter(HttpClient.Timeout);
-        cancellationToken = downloadCancellation.Token;
-        var downloadUri = BuildDownloadUri(releaseUrl, releaseTag);
-        var assetFileName = Path.GetFileName(downloadUri.LocalPath);
-        var expectedHash = await GetReleaseAssetSha256Async(releaseTag, assetFileName, cancellationToken);
-        var destinationDirectory = Path.GetFullPath(AppContext.BaseDirectory);
-        Directory.CreateDirectory(destinationDirectory);
-
-        var destinationPath = GetAvailablePath(destinationDirectory, assetFileName);
-        var temporaryPath = destinationPath + ".partial";
-        var downloadCompleted = false;
-
+        HttpClient? disposableClient = httpMessageHandler is null ? null : CreateHttpClient(httpMessageHandler);
+        var client = disposableClient ?? DefaultHttpClient;
         try
         {
-            using var response = await HttpClient.GetAsync(
-                downloadUri,
-                HttpCompletionOption.ResponseHeadersRead,
-                cancellationToken);
-            response.EnsureSuccessStatusCode();
-            var contentLength = response.Content.Headers.ContentLength
-                ?? throw new InvalidDataException(Strings.Update_ArchiveSizeMissing);
-            LauncherSelfUpdateService.EnsureSpaceForDownload(destinationDirectory, contentLength);
+            using var downloadCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            downloadCancellation.CancelAfter(client.Timeout);
+            cancellationToken = downloadCancellation.Token;
+            var downloadUri = BuildDownloadUri(releaseUrl, releaseTag);
+            var assetFileName = Path.GetFileName(downloadUri.LocalPath);
+            var expectedHash = await GetReleaseAssetSha256Async(client, releaseTag, assetFileName, cancellationToken);
+            var destinationDirectory = Path.GetFullPath(destinationDirectoryOverride ?? AppContext.BaseDirectory);
+            Directory.CreateDirectory(destinationDirectory);
 
-            await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
-            await using (var destination = new FileStream(
-                             temporaryPath,
-                             FileMode.CreateNew,
-                             FileAccess.Write,
-                             FileShare.None,
-                             bufferSize: 81920,
-                             useAsync: true))
+            var destinationPath = GetAvailablePath(destinationDirectory, assetFileName);
+            var temporaryPath = destinationPath + ".partial";
+            var downloadCompleted = false;
+
+            try
             {
-                await CopyWithLimitAsync(source, destination, 512L * 1024 * 1024, cancellationToken);
-                await destination.FlushAsync(cancellationToken);
-            }
+                using var response = await client.GetAsync(
+                    downloadUri,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    cancellationToken);
+                response.EnsureSuccessStatusCode();
+                var contentLength = response.Content.Headers.ContentLength
+                    ?? throw new InvalidDataException(Strings.Update_ArchiveSizeMissing);
+                LauncherSelfUpdateService.EnsureSpaceForDownload(destinationDirectory, contentLength);
 
-            File.Move(temporaryPath, destinationPath);
-            downloadCompleted = true;
-            VerifyArchiveChecksum(expectedHash, destinationPath);
-            LauncherSelfUpdateService.PrepareAndLaunch(destinationPath);
-            return destinationPath;
+                await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
+                await using (var destination = new FileStream(
+                                 temporaryPath,
+                                 FileMode.CreateNew,
+                                 FileAccess.Write,
+                                 FileShare.None,
+                                 bufferSize: 81920,
+                                 useAsync: true))
+                {
+                    await CopyWithLimitAsync(source, destination, 512L * 1024 * 1024, cancellationToken);
+                    await destination.FlushAsync(cancellationToken);
+                }
+
+                File.Move(temporaryPath, destinationPath);
+                downloadCompleted = true;
+                VerifyArchiveChecksum(expectedHash, destinationPath);
+                (launchUpdater ?? LauncherSelfUpdateService.PrepareAndLaunch)(destinationPath);
+                return destinationPath;
+            }
+            catch
+            {
+                FileSystemSafety.DeleteFileSafely(temporaryPath);
+
+                if (downloadCompleted)
+                {
+                    FileSystemSafety.DeleteFileSafely(destinationPath);
+                }
+
+                throw;
+            }
         }
-        catch
+        finally
         {
-            if (File.Exists(temporaryPath))
-            {
-                File.Delete(temporaryPath);
-            }
-
-            if (downloadCompleted && File.Exists(destinationPath))
-            {
-                File.Delete(destinationPath);
-            }
-
-            throw;
+            disposableClient?.Dispose();
         }
     }
 
     internal static Uri BuildDownloadUri(string releaseUrl, string releaseTag)
     {
+        if (string.IsNullOrWhiteSpace(releaseTag) ||
+            !ReleaseTagPattern().IsMatch(releaseTag))
+        {
+            throw new InvalidDataException(Strings.Update_UnexpectedReleaseUrl);
+        }
+
         if (!Uri.TryCreate(releaseUrl, UriKind.Absolute, out var releaseUri) ||
             releaseUri.Scheme != Uri.UriSchemeHttps ||
             !releaseUri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ||
@@ -108,6 +139,7 @@ public static class LauncherReleaseDownloadService
     }
 
     private static async Task<string> GetReleaseAssetSha256Async(
+        HttpClient httpClient,
         string releaseTag,
         string assetFileName,
         CancellationToken cancellationToken)
@@ -117,7 +149,7 @@ public static class LauncherReleaseDownloadService
             $"https://api.github.com/repos/{GitHubRepository}/releases/tags/{Uri.EscapeDataString(releaseTag)}");
         request.Headers.Accept.Clear();
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-        using var response = await HttpClient.SendAsync(request, cancellationToken);
+        using var response = await httpClient.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
@@ -194,12 +226,12 @@ public static class LauncherReleaseDownloadService
         return candidate;
     }
 
-    private static HttpClient CreateHttpClient()
+    private static HttpClient CreateHttpClient(HttpMessageHandler? handler)
     {
-        var client = new HttpClient
-        {
-            Timeout = TimeSpan.FromMinutes(10)
-        };
+        var client = handler is null
+            ? new HttpClient()
+            : new HttpClient(handler, disposeHandler: false);
+        client.Timeout = TimeSpan.FromMinutes(10);
         client.DefaultRequestHeaders.UserAgent.ParseAdd("CORDON release downloader");
         client.DefaultRequestHeaders.Accept.Add(
             new MediaTypeWithQualityHeaderValue("application/octet-stream"));

@@ -109,6 +109,95 @@ public sealed class SavedGameLaunchTests : IDisposable
         Assert.Throws<FileNotFoundException>(() => SavedGameLaunch.GetSaveName(catalog, baseSave));
     }
 
+    [Fact]
+    public void StartupAndModeTokenMatchingIgnoresHyphenatedSubstrings()
+    {
+        Write("fsgame.ltx", "$game_saves$ = true | false | $fs_root$ | slots");
+        var exe = Write(@"bin\xrEngine.exe", "\0OpenXRay\0.sav\0.scop\0");
+        var hyphenStartSave = Write(@"slots\autosave-start.scop", "save1");
+        var hyphenLoadSave = Write(@"slots\quick-load.scop", "save2");
+        var catalog = new SavedGameCatalog(Path.Combine(_root, "slots"), ".scop");
+
+        Assert.Equal("autosave-start", SavedGameLaunch.GetSaveName(catalog, hyphenStartSave));
+        Assert.Equal("quick-load", SavedGameLaunch.GetSaveName(catalog, hyphenLoadSave));
+        Assert.True(catalog.Contains(Path.Combine(_root, "slots", "..", "slots", "autosave-start.scop")));
+
+        var openXrayCopPlan = new LaunchPlan(LaunchBackendKind.Standalone, exe, "-custom_flag -copy_mode", _root);
+        Assert.Equal(".scop", SavedGameCatalog.ForPhysicalPlan(openXrayCopPlan, exe).Extension);
+
+        var openXrayCsPlan = new LaunchPlan(LaunchBackendKind.Standalone, exe, "-copy_mode -cs", _root);
+        Assert.Equal(".sav", SavedGameCatalog.ForPhysicalPlan(openXrayCsPlan, exe).Extension);
+    }
+
+    [Fact]
+    public void TryResolveAnomalyEngineParsesTomlCommentsAndSectionsAndMultilineCommandLine()
+    {
+        var toml = Write(
+            "launcherconfig.toml",
+            "# Header comment\n" +
+            "renderer = \"DX10\" # inline comment\n" +
+            "use_avx = true # inline boolean comment\n\n" +
+            "[other]\n" +
+            "renderer = \"DX8\"\n" +
+            "use_avx = false\n");
+        Assert.Equal(@"bin\AnomalyDX10AVX.exe", SavedGameLaunch.TryResolveAnomalyEngine(_ => toml));
+
+        var sectionedToml = Write(
+            "sectioned.toml",
+            "[launcher]\n" +
+            "renderer = 'DX11'\n" +
+            "use_avx = false\n");
+        Assert.Equal(@"bin\AnomalyDX11.exe", SavedGameLaunch.TryResolveAnomalyEngine(_ => sectionedToml));
+
+        var standaloneNoFsgameDir = Path.Combine(_root, "standalone-no-fsgame");
+        var standaloneExe = Write(@"standalone-no-fsgame\bin\xrEngine.exe", "engine\0.scop\0");
+        var standaloneSave = Write(@"standalone-no-fsgame\appdata\savedgames\slot1.scop", "save");
+        var standalonePlan = new LaunchPlan(LaunchBackendKind.Standalone, standaloneExe, "", standaloneNoFsgameDir);
+        var standaloneCatalog = SavedGameCatalog.ForPhysicalPlan(standalonePlan, standaloneExe);
+        Assert.Equal(".scop", standaloneCatalog.Extension);
+        Assert.Equal(standaloneSave, Assert.Single(standaloneCatalog.Enumerate()).FullName);
+
+        var usvfsGame = Path.Combine(_root, "usvfs-anomaly");
+        Write(@"usvfs-anomaly\fsgame.ltx", "$app_data_root$ = true | false | appdata");
+        Write(@"usvfs-anomaly\AnomalyLauncher.exe", "launcher");
+        Write(@"usvfs-anomaly\bin\AnomalyDX11.exe", "engine");
+        Write(@"usvfs-anomaly\commandline.txt", "  -smap2048  \r\n\r\n  -prefetch_sounds  \n");
+        var profile = new ModProfile
+        {
+            GameInstallPath = usvfsGame,
+            WorkspacePath = Path.Combine(_root, "usvfs-anomaly-work"),
+            ExecutableRelativePath = "AnomalyLauncher.exe",
+            UsvfsExecutableOverrideRelativePath = @"bin\AnomalyDX11.exe",
+            LaunchArguments = "-dbg"
+        };
+        var layerPlan = FileLayerPlan.CreateForProfile(usvfsGame, profile, profile.WorkspacePath);
+        var preview = ProfileLaunchPlanResolver.PreviewVirtualFileSystem(profile, layerPlan);
+        var target = AnomalyUsvfsLaunchTargetResolver.Resolve(profile, layerPlan, preview);
+        Assert.Equal("-smap2048 -prefetch_sounds -dbg", target.Arguments);
+    }
+
+    [Fact]
+    public void ResolveSaveExtensionStreamsMarkersAcrossChunkBoundaries()
+    {
+        var exe = Path.Combine(_root, "bin", "xrChunkBoundary.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+        var bytes = new byte[200_000];
+        // Straddle the 65,536-byte streaming chunk boundary with markers.
+        System.Text.Encoding.ASCII.GetBytes("\0OpenXRay\0").CopyTo(bytes, 65_532);
+        System.Text.Encoding.ASCII.GetBytes("\0*.sav\0").CopyTo(bytes, 131_069);
+        System.Text.Encoding.ASCII.GetBytes("\0*.scop\0").CopyTo(bytes, 131_078);
+        File.WriteAllBytes(exe, bytes);
+
+        Assert.Equal(".scop", SavedGameLaunch.ResolveSaveExtension(exe, null, string.Empty));
+        Assert.Equal(".sav", SavedGameLaunch.ResolveSaveExtension(exe, null, "-soc"));
+
+        // Verify cache invalidates when length/contents change at the same path.
+        var replacement = new byte[200_001];
+        System.Text.Encoding.ASCII.GetBytes("\0.sav\0").CopyTo(replacement, 100);
+        File.WriteAllBytes(exe, replacement);
+        Assert.Equal(".sav", SavedGameLaunch.ResolveSaveExtension(exe, null, string.Empty));
+    }
+
     private string Write(string relative, string content)
     {
         var path = Path.Combine(_root, relative);

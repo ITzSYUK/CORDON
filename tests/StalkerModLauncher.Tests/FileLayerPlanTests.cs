@@ -184,6 +184,56 @@ public sealed class FileLayerPlanTests : IDisposable
         Assert.Equal(mainFile, plan.FindFinalFile("shared.ltx")?.FullPath);
     }
 
+    [Fact]
+    public void GetOverwrittenFilesHandlesModsWithEqualOrder()
+    {
+        var game = Path.Combine(_root, "eq-game");
+        var first = Path.Combine(_root, "eq-first");
+        var second = Path.Combine(_root, "eq-second");
+        Directory.CreateDirectory(game);
+        var firstFile = CreateFile(first, "shared.ltx", "first");
+        var secondFile = CreateFile(second, "shared.ltx", "second");
+        var profile = new ModProfile { GameInstallPath = game };
+        profile.Mods.Add(new ModEntry { Id = "first", Name = "First", SourcePath = first, Order = 1 });
+        profile.Mods.Add(new ModEntry { Id = "second", Name = "Second", SourcePath = second, Order = 1 });
+
+        var plan = FileLayerPlan.CreateForProfile(game, profile, Path.Combine(_root, "eq-workspace"));
+        var overwrites = plan.GetOverwrittenFiles(profile.Mods[1]);
+
+        var overwrite = Assert.Single(overwrites);
+        Assert.Equal(firstFile, overwrite.ReplacedFile.FullPath);
+        Assert.Equal(secondFile, overwrite.ReplacingFile.FullPath);
+    }
+
+    [Fact]
+    public void ProfileExecutableSourceResolverSupportsMo2OverwriteAndRejectsSiblingFolder()
+    {
+        var game = Path.Combine(_root, "game");
+        var mod = Path.Combine(_root, "mod");
+        var sibling = Path.Combine(_root, "mod-other");
+        var overwrite = Path.Combine(_root, "mo2-overwrite");
+        CreateFile(game, @"bin\xr_3da.exe", "base");
+        var overwriteExe = CreateFile(overwrite, @"bin_x64\xrEngine.exe", "overwrite");
+        var siblingExe = CreateFile(sibling, @"bin\evil.exe", "sibling");
+        Directory.CreateDirectory(mod);
+        var profile = new ModProfile
+        {
+            GameInstallPath = game,
+            Mo2OverwritePath = overwrite,
+            ExecutableRelativePath = @"bin_x64\xrEngine.exe"
+        };
+        profile.Mods.Add(new ModEntry { Id = "mod", Name = "Mod", SourcePath = mod, Order = 1 });
+
+        var selection = ProfileExecutableSourceResolver.TryCreateSelection(profile, overwriteExe);
+        var automatic = ProfileExecutableSourceResolver.TryResolveExistingAutomaticSelection(profile);
+
+        Assert.NotNull(selection);
+        Assert.Equal(@"bin_x64\xrEngine.exe", selection!.RelativePath);
+        Assert.NotNull(automatic);
+        Assert.Contains(Resources.Strings.Layer_Mo2OverwriteFiles, automatic!.SourceName);
+        Assert.Null(ProfileExecutableSourceResolver.TryCreateSelection(profile, siblingExe));
+    }
+
     private static ModProfile CreateProfile(string game, string main, string patch)
     {
         var profile = new ModProfile { GameInstallPath = game };

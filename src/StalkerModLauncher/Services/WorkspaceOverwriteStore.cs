@@ -27,23 +27,35 @@ internal static class WorkspaceOverwriteStore
             throw new InvalidDataException(Strings.WorkspaceManifest_CacheUnreadable);
 
         var writablePaths = knownWritablePaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var originalPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var originalFiles = new Dictionary<string, OriginalWorkspaceFile>(StringComparer.OrdinalIgnoreCase);
+        var generatedFsgamePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(fingerprint.FsgameLaunchRelativePath))
+        {
+            generatedFsgamePaths.Add(fingerprint.FsgameLaunchRelativePath);
+        }
+
         foreach (var layer in fingerprint.Sources)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var excluded = layer.ExcludedFiles.Select(path => path.Replace('/', '\\').TrimStart('\\'))
+            var excluded = layer.ExcludedFiles.Select(FileSystemSafety.NormalizeRelativePath)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var file in layer.Files)
             {
                 if (!excluded.Contains(file.RelativePath))
-                    originalPaths.Add(file.RelativePath);
+                {
+                    originalFiles[file.RelativePath] = new OriginalWorkspaceFile(
+                        Path.Combine(layer.RootPath, file.RelativePath),
+                        file.Length,
+                        file.LastWriteTimeUtcTicks);
+                }
             }
 
             if (Path.IsPathFullyQualified(fingerprint.FsgameSourcePath) &&
                 FileSystemSafety.IsDirectoryInside(fingerprint.FsgameSourcePath, layer.RootPath))
-                originalPaths.Add(Path.GetRelativePath(layer.RootPath, fingerprint.FsgameSourcePath));
+            {
+                generatedFsgamePaths.Add(Path.GetRelativePath(layer.RootPath, fingerprint.FsgameSourcePath));
+            }
         }
-        originalPaths.Add(fingerprint.FsgameLaunchRelativePath);
 
         var baseline = ReadBaseline(current);
         var updated = false;
@@ -52,10 +64,14 @@ internal static class WorkspaceOverwriteStore
         {
             cancellationToken.ThrowIfCancellationRequested();
             var relative = Path.GetRelativePath(current, file);
-            if (IsServiceFile(relative) || writablePaths.Contains(relative))
+            if (IsServiceFile(relative) ||
+                writablePaths.Contains(relative) ||
+                generatedFsgamePaths.Contains(relative))
                 continue;
             var tracked = baseline.TryGetValue(relative, out var initialHash);
-            if (!tracked && originalPaths.Contains(relative))
+            if (!tracked &&
+                originalFiles.TryGetValue(relative, out var original) &&
+                !WasOriginalFileReplacedOrModified(file, relative, original))
                 continue;
 
             var hash = ProfileWritableGameFileStore.Hash(file);
@@ -66,7 +82,7 @@ internal static class WorkspaceOverwriteStore
             FileSystemSafety.EnsureNoDirectoryLinks(Path.GetDirectoryName(stored)!);
             if (File.Exists(stored))
             {
-                if ((File.GetAttributes(stored) & FileAttributes.ReparsePoint) != 0)
+                if (FileSystemSafety.IsLinkReparsePoint(stored))
                     throw new IOException(LocalizedText.Format(Strings.Copy_ThroughLinkForbiddenFormat, stored));
 
                 var storedHash = ProfileWritableGameFileStore.Hash(stored);
@@ -113,14 +129,93 @@ internal static class WorkspaceOverwriteStore
                     relative.Equals(executable.RelativePath, StringComparison.OrdinalIgnoreCase))
                     continue;
                 var target = Resolve(current, relative);
+                var sourceLength = new FileInfo(file).Length;
+                var hash = ProfileWritableGameFileStore.Hash(file);
+                if (IsIdenticalLocalCopy(target, sourceLength, hash))
+                {
+                    baseline[relative] = hash;
+                    stats?.RecordRequiredLocal(relative, sourceLength);
+                    continue;
+                }
+
                 ProfileWritableGameFileStore.CopyThroughTemporaryFile(file, target);
-                baseline[relative] = ProfileWritableGameFileStore.Hash(target);
-                stats?.RecordRequiredLocal(relative, new FileInfo(target).Length);
+                baseline[relative] = hash;
+                stats?.RecordRequiredLocal(relative, sourceLength);
             }
         }
         if (baseline.Count > 0 || File.Exists(Path.Combine(current, BaselineFile)))
             WriteBaseline(current, baseline);
     }
+
+    private static bool WasOriginalFileReplacedOrModified(
+        string workspaceFile,
+        string relativePath,
+        OriginalWorkspaceFile original)
+    {
+        var hasWorkspaceIdentity = FileSystemSafety.TryGetFileIdentity(workspaceFile, out var workspaceIdentity);
+        FileSystemSafety.FileIdentity sourceIdentity = default;
+        var hasSourceIdentity = !string.IsNullOrWhiteSpace(original.SourcePath) &&
+                                File.Exists(original.SourcePath) &&
+                                FileSystemSafety.TryGetFileIdentity(original.SourcePath, out sourceIdentity);
+        if (hasWorkspaceIdentity && hasSourceIdentity &&
+            workspaceIdentity.VolumeSerialNumber == sourceIdentity.VolumeSerialNumber &&
+            workspaceIdentity.FileIndex == sourceIdentity.FileIndex)
+        {
+            // Intact hard link to the source layer.
+            return false;
+        }
+
+        var currentInfo = new FileInfo(workspaceFile);
+        if (currentInfo.Length != original.Length)
+        {
+            return true;
+        }
+
+        var timestampChanged = currentInfo.LastWriteTimeUtc.Ticks != original.LastWriteTimeUtcTicks;
+        if (!hasSourceIdentity)
+        {
+            return timestampChanged;
+        }
+
+        var isCopiedFile = WorkspaceFileStrategy.MustCopy(relativePath, original.SourcePath, workspaceFile);
+        var expectedHardLinkBroken = hasWorkspaceIdentity &&
+                                     workspaceIdentity.NumberOfLinks <= 1 &&
+                                     !isCopiedFile &&
+                                     (File.GetAttributes(original.SourcePath) & FileAttributes.ReadOnly) == 0;
+        if (!timestampChanged && !expectedHardLinkBroken && !isCopiedFile)
+        {
+            return false;
+        }
+
+        return !string.Equals(
+            ProfileWritableGameFileStore.Hash(workspaceFile),
+            ProfileWritableGameFileStore.Hash(original.SourcePath),
+            StringComparison.Ordinal);
+    }
+
+    private static bool IsIdenticalLocalCopy(string targetPath, long expectedLength, string expectedHash)
+    {
+        if (!File.Exists(targetPath) || FileSystemSafety.IsLinkReparsePoint(targetPath))
+        {
+            return false;
+        }
+
+        var targetInfo = new FileInfo(targetPath);
+        if (targetInfo.Length != expectedLength)
+        {
+            return false;
+        }
+
+        if (FileSystemSafety.TryGetFileIdentity(targetPath, out var identity) && identity.NumberOfLinks > 1)
+        {
+            // Never assume an intact hard link is an independent local copy.
+            return false;
+        }
+
+        return string.Equals(ProfileWritableGameFileStore.Hash(targetPath), expectedHash, StringComparison.Ordinal);
+    }
+
+    private readonly record struct OriginalWorkspaceFile(string SourcePath, long Length, long LastWriteTimeUtcTicks);
 
     private static bool CanRestore(string relative, FileLayerPlan plan) =>
         !IsServiceFile(relative) &&
