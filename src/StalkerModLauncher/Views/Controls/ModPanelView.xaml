@@ -212,16 +212,19 @@
         <Border Grid.Row="1"
                 Background="{DynamicResource FieldBackgroundBrush}"
                 BorderBrush="{DynamicResource StrokeBrush}"
-                BorderThickness="1"
-                CornerRadius="6"
-                Padding="12"
-                >
+                Padding="12">
             <Border.Style>
                 <Style TargetType="Border">
                     <Setter Property="Margin" Value="0,3,0,0"/>
+                    <Setter Property="BorderThickness" Value="1"/>
+                    <Setter Property="CornerRadius" Value="6"/>
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding UseCompactHeader, ElementName=Root}" Value="True">
                             <Setter Property="Margin" Value="0"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding UseDockedHeader, ElementName=Root}" Value="True">
+                            <Setter Property="BorderThickness" Value="0"/>
+                            <Setter Property="CornerRadius" Value="0,0,7,7"/>
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>

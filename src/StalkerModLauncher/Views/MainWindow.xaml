@@ -60,7 +60,7 @@
                     <Grid x:Name="ClassicBackdropSource"
                           Background="{StaticResource PanelBrush}"
                           IsHitTestVisible="False">
-                        <Border Height="270"
+                        <Border Height="285"
                                 VerticalAlignment="Top"
                                 CornerRadius="7,7,0,0"
                                 IsHitTestVisible="False">
@@ -70,9 +70,9 @@
                             </Border.Background>
                             <Border.OpacityMask>
                                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                    <GradientStop Color="#F2FFFFFF" Offset="0"/>
-                                    <GradientStop Color="#CCFFFFFF" Offset="0.48"/>
-                                    <GradientStop Color="#44FFFFFF" Offset="0.78"/>
+                                    <GradientStop Color="#F5FFFFFF" Offset="0"/>
+                                    <GradientStop Color="#D9FFFFFF" Offset="0.52"/>
+                                    <GradientStop Color="#55FFFFFF" Offset="0.80"/>
                                     <GradientStop Color="#00FFFFFF" Offset="1"/>
                                 </LinearGradientBrush>
                             </Border.OpacityMask>
@@ -91,23 +91,35 @@
                         </Grid.Style>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
                         <controls:ProfileHeaderView Grid.Row="0"
-                                                    Margin="0,0,0,10"
+                                                    Margin="0,2,0,16"
                                                     ProfileHealthRequested="ProfileHealthButton_OnClick"
                                                     ProfileSettingsRequested="EditProfileButton_OnClick"
                                                     ScreenshotsRequested="ScreenshotsButton_OnClick"
                                                     SavesRequested="SavesButton_OnClick"/>
 
-                        <controls:ClassicProfileOverviewBar Grid.Row="1"
-                                                            Margin="0,0,0,12"/>
+                        <Border Grid.Row="1"
+                                BorderBrush="{DynamicResource ClassicGlassCardRimBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                SnapsToDevicePixels="True">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
 
-                        <controls:ModPanelView Grid.Row="2"
-                                               ShowStandaloneToggle="False"
-                                               UseCompactHeader="True"/>
+                                <controls:ClassicProfileOverviewBar Grid.Row="0"/>
+
+                                <controls:ModPanelView Grid.Row="1"
+                                                       ShowStandaloneToggle="False"
+                                                       UseCompactHeader="True"
+                                                       UseDockedHeader="True"/>
+                            </Grid>
+                        </Border>
                     </Grid>
 
                     <Border Background="{StaticResource FieldBackgroundBrush}"

@@ -235,7 +235,17 @@ public sealed class FomodUiTests
                 [
                     new ModProfile { Name = "ОЛР ОГСР" },
                     profile,
-                    new ModProfile { Name = "Voices Of The Zone" }
+                    new ModProfile { Name = "Voices Of The Zone" },
+                    new ModProfile { Name = "OP LSC — copy" },
+                    new ModProfile { Name = "OP LSC — copy (2)" },
+                    new ModProfile { Name = "OP LSC — copy (3)" },
+                    new ModProfile { Name = "OP LSC — copy (4)" },
+                    new ModProfile { Name = "OP LSC — copy (5)" },
+                    new ModProfile { Name = "OP LSC — copy (6)" },
+                    new ModProfile { Name = "OP LSC — copy (7)" },
+                    new ModProfile { Name = "OP LSC — copy (8)" },
+                    new ModProfile { Name = "OP LSC — copy (9)" },
+                    new ModProfile { Name = "OP LSC — copy (10)" }
                 ],
                 SelectedProfile = profile
             }
@@ -266,16 +276,16 @@ public sealed class FomodUiTests
         var bannerImage = new BitmapImage(new Uri("pack://application:,,,/CORDON;component/Resources/ClassicCheckpoint.png", UriKind.Absolute));
         var banner = new Border
         {
-            Height = 270,
+            Height = 285,
             VerticalAlignment = VerticalAlignment.Top,
             CornerRadius = new CornerRadius(7, 7, 0, 0),
             Background = new ImageBrush(bannerImage) { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Center },
             OpacityMask = new LinearGradientBrush(
                 new GradientStopCollection
                 {
-                    new(Color.FromArgb(0xF2, 0xFF, 0xFF, 0xFF), 0),
-                    new(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF), 0.48),
-                    new(Color.FromArgb(0x44, 0xFF, 0xFF, 0xFF), 0.78),
+                    new(Color.FromArgb(0xF5, 0xFF, 0xFF, 0xFF), 0),
+                    new(Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF), 0.52),
+                    new(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF), 0.80),
                     new(Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), 1)
                 },
                 new Point(0, 0),
@@ -296,23 +306,33 @@ public sealed class FomodUiTests
             }
         };
         rightContent.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        rightContent.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         rightContent.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-        var header = new ProfileHeaderView { Margin = new Thickness(0, 0, 0, 10) };
-        var overview = new ClassicProfileOverviewBar { Margin = new Thickness(0, 0, 0, 12) };
+        var header = new ProfileHeaderView { Margin = new Thickness(0, 2, 0, 16) };
+        var dockedCard = new Border
+        {
+            BorderBrush = (Brush)resources["ClassicGlassCardRimBrush"],
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            SnapsToDevicePixels = true
+        };
+        var dockedGrid = new Grid();
+        dockedGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        dockedGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        var overview = new ClassicProfileOverviewBar();
         var modListPlaceholder = new Border
         {
             Background = (Brush)resources["FieldBackgroundBrush"],
-            BorderBrush = (Brush)resources["StrokeBrush"],
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6)
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(0, 0, 7, 7)
         };
-        Grid.SetRow(overview, 1);
-        Grid.SetRow(modListPlaceholder, 2);
+        Grid.SetRow(modListPlaceholder, 1);
+        dockedGrid.Children.Add(overview);
+        dockedGrid.Children.Add(modListPlaceholder);
+        dockedCard.Child = dockedGrid;
+        Grid.SetRow(dockedCard, 1);
         rightContent.Children.Add(header);
-        rightContent.Children.Add(overview);
-        rightContent.Children.Add(modListPlaceholder);
+        rightContent.Children.Add(dockedCard);
         surface.Children.Add(rightContent);
         rightBorder.Child = surface;
         outer.Children.Add(rightBorder);
@@ -332,8 +352,10 @@ public sealed class FomodUiTests
         var capsuleHost = Assert.IsType<Grid>(actionsCapsule.Child);
         Assert.Equal("ClassicBackdropSource", GlassBackdropBehavior.GetSourceName(capsuleHost));
         Assert.Equal(5, Descendants<Button>(actionsCapsule).Count());
-        Assert.NotNull(overview.FindName("BaseGameGlassCard"));
-        Assert.NotNull(overview.FindName("StatsGlassCard"));
+        var toggle = Assert.IsType<System.Windows.Controls.Primitives.ToggleButton>(header.FindName("ProfileActionsToggle"));
+        var toggleChrome = Assert.IsType<Border>(toggle.Template.FindName("Chrome", toggle));
+        Assert.NotNull(toggleChrome.Background);
+        Assert.NotNull(overview.FindName("DockedOverviewGlassBar"));
         Assert.NotNull(sidebar.FindName("ModCatalogButton"));
     }
 

@@ -22,9 +22,9 @@ public static class GlassBackdropBehavior
 
     public static readonly DependencyProperty CornerRadiusProperty = DependencyProperty.RegisterAttached(
         "CornerRadius",
-        typeof(double),
+        typeof(CornerRadius),
         typeof(GlassBackdropBehavior),
-        new PropertyMetadata(0d, OnVisualParameterChanged));
+        new PropertyMetadata(default(CornerRadius), OnVisualParameterChanged));
 
     private static readonly ConditionalWeakTable<Panel, BackdropAttachment> Attachments = new();
 
@@ -36,9 +36,9 @@ public static class GlassBackdropBehavior
 
     public static void SetBlurRadius(DependencyObject obj, double value) => obj.SetValue(BlurRadiusProperty, value);
 
-    public static double GetCornerRadius(DependencyObject obj) => (double)obj.GetValue(CornerRadiusProperty);
+    public static CornerRadius GetCornerRadius(DependencyObject obj) => (CornerRadius)obj.GetValue(CornerRadiusProperty);
 
-    public static void SetCornerRadius(DependencyObject obj, double value) => obj.SetValue(CornerRadiusProperty, value);
+    public static void SetCornerRadius(DependencyObject obj, CornerRadius value) => obj.SetValue(CornerRadiusProperty, value);
 
     private static void OnSourceNameChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -79,7 +79,7 @@ public static class GlassBackdropBehavior
         private FrameworkElement? _source;
         private Rect _lastViewbox = Rect.Empty;
         private Size _lastClipSize = Size.Empty;
-        private double _lastCornerRadius = -1;
+        private CornerRadius _lastCornerRadius = new(-1);
         private bool _attached;
 
         public BackdropAttachment(Panel host, string sourceName)
@@ -157,7 +157,7 @@ public static class GlassBackdropBehavior
             _blurEffect.Radius = blurRadius;
             _blurLayer.Margin = new Thickness(-pad);
             _lastViewbox = Rect.Empty;
-            _lastCornerRadius = -1;
+            _lastCornerRadius = new CornerRadius(-1);
             UpdateClip();
             UpdateViewbox();
         }
@@ -203,7 +203,7 @@ public static class GlassBackdropBehavior
         {
             var width = _host.ActualWidth;
             var height = _host.ActualHeight;
-            var radius = Math.Max(0d, GetCornerRadius(_host));
+            var radius = GetCornerRadius(_host);
             if (width <= 0 || height <= 0)
             {
                 return;
@@ -211,16 +211,61 @@ public static class GlassBackdropBehavior
 
             if (Math.Abs(width - _lastClipSize.Width) < 0.25 &&
                 Math.Abs(height - _lastClipSize.Height) < 0.25 &&
-                Math.Abs(radius - _lastCornerRadius) < 0.01)
+                radius == _lastCornerRadius)
             {
                 return;
             }
 
             _lastClipSize = new Size(width, height);
             _lastCornerRadius = radius;
-            var geometry = new RectangleGeometry(new Rect(0, 0, width, height), radius, radius);
+            _host.Clip = CreateRoundedClipGeometry(width, height, radius);
+        }
+
+        private static Geometry CreateRoundedClipGeometry(double width, double height, CornerRadius radius)
+        {
+            var tl = Math.Clamp(radius.TopLeft, 0d, Math.Min(width, height) / 2d);
+            var tr = Math.Clamp(radius.TopRight, 0d, Math.Min(width, height) / 2d);
+            var br = Math.Clamp(radius.BottomRight, 0d, Math.Min(width, height) / 2d);
+            var bl = Math.Clamp(radius.BottomLeft, 0d, Math.Min(width, height) / 2d);
+
+            if (Math.Abs(tl - tr) < 0.01 && Math.Abs(tr - br) < 0.01 && Math.Abs(br - bl) < 0.01)
+            {
+                var rect = new RectangleGeometry(new Rect(0, 0, width, height), tl, tl);
+                rect.Freeze();
+                return rect;
+            }
+
+            var geometry = new StreamGeometry();
+            using (var ctx = geometry.Open())
+            {
+                ctx.BeginFigure(new Point(tl, 0), true, true);
+                ctx.LineTo(new Point(width - tr, 0), true, false);
+                if (tr > 0)
+                {
+                    ctx.ArcTo(new Point(width, tr), new Size(tr, tr), 0, false, SweepDirection.Clockwise, true, false);
+                }
+
+                ctx.LineTo(new Point(width, height - br), true, false);
+                if (br > 0)
+                {
+                    ctx.ArcTo(new Point(width - br, height), new Size(br, br), 0, false, SweepDirection.Clockwise, true, false);
+                }
+
+                ctx.LineTo(new Point(bl, height), true, false);
+                if (bl > 0)
+                {
+                    ctx.ArcTo(new Point(0, height - bl), new Size(bl, bl), 0, false, SweepDirection.Clockwise, true, false);
+                }
+
+                ctx.LineTo(new Point(0, tl), true, false);
+                if (tl > 0)
+                {
+                    ctx.ArcTo(new Point(tl, 0), new Size(tl, tl), 0, false, SweepDirection.Clockwise, true, false);
+                }
+            }
+
             geometry.Freeze();
-            _host.Clip = geometry;
+            return geometry;
         }
 
         private void UpdateViewbox()

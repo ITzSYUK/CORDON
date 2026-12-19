@@ -114,11 +114,7 @@
                                 <ContentPresenter HorizontalAlignment="Center"
                                                   VerticalAlignment="Center"
                                                   Margin="{TemplateBinding Padding}"
-                                                  RecognizesAccessKey="True">
-                                    <ContentPresenter.Effect>
-                                        <DropShadowEffect Color="#000000" BlurRadius="4" ShadowDepth="1" Opacity="0.45"/>
-                                    </ContentPresenter.Effect>
-                                </ContentPresenter>
+                                                  RecognizesAccessKey="True"/>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -162,9 +158,11 @@
         </Style>
 
         <Style x:Key="ClassicGlassCatalogButtonStyle" TargetType="Button">
-            <Setter Property="MinHeight" Value="38"/>
-            <Setter Property="Padding" Value="12,7"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="MinWidth" Value="152"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -173,27 +171,33 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Chrome"
-                                CornerRadius="8"
+                                Background="Transparent"
+                                CornerRadius="7"
                                 BorderThickness="1"
                                 SnapsToDevicePixels="True">
-                            <Border.Background>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                    <GradientStop Color="#36C98A2E" Offset="0"/>
-                                    <GradientStop Color="#CC1A1E15" Offset="0.48"/>
-                                    <GradientStop Color="#E6131610" Offset="1"/>
-                                </LinearGradientBrush>
-                            </Border.Background>
                             <Border.BorderBrush>
                                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                    <GradientStop Color="#7CEBBF72" Offset="0"/>
-                                    <GradientStop Color="#306B5E3A" Offset="0.28"/>
-                                    <GradientStop Color="#26454A38" Offset="0.78"/>
-                                    <GradientStop Color="#4261664D" Offset="1"/>
+                                    <GradientStop Color="#8AEEC376" Offset="0"/>
+                                    <GradientStop Color="#386B5E3A" Offset="0.28"/>
+                                    <GradientStop Color="#2A454A38" Offset="0.78"/>
+                                    <GradientStop Color="#4C6B7056" Offset="1"/>
                                 </LinearGradientBrush>
                             </Border.BorderBrush>
-                            <Grid>
-                                <Border CornerRadius="7"
-                                        IsHitTestVisible="False"
+                            <Grid Background="Transparent"
+                                  infrastructure:GlassBackdropBehavior.SourceName="ProfilesBackdropSource"
+                                  infrastructure:GlassBackdropBehavior.CornerRadius="6"
+                                  infrastructure:GlassBackdropBehavior.BlurRadius="11">
+                                <Border x:Name="GlassTint"
+                                        IsHitTestVisible="False">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#52C98A2E" Offset="0"/>
+                                            <GradientStop Color="#88191D14" Offset="0.52"/>
+                                            <GradientStop Color="#9E10130D" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                                <Border IsHitTestVisible="False"
                                         Background="{DynamicResource ClassicGlassSheenBrush}"/>
                                 <ContentPresenter HorizontalAlignment="Center"
                                                   VerticalAlignment="Center"
@@ -203,36 +207,36 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Chrome" Property="Background">
+                                <Setter TargetName="GlassTint" Property="Background">
                                     <Setter.Value>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                            <GradientStop Color="#59D99B3D" Offset="0"/>
-                                            <GradientStop Color="#CC262B1E" Offset="0.50"/>
-                                            <GradientStop Color="#E61A1E15" Offset="1"/>
+                                            <GradientStop Color="#78D99B3D" Offset="0"/>
+                                            <GradientStop Color="#A6252B1E" Offset="0.52"/>
+                                            <GradientStop Color="#B8191D15" Offset="1"/>
                                         </LinearGradientBrush>
                                     </Setter.Value>
                                 </Setter>
                                 <Setter TargetName="Chrome" Property="BorderBrush">
                                     <Setter.Value>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                            <GradientStop Color="#B3FFE3AE" Offset="0"/>
-                                            <GradientStop Color="#52A6823F" Offset="0.34"/>
-                                            <GradientStop Color="#556B7056" Offset="1"/>
+                                            <GradientStop Color="#C4FFE4B0" Offset="0"/>
+                                            <GradientStop Color="#60B08B44" Offset="0.34"/>
+                                            <GradientStop Color="#5C6B7056" Offset="1"/>
                                         </LinearGradientBrush>
                                     </Setter.Value>
                                 </Setter>
                                 <Setter Property="Foreground" Value="#FFF8E2"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Chrome" Property="Background">
+                                <Setter TargetName="GlassTint" Property="Background">
                                     <Setter.Value>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                            <GradientStop Color="#44A86D23" Offset="0"/>
-                                            <GradientStop Color="#E6151812" Offset="1"/>
+                                            <GradientStop Color="#5EA86D23" Offset="0"/>
+                                            <GradientStop Color="#C211140E" Offset="1"/>
                                         </LinearGradientBrush>
                                     </Setter.Value>
                                 </Setter>
-                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#66C98A2E"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#75C98A2E"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.4"/>
@@ -325,13 +329,15 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
                         <Border x:Name="Chrome"
+                                Background="Transparent"
                                 BorderBrush="{DynamicResource ClassicGlassRimBrush}"
                                 BorderThickness="1"
                                 CornerRadius="10"
                                 SnapsToDevicePixels="True">
-                            <Grid infrastructure:GlassBackdropBehavior.SourceName="ClassicBackdropSource"
+                            <Grid Background="Transparent"
+                                  infrastructure:GlassBackdropBehavior.SourceName="ClassicBackdropSource"
                                   infrastructure:GlassBackdropBehavior.CornerRadius="9"
-                                  infrastructure:GlassBackdropBehavior.BlurRadius="14">
+                                  infrastructure:GlassBackdropBehavior.BlurRadius="12">
                                 <Border x:Name="GlassTint"
                                         Background="{DynamicResource ClassicGlassTintBrush}"
                                         IsHitTestVisible="False"/>

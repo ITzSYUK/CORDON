@@ -312,27 +312,40 @@
                 </StackPanel>
             </Grid>
 
-            <Grid Grid.Row="1"
-                  Background="{DynamicResource FieldBackgroundBrush}">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-
-                <ListBox x:Name="ProfilesList"
-                         ItemsSource="{Binding Profiles}"
-                         BorderThickness="0"
-                         AllowDrop="True"
-                         PreviewMouseLeftButtonDown="ProfilesList_OnPreviewMouseLeftButtonDown"
-                         MouseMove="ProfilesList_OnMouseMove"
-                         DragOver="ProfilesList_OnDragOver"
-                         DragLeave="ProfilesList_OnDragLeave"
-                         Drop="ProfilesList_OnDrop"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         ScrollViewer.CanContentScroll="True"
-                         VirtualizingPanel.IsVirtualizing="True"
-                         VirtualizingPanel.VirtualizationMode="Recycling"
-                         VirtualizingPanel.ScrollUnit="Pixel">
+            <Grid Grid.Row="1">
+                <Grid x:Name="ProfilesBackdropSource"
+                      Background="{DynamicResource FieldBackgroundBrush}">
+                    <ListBox x:Name="ProfilesList"
+                             ItemsSource="{Binding Profiles}"
+                             BorderThickness="0"
+                             AllowDrop="True"
+                             PreviewMouseLeftButtonDown="ProfilesList_OnPreviewMouseLeftButtonDown"
+                             MouseMove="ProfilesList_OnMouseMove"
+                             DragOver="ProfilesList_OnDragOver"
+                             DragLeave="ProfilesList_OnDragLeave"
+                             Drop="ProfilesList_OnDrop"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.CanContentScroll="True"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.ScrollUnit="Pixel">
+                        <ListBox.Template>
+                            <ControlTemplate TargetType="ListBox">
+                                <Border Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}">
+                                    <ScrollViewer Focusable="False"
+                                                  Padding="{TemplateBinding Padding}">
+                                        <ItemsPresenter x:Name="ProfilesItemsPresenter"/>
+                                    </ScrollViewer>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsTrayMode, RelativeSource={RelativeSource AncestorType={x:Type local:ProfileSidebarView}}}" Value="False">
+                                        <Setter TargetName="ProfilesItemsPresenter" Property="Margin" Value="0,0,0,50"/>
+                                    </DataTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </ListBox.Template>
                     <ListBox.Resources>
                         <Style TargetType="ScrollBar" BasedOn="{StaticResource {x:Type ScrollBar}}">
                             <Style.Triggers>
@@ -536,8 +549,31 @@
                                    Margin="0"/>
                     </StackPanel>
                 </Grid>
+                </Grid>
 
-                <Grid Grid.Row="1" Margin="12,12,12,12">
+                <Border VerticalAlignment="Bottom"
+                        Height="28"
+                        IsHitTestVisible="False">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsTrayMode, ElementName=Root}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#0011140F" Offset="0"/>
+                            <GradientStop Color="#9911140F" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                </Border>
+
+                <Grid HorizontalAlignment="Center"
+                      VerticalAlignment="Bottom"
+                      Margin="0,0,0,10">
                     <Grid.Style>
                         <Style TargetType="Grid">
                             <Style.Triggers>
@@ -553,7 +589,7 @@
                         <StackPanel Orientation="Horizontal"
                                     HorizontalAlignment="Center"
                                     VerticalAlignment="Center">
-                            <Viewbox Width="15" Height="15" Margin="0,0,8,0">
+                            <Viewbox Width="13" Height="13" Margin="0,0,7,0">
                                 <Canvas Width="16" Height="16">
                                     <Rectangle Canvas.Left="1" Canvas.Top="1" Width="6" Height="6" RadiusX="1.5" RadiusY="1.5"
                                                Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5"/>

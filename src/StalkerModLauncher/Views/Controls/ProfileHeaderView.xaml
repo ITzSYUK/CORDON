@@ -43,11 +43,7 @@
                                TextWrapping="Wrap"
                                TextTrimming="CharacterEllipsis"
                                LineHeight="28"
-                               MaxHeight="56">
-                            <TextBlock.Effect>
-                                <DropShadowEffect Color="#000000" BlurRadius="10" ShadowDepth="1" Opacity="0.65"/>
-                            </TextBlock.Effect>
-                        </TextBlock>
+                               MaxHeight="56"/>
                         <TextBlock Grid.Row="1"
                                    Text="{Binding ValidationSummary}"
                                    Foreground="{StaticResource MutedTextBrush}"
@@ -86,9 +82,10 @@
                         HorizontalAlignment="Right"
                         VerticalAlignment="Center"
                         SnapsToDevicePixels="True">
-                    <Grid infrastructure:GlassBackdropBehavior.SourceName="ClassicBackdropSource"
+                    <Grid Background="Transparent"
+                          infrastructure:GlassBackdropBehavior.SourceName="ClassicBackdropSource"
                           infrastructure:GlassBackdropBehavior.CornerRadius="9"
-                          infrastructure:GlassBackdropBehavior.BlurRadius="14">
+                          infrastructure:GlassBackdropBehavior.BlurRadius="12">
                         <Border Background="{DynamicResource ClassicGlassTintBrush}"
                                 IsHitTestVisible="False"/>
                         <Border Background="{DynamicResource ClassicGlassSheenBrush}"

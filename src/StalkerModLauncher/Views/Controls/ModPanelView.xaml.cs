@@ -30,6 +30,12 @@ public partial class ModPanelView : UserControl
         typeof(ModPanelView),
         new PropertyMetadata(false));
 
+    public static readonly DependencyProperty UseDockedHeaderProperty = DependencyProperty.Register(
+        nameof(UseDockedHeader),
+        typeof(bool),
+        typeof(ModPanelView),
+        new PropertyMetadata(false));
+
     public static readonly DependencyProperty UsePdaThemeProperty = DependencyProperty.Register(
         nameof(UsePdaTheme),
         typeof(bool),
@@ -77,6 +83,12 @@ public partial class ModPanelView : UserControl
     {
         get => (bool)GetValue(UseCompactHeaderProperty);
         set => SetValue(UseCompactHeaderProperty, value);
+    }
+
+    public bool UseDockedHeader
+    {
+        get => (bool)GetValue(UseDockedHeaderProperty);
+        set => SetValue(UseDockedHeaderProperty, value);
     }
 
     public bool UsePdaTheme
