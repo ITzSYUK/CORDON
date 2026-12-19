@@ -226,9 +226,9 @@
         </ResourceDictionary>
     </UserControl.Resources>
     <Border Background="{DynamicResource PanelBrush}"
-            BorderBrush="{DynamicResource StrokeBrush}"
+            BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
             BorderThickness="1"
-            CornerRadius="6"
+            CornerRadius="8"
             ClipToBounds="True">
         <Grid>
             <Grid.RowDefinitions>
@@ -537,21 +537,39 @@
                     </StackPanel>
                 </Grid>
 
-                <Button Grid.Row="1"
-                        Content="{x:Static res:Strings.Profile_ModBrowser}"
-                        Click="ModCatalogButton_OnClick"
-                        Margin="12,12,12,12"
-                        Padding="6,4">
-                    <Button.Style>
-                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Grid Grid.Row="1" Margin="12,12,12,12">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsTrayMode, ElementName=Root}" Value="True">
                                     <Setter Property="Visibility" Value="Collapsed"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
-                    </Button.Style>
-                </Button>
+                    </Grid.Style>
+                    <Button x:Name="ModCatalogButton"
+                            Click="ModCatalogButton_OnClick"
+                            Style="{DynamicResource ClassicGlassCatalogButtonStyle}">
+                        <StackPanel Orientation="Horizontal"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center">
+                            <Viewbox Width="15" Height="15" Margin="0,0,8,0">
+                                <Canvas Width="16" Height="16">
+                                    <Rectangle Canvas.Left="1" Canvas.Top="1" Width="6" Height="6" RadiusX="1.5" RadiusY="1.5"
+                                               Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5"/>
+                                    <Rectangle Canvas.Left="9" Canvas.Top="1" Width="6" Height="6" RadiusX="1.5" RadiusY="1.5"
+                                               Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5"/>
+                                    <Rectangle Canvas.Left="1" Canvas.Top="9" Width="6" Height="6" RadiusX="1.5" RadiusY="1.5"
+                                               Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5"/>
+                                    <Rectangle Canvas.Left="9" Canvas.Top="9" Width="6" Height="6" RadiusX="1.5" RadiusY="1.5"
+                                               Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5"/>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Text="{x:Static res:Strings.Profile_ModBrowser}"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
             </Grid>
 
             <Grid Grid.Row="2" Margin="12,10,12,12">
@@ -565,23 +583,25 @@
                     </Style>
                 </Grid.Style>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="38"/>
+                    <ColumnDefinition Width="40"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <Button Width="32"
-                        Height="32"
+                <Button Width="34"
+                        Height="34"
+                        MinHeight="34"
                         Padding="0"
                         HorizontalAlignment="Left"
-                        Click="LauncherSettingsButton_OnClick"
-                        >
+                        Style="{DynamicResource ClassicGlassSubtleButtonStyle}"
+                        Click="LauncherSettingsButton_OnClick">
                     <TextBlock FontFamily="Segoe MDL2 Assets"
-                               FontSize="16"
+                               FontSize="15"
                                Text="&#xE713;"/>
                 </Button>
                 <Button Grid.Column="1"
                         Content="{Binding ActivityLog.ToggleText}"
                         Command="{Binding ActivityLog.ToggleCommand}"
-                        Padding="6,4"/>
+                        Style="{DynamicResource ClassicGlassSubtleButtonStyle}"
+                        Padding="8,5"/>
             </Grid>
             <Button Grid.Row="2"
                     Content="{x:Static res:Strings.Main_OpenLauncher}"

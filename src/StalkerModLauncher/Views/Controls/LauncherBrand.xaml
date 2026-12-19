@@ -3,22 +3,28 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Background="Transparent">
     <Border Background="{StaticResource PanelBrush}"
-            BorderBrush="{StaticResource StrokeBrush}"
+            BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
             BorderThickness="1"
-            CornerRadius="6"
-            Padding="14">
-        <StackPanel Cursor="Hand"
-                    HorizontalAlignment="Center">
-            <TextBlock Text="CORDON"
-                       FontSize="28"
-                       FontWeight="Black"
-                       Foreground="{StaticResource AccentBrush}"
-                       HorizontalAlignment="Center"/>
-            <TextBlock Text="S.T.A.L.K.E.R. Mod Launcher"
-                       Foreground="{StaticResource MutedTextBrush}"
-                       FontSize="12.5"
-                       Margin="0,1,0,0"
-                       HorizontalAlignment="Center"/>
-        </StackPanel>
+            CornerRadius="8"
+            ClipToBounds="True">
+        <Grid>
+            <Border Background="{DynamicResource ClassicGlassSheenBrush}"
+                    Opacity="0.30"
+                    IsHitTestVisible="False"/>
+            <StackPanel Margin="14"
+                        Cursor="Hand"
+                        HorizontalAlignment="Center">
+                <TextBlock Text="CORDON"
+                           FontSize="28"
+                           FontWeight="Black"
+                           Foreground="{StaticResource AccentBrush}"
+                           HorizontalAlignment="Center"/>
+                <TextBlock Text="S.T.A.L.K.E.R. Mod Launcher"
+                           Foreground="{StaticResource MutedTextBrush}"
+                           FontSize="12.5"
+                           Margin="0,1,0,0"
+                           HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Grid>
     </Border>
 </UserControl>

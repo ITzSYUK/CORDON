@@ -32,6 +32,10 @@ public sealed class FomodUiTests
             {
                 Source = new Uri("/CORDON;component/Themes/Palette.xaml", UriKind.Relative)
             });
+            application.Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("/CORDON;component/Themes/SharedStyles.xaml", UriKind.Relative)
+            });
             application.Resources = ReadAppResources();
             Exception? failure = null;
             application.Dispatcher.BeginInvoke(new Action(async () =>
@@ -45,6 +49,7 @@ public sealed class FomodUiTests
                     StorageMigrationWindowRenders();
                     await StorageMigrationPageBlocksNavigationDuringTransferAsync();
                     ScreenshotsViewsUseViewportLoading();
+                    ClassicGlassHeaderAndOverviewRender();
                     await ModListScrollResetsWhenProfileChangesAsync();
                     await ModListDropsAtGroupBoundariesAsync();
                     ProfileCreationRendersAndNavigates("classic");
@@ -195,6 +200,149 @@ public sealed class FomodUiTests
             var pdaPreviewGrid = Assert.IsType<Grid>(pda.FindName("FullScreenPreviewGrid"));
             Assert.Empty(pdaPreviewGrid.ColumnDefinitions);
         }
+    }
+
+    private static void ClassicGlassHeaderAndOverviewRender()
+    {
+        var resources = ReadAppResources();
+        var root = new Grid
+        {
+            Width = 1280,
+            Height = 720,
+            Background = (Brush)resources["WindowBackgroundBrush"],
+            Resources = resources
+        };
+        var outer = new Grid { Margin = new Thickness(14) };
+        outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(250) });
+        outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+        outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var left = new Grid();
+        left.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        left.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        var brand = new LauncherBrand { Margin = new Thickness(0, 0, 0, 10) };
+        var profile = new ModProfile
+        {
+            Name = "OP LSC",
+            GameInstallPath = @"E:\Games\OP-2.2",
+            ExecutableRelativePath = @"bin\XR_3DA.exe"
+        };
+        var sidebar = new ProfileSidebarView
+        {
+            DataContext = new PreviewSidebarContext
+            {
+                Profiles =
+                [
+                    new ModProfile { Name = "ОЛР ОГСР" },
+                    profile,
+                    new ModProfile { Name = "Voices Of The Zone" }
+                ],
+                SelectedProfile = profile
+            }
+        };
+        Grid.SetRow(sidebar, 1);
+        left.Children.Add(brand);
+        left.Children.Add(sidebar);
+        outer.Children.Add(left);
+
+        var rightBorder = new Border
+        {
+            Background = (Brush)resources["PanelBrush"],
+            BorderBrush = (Brush)resources["ClassicSurfaceBorderBrush"],
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            ClipToBounds = true
+        };
+        Grid.SetColumn(rightBorder, 2);
+
+        var surface = new Grid();
+        NameScope.SetNameScope(surface, new NameScope());
+        var backdrop = new Grid
+        {
+            Name = "ClassicBackdropSource",
+            Background = (Brush)resources["PanelBrush"],
+            IsHitTestVisible = false
+        };
+        var bannerImage = new BitmapImage(new Uri("pack://application:,,,/CORDON;component/Resources/ClassicCheckpoint.png", UriKind.Absolute));
+        var banner = new Border
+        {
+            Height = 270,
+            VerticalAlignment = VerticalAlignment.Top,
+            CornerRadius = new CornerRadius(7, 7, 0, 0),
+            Background = new ImageBrush(bannerImage) { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Center },
+            OpacityMask = new LinearGradientBrush(
+                new GradientStopCollection
+                {
+                    new(Color.FromArgb(0xF2, 0xFF, 0xFF, 0xFF), 0),
+                    new(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF), 0.48),
+                    new(Color.FromArgb(0x44, 0xFF, 0xFF, 0xFF), 0.78),
+                    new(Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), 1)
+                },
+                new Point(0, 0),
+                new Point(0, 1))
+        };
+        backdrop.Children.Add(banner);
+        surface.RegisterName("ClassicBackdropSource", backdrop);
+        surface.Children.Add(backdrop);
+
+        var rightContent = new Grid
+        {
+            Margin = new Thickness(14),
+            DataContext = new
+            {
+                SelectedProfile = profile,
+                IsGameValid = true,
+                ValidationSummary = "Ready to launch."
+            }
+        };
+        rightContent.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        rightContent.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        rightContent.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        var header = new ProfileHeaderView { Margin = new Thickness(0, 0, 0, 10) };
+        var overview = new ClassicProfileOverviewBar { Margin = new Thickness(0, 0, 0, 12) };
+        var modListPlaceholder = new Border
+        {
+            Background = (Brush)resources["FieldBackgroundBrush"],
+            BorderBrush = (Brush)resources["StrokeBrush"],
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6)
+        };
+        Grid.SetRow(overview, 1);
+        Grid.SetRow(modListPlaceholder, 2);
+        rightContent.Children.Add(header);
+        rightContent.Children.Add(overview);
+        rightContent.Children.Add(modListPlaceholder);
+        surface.Children.Add(rightContent);
+        rightBorder.Child = surface;
+        outer.Children.Add(rightBorder);
+        root.Children.Add(outer);
+
+        var actionsViewport = Assert.IsType<Border>(header.FindName("ProfileActionsViewport"));
+        var actionsCapsule = Assert.IsType<Border>(header.FindName("ProfileActions"));
+        actionsCapsule.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        actionsViewport.Width = Math.Ceiling(actionsCapsule.DesiredSize.Width);
+        actionsViewport.Opacity = 1;
+        actionsViewport.IsHitTestVisible = true;
+
+        Layout(root, 1280, 720);
+        Layout(root, 1280, 720);
+        SavePreview(root, "classic-glass");
+
+        var capsuleHost = Assert.IsType<Grid>(actionsCapsule.Child);
+        Assert.Equal("ClassicBackdropSource", GlassBackdropBehavior.GetSourceName(capsuleHost));
+        Assert.Equal(5, Descendants<Button>(actionsCapsule).Count());
+        Assert.NotNull(overview.FindName("BaseGameGlassCard"));
+        Assert.NotNull(overview.FindName("StatsGlassCard"));
+        Assert.NotNull(sidebar.FindName("ModCatalogButton"));
+    }
+
+    private sealed class PreviewSidebarContext
+    {
+        public bool HasProfiles => Profiles.Length > 0;
+        public ModProfile[] Profiles { get; init; } = [];
+        public ModProfile? SelectedProfile { get; set; }
+        public object ActivityLog { get; } = new { ToggleText = "Show log" };
     }
 
     private static void StorageMigrationWindowRenders()

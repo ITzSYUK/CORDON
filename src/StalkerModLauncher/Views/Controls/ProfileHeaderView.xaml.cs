@@ -25,7 +25,7 @@ public partial class ProfileHeaderView : UserControl
         ProfileActionsViewport.IsHitTestVisible = expanded;
         ProfileActionsViewport.IsEnabled = expanded;
         ProfileActionsViewport.BeginAnimation(WidthProperty, new DoubleAnimation(
-            ProfileActionsViewport.Width, expanded ? ProfileActions.DesiredSize.Width : 0,
+            ProfileActionsViewport.Width, expanded ? Math.Ceiling(ProfileActions.DesiredSize.Width) : 0,
             new Duration(TimeSpan.FromSeconds(expanded ? 0.46 : 0.42)))
         {
             EasingFunction = new CubicEase { EasingMode = expanded ? EasingMode.EaseOut : EasingMode.EaseInOut }

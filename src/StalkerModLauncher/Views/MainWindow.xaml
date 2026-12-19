@@ -52,23 +52,32 @@
 
             <Border Grid.Column="2"
                     Background="{StaticResource PanelBrush}"
-                    BorderBrush="{StaticResource StrokeBrush}"
+                    BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
                     BorderThickness="1"
-                    CornerRadius="6">
+                    CornerRadius="8"
+                    ClipToBounds="True">
                 <Grid>
-                    <Border Height="230" VerticalAlignment="Top" CornerRadius="5,5,0,0" IsHitTestVisible="False">
-                        <Border.Background>
-                            <ImageBrush ImageSource="/CORDON;component/Resources/ClassicCheckpoint.png"
-                                        Stretch="UniformToFill" AlignmentY="Center"/>
-                        </Border.Background>
-                        <Border.OpacityMask>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                <GradientStop Color="#EFFFFFFF" Offset="0"/>
-                                <GradientStop Color="#BFFFFFFF" Offset="0.45"/>
-                                <GradientStop Color="#00FFFFFF" Offset="1"/>
-                            </LinearGradientBrush>
-                        </Border.OpacityMask>
-                    </Border>
+                    <Grid x:Name="ClassicBackdropSource"
+                          Background="{StaticResource PanelBrush}"
+                          IsHitTestVisible="False">
+                        <Border Height="270"
+                                VerticalAlignment="Top"
+                                CornerRadius="7,7,0,0"
+                                IsHitTestVisible="False">
+                            <Border.Background>
+                                <ImageBrush ImageSource="/CORDON;component/Resources/ClassicCheckpoint.png"
+                                            Stretch="UniformToFill" AlignmentY="Center"/>
+                            </Border.Background>
+                            <Border.OpacityMask>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#F2FFFFFF" Offset="0"/>
+                                    <GradientStop Color="#CCFFFFFF" Offset="0.48"/>
+                                    <GradientStop Color="#44FFFFFF" Offset="0.78"/>
+                                    <GradientStop Color="#00FFFFFF" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.OpacityMask>
+                        </Border>
+                    </Grid>
                     <Grid Margin="14">
                         <Grid.Style>
                             <Style TargetType="Grid">

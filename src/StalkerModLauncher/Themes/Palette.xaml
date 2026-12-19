@@ -35,4 +35,38 @@
     <SolidColorBrush x:Key="ScreenshotDockButtonHoverBrush" Color="#B3323729"/>
     <SolidColorBrush x:Key="ScreenshotDockButtonPressedBrush" Color="#D93C422F"/>
     <CornerRadius x:Key="ScreenshotDockCornerRadius">6</CornerRadius>
+    <LinearGradientBrush x:Key="ClassicSurfaceBorderBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#424739" Offset="0"/>
+        <GradientStop Color="#2D3127" Offset="0.45"/>
+        <GradientStop Color="#272B21" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ClassicGlassTintBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#6622271D" Offset="0"/>
+        <GradientStop Color="#80141810" Offset="0.55"/>
+        <GradientStop Color="#990D100B" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ClassicGlassSheenBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#1CFFF8E2" Offset="0"/>
+        <GradientStop Color="#08FFF8E2" Offset="0.22"/>
+        <GradientStop Color="#00FFF8E2" Offset="0.65"/>
+        <GradientStop Color="#06FFF8E2" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ClassicGlassRimBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#75F2E8CC" Offset="0"/>
+        <GradientStop Color="#2AD4C9AA" Offset="0.22"/>
+        <GradientStop Color="#1F555A44" Offset="0.80"/>
+        <GradientStop Color="#427B8265" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ClassicGlassCardTintBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#96171B13" Offset="0"/>
+        <GradientStop Color="#B311140E" Offset="0.58"/>
+        <GradientStop Color="#C90D100B" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ClassicGlassCardRimBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#52EFE6C9" Offset="0"/>
+        <GradientStop Color="#225A6049" Offset="0.24"/>
+        <GradientStop Color="#1E464B38" Offset="0.82"/>
+        <GradientStop Color="#365A604A" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="ClassicGlassDividerBrush" Color="#2CEFE6C9"/>
 </ResourceDictionary>
