@@ -17,6 +17,7 @@ public partial class FomodInstallerContentView : UserControl
     public FomodInstallerContentView()
     {
         InitializeComponent();
+        UpdateTheme();
         DataContextChanged += (_, args) =>
         {
             if (args.OldValue is FomodInstallerViewModel oldModel) oldModel.PropertyChanged -= ViewModel_PropertyChanged;
@@ -41,6 +42,17 @@ public partial class FomodInstallerContentView : UserControl
         {
             Resources.MergedDictionaries.Remove(_pdaTheme);
             _pdaTheme = null;
+        }
+
+        if (UsePdaTheme)
+        {
+            NextButton.ClearValue(StyleProperty);
+            InstallButton.ClearValue(StyleProperty);
+        }
+        else
+        {
+            NextButton.SetResourceReference(StyleProperty, "PrimaryButtonStyle");
+            InstallButton.SetResourceReference(StyleProperty, "PrimaryButtonStyle");
         }
     }
 

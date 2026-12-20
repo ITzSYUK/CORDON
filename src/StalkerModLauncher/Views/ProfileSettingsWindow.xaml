@@ -20,53 +20,16 @@
             <Style TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
                 <Setter Property="MinHeight" Value="36"/>
                 <Setter Property="MinWidth" Value="96"/>
-                <Setter Property="Padding" Value="12,6"/>
+                <Setter Property="Padding" Value="13,6"/>
                 <Setter Property="FontSize" Value="12"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
-                <Setter Property="Background" Value="{DynamicResource ClassicCardBackgroundBrush}"/>
-                <Setter Property="BorderBrush" Value="{DynamicResource ClassicSurfaceBorderBrush}"/>
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="Button">
-                            <Border x:Name="Chrome"
-                                    Background="{TemplateBinding Background}"
-                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="7"
-                                    SnapsToDevicePixels="True">
-                                <Grid Background="Transparent">
-                                    <Border CornerRadius="6"
-                                            Opacity="0.4"
-                                            IsHitTestVisible="False"
-                                            Background="{DynamicResource ClassicGlassSheenBrush}"/>
-                                    <ContentPresenter HorizontalAlignment="Center"
-                                                      VerticalAlignment="Center"
-                                                      Margin="{TemplateBinding Padding}"
-                                                      RecognizesAccessKey="True"/>
-                                </Grid>
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelHoverBrush}"/>
-                                    <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ClassicHoverBorderBrush}"/>
-                                </Trigger>
-                                <Trigger Property="IsPressed" Value="True">
-                                    <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelPressedBrush}"/>
-                                </Trigger>
-                                <Trigger Property="IsEnabled" Value="False">
-                                    <Setter Property="Opacity" Value="0.42"/>
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
             </Style>
 
             <Style x:Key="ProfilePrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
                 <Setter Property="MinHeight" Value="36"/>
                 <Setter Property="MinWidth" Value="170"/>
                 <Setter Property="Padding" Value="16,6"/>
-                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="FontSize" Value="12.5"/>
             </Style>
 
             <Style x:Key="ProfileFieldBorderStyle" TargetType="Border">
@@ -272,7 +235,7 @@
                                             Content="{x:Static res:Strings.Common_Browse}"
                                             Command="{Binding BrowseExecutableCommand}"
                                             Margin="8,0,0,0"
-                                            Width="96"
+                                            MinWidth="96"
                                             VerticalAlignment="Center"/>
                                     </Grid>
 
@@ -440,13 +403,13 @@
                                             Content="{x:Static res:Strings.Common_Browse}"
                                             Command="{Binding BrowseModInstallPathCommand}"
                                             Margin="8,0,0,0"
-                                            Width="96"
+                                            MinWidth="96"
                                             VerticalAlignment="Center"/>
                                         <Button Grid.Column="2"
                                             Content="{x:Static res:Strings.Common_Default}"
                                             Command="{Binding ResetModInstallPathCommand}"
                                             Margin="8,0,0,0"
-                                            Width="110"
+                                            MinWidth="110"
                                             VerticalAlignment="Center"/>
                                     </Grid>
                                 </StackPanel>

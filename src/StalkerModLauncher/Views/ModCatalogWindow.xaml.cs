@@ -136,17 +136,8 @@ public partial class ModCatalogWindow : Window
         SetCategoryButtonState(CallOfPripyatButton, category == ApProCatalogCategory.CallOfPripyat);
     }
 
-    private void SetCategoryButtonState(Button button, bool isSelected)
+    private static void SetCategoryButtonState(Button button, bool isSelected)
     {
-        button.Background = isSelected
-            ? (Brush)FindResource("AccentBrush")
-            : Brushes.Transparent;
-        button.Foreground = isSelected
-            ? new SolidColorBrush(Color.FromRgb(0x15, 0x11, 0x0A))
-            : (Brush)FindResource("MutedTextBrush");
-        button.BorderBrush = isSelected
-            ? (Brush)FindResource("AccentHoverBrush")
-            : Brushes.Transparent;
-        button.FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Normal;
+        button.Tag = isSelected ? "Selected" : null;
     }
 }

@@ -51,6 +51,7 @@ public sealed class FomodUiTests
                     await StorageMigrationPageBlocksNavigationDuringTransferAsync();
                     ScreenshotsViewsUseViewportLoading();
                     ClassicGlassHeaderAndOverviewRender();
+                    ClassicDialogButtonsUseGlassStylesWithoutAffectingPda();
                     GlassBackdropsDoNotLeakWhenUnloaded();
                     ConflictExplorerAndModPanelApplyThemeStylesCorrectly();
                     await ModListScrollResetsWhenProfileChangesAsync();
@@ -775,6 +776,330 @@ public sealed class FomodUiTests
             Descendants<Border>(dockedModPanel),
             border => Grid.GetRow(border) == 1 && border.Parent is Grid rootGrid && ReferenceEquals(rootGrid, dockedModPanel.Content));
         Assert.Equal(new Thickness(12, 10, 12, 10), dockedBorder.Padding);
+    }
+
+    private static void ClassicDialogButtonsUseGlassStylesWithoutAffectingPda()
+    {
+        static void AssertDarkGlass(Button button)
+        {
+            button.ApplyTemplate();
+            var chrome = Assert.IsType<Border>(button.Template.FindName("Chrome", button));
+            Assert.IsType<LinearGradientBrush>(chrome.Background);
+            Assert.IsType<LinearGradientBrush>(chrome.BorderBrush);
+            Assert.Equal(new CornerRadius(7), chrome.CornerRadius);
+        }
+
+        static void AssertAmberGlass(Button button, double expectedCornerRadius = 8)
+        {
+            button.ApplyTemplate();
+            var chrome = Assert.IsType<Border>(button.Template.FindName("Chrome", button));
+            var glassTint = Assert.IsType<Border>(button.Template.FindName("GlassTint", button));
+            Assert.IsType<LinearGradientBrush>(glassTint.Background);
+            Assert.IsType<LinearGradientBrush>(chrome.BorderBrush);
+            Assert.Equal(new CornerRadius(expectedCornerRadius), chrome.CornerRadius);
+            Assert.Equal(Color.FromRgb(0xFF, 0xFD, 0xF5), Assert.IsType<SolidColorBrush>(button.Foreground).Color);
+        }
+
+        static void AssertPdaSecondary(Button button)
+        {
+            button.ApplyTemplate();
+            var chrome = Assert.IsType<Border>(button.Template.FindName("Chrome", button));
+            Assert.IsType<SolidColorBrush>(chrome.Background);
+            Assert.Equal(new CornerRadius(3), chrome.CornerRadius);
+        }
+
+        static void AssertPdaPrimary(Button button)
+        {
+            button.ApplyTemplate();
+            Assert.Null(button.Template.FindName("GlassTint", button));
+            Assert.Equal(Color.FromRgb(0x15, 0x11, 0x0A), Assert.IsType<SolidColorBrush>(button.Foreground).Color);
+        }
+
+        // 1. MO2 import (ClassicUI)
+        var mo2Vm = new Mo2ImportViewModel(_ => Task.FromResult(true));
+        var mo2Window = new Mo2ImportWindow(mo2Vm);
+        try
+        {
+            var mo2Content = (FrameworkElement)mo2Window.Content;
+            mo2Window.Content = null;
+            mo2Content.DataContext = mo2Vm;
+            var mo2Host = new Border
+            {
+                Resources = mo2Window.Resources,
+                Background = (Brush)Application.Current.FindResource("WindowBackgroundBrush"),
+                Child = mo2Content
+            };
+            Layout(mo2Host, 940, 640);
+            SavePreview(mo2Host, "classic-mo2-import");
+            var mo2Cancel = Assert.Single(Descendants<Button>(mo2Content), b => Equals(b.Content, Strings.Common_Cancel));
+            var mo2Preview = Assert.Single(Descendants<Button>(mo2Content), b => Equals(b.Content, Strings.Mo2_Preview));
+            var mo2SourceFolder = Assert.Single(Descendants<Button>(mo2Content), b => Equals(b.Content, Strings.Mo2_SourceFolder));
+            AssertDarkGlass(mo2Cancel);
+            AssertDarkGlass(mo2SourceFolder);
+            AssertAmberGlass(mo2Preview);
+        }
+        finally
+        {
+            mo2Window.Close();
+        }
+
+        // 2. Profile import (.stalkerprofile) Classic vs PDA
+        var importProfile = new ModProfile { Name = "Imported", GameInstallPath = @"C:\Game" };
+        using (var importVm = new ProfileImportViewModel(importProfile, _ => Task.FromResult(true)))
+        {
+            var classicImport = new ProfileImportContentView(usePdaTheme: false) { DataContext = importVm };
+            var classicImportHost = new Border { Background = (Brush)Application.Current.FindResource("WindowBackgroundBrush"), Child = classicImport };
+            Layout(classicImportHost, 940, 640);
+            SavePreview(classicImportHost, "classic-profile-import");
+            AssertDarkGlass(Assert.IsType<Button>(classicImport.FindName("CancelButton")));
+            AssertAmberGlass(Assert.IsType<Button>(classicImport.FindName("ImportButton")));
+
+            PdaThemeSelector.UseNewTheme = false;
+            var pdaImport = new ProfileImportContentView(usePdaTheme: true) { DataContext = importVm };
+            Layout(pdaImport, 908, 521);
+            AssertPdaSecondary(Assert.IsType<Button>(pdaImport.FindName("CancelButton")));
+            AssertPdaPrimary(Assert.IsType<Button>(pdaImport.FindName("ImportButton")));
+        }
+
+        // 3. Profile health window (ClassicUI)
+        var healthRoot = Path.Combine(Path.GetTempPath(), "CordonHealthUiTest", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var healthPaths = new AppPaths(healthRoot, Path.Combine(healthRoot, "workspaces"), false);
+            var healthBuilder = new WorkspaceBuilder(healthPaths);
+            var healthWorkspaceManager = new WorkspaceManagementService(healthBuilder);
+            var healthProfileManager = new ProfileManager(healthPaths, healthBuilder);
+            var healthProfile = new ModProfile { Name = "Test Profile" };
+            using var healthVm = new ProfileHealthViewModel(
+                healthProfile,
+                new ProfileHealthService(healthProfileManager),
+                new DialogService(),
+                healthWorkspaceManager,
+                () => Task.CompletedTask);
+            var healthWindow = new ProfileHealthWindow(healthVm);
+            try
+            {
+                var healthContent = (FrameworkElement)healthWindow.Content;
+                healthWindow.Content = null;
+                healthContent.DataContext = healthVm;
+                var healthHost = new Border
+                {
+                    Resources = healthWindow.Resources,
+                    Background = (Brush)Application.Current.FindResource("WindowBackgroundBrush"),
+                    Child = healthContent
+                };
+                Layout(healthHost, 960, 650);
+                SavePreview(healthHost, "classic-profile-health");
+                var refreshButton = Assert.Single(Descendants<Button>(healthContent), b => ReferenceEquals(b.Command, healthVm.RefreshCommand));
+                var copyReportButton = Assert.Single(Descendants<Button>(healthContent), b => ReferenceEquals(b.Command, healthVm.CopyReportCommand));
+                AssertDarkGlass(refreshButton);
+                AssertAmberGlass(copyReportButton);
+            }
+            finally
+            {
+                healthWindow.Close();
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(healthRoot)) Directory.Delete(healthRoot, recursive: true);
+        }
+
+        // 4. Saves view (ClassicUI vs PDA)
+        var savesRoot = Path.Combine(Path.GetTempPath(), "CordonSavesUiTest", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var savesDir = Directory.CreateDirectory(Path.Combine(savesRoot, "savedgames")).FullName;
+            File.WriteAllText(Path.Combine(savesDir, "quicksave.scop"), "save");
+            var savesProfile = new ModProfile { Name = "Saves Test", WorkspacePath = savesRoot };
+
+            var classicSaves = new SavesView(savesProfile, canLaunch: true, usePdaTheme: false);
+            var classicSavesList = Assert.IsType<ListBox>(classicSaves.FindName("SavesList"));
+            classicSavesList.ItemsSource = new[]
+            {
+                new { Name = "quicksave", FilePath = Path.Combine(savesDir, "quicksave.scop"), Thumbnail = (BitmapSource?)null, CanLaunch = true }
+            };
+            classicSavesList.Visibility = Visibility.Visible;
+            var classicSavesHost = new Border { Background = (Brush)Application.Current.FindResource("WindowBackgroundBrush"), Child = classicSaves };
+            Layout(classicSavesHost, 540, 260);
+            var classicLaunchButton = Assert.Single(Descendants<Button>(classicSavesList), b => b.Name == "LaunchButton");
+            classicLaunchButton.Opacity = 1;
+            classicLaunchButton.RenderTransform = new TranslateTransform(0, 0);
+            Layout(classicSavesHost, 540, 260);
+            SavePreview(classicSavesHost, "classic-saves");
+            AssertAmberGlass(classicLaunchButton, expectedCornerRadius: 7);
+            var classicPlayPath = Assert.Single(Descendants<System.Windows.Shapes.Path>(classicLaunchButton));
+            Assert.Equal(Color.FromRgb(0xFF, 0xFD, 0xF5), Assert.IsType<SolidColorBrush>(classicPlayPath.Fill).Color);
+            AssertAmberGlass(Assert.IsType<Button>(classicSaves.FindName("OpenGameButton")));
+
+            PdaThemeSelector.UseNewTheme = false;
+            var pdaSaves = new SavesView(savesProfile, canLaunch: true, usePdaTheme: true);
+            var pdaSavesList = Assert.IsType<ListBox>(pdaSaves.FindName("SavesList"));
+            pdaSavesList.ItemsSource = new[]
+            {
+                new { Name = "quicksave", FilePath = Path.Combine(savesDir, "quicksave.scop"), Thumbnail = (BitmapSource?)null, CanLaunch = true }
+            };
+            pdaSavesList.Visibility = Visibility.Visible;
+            Layout(pdaSaves, 540, 260);
+            var pdaLaunchButton = Assert.Single(Descendants<Button>(pdaSavesList), b => b.Name == "LaunchButton");
+            Assert.Equal(84, pdaLaunchButton.Width);
+            Assert.Null(pdaLaunchButton.Template.FindName("GlassTint", pdaLaunchButton));
+            var pdaPlayPath = Assert.Single(Descendants<System.Windows.Shapes.Path>(pdaLaunchButton));
+            Assert.Equal(
+                Assert.IsType<SolidColorBrush>(pdaSaves.FindResource("AccentBrush")).Color,
+                Assert.IsType<SolidColorBrush>(pdaPlayPath.Fill).Color);
+            AssertPdaSecondary(Assert.IsType<Button>(pdaSaves.FindName("OpenGameButton")));
+        }
+        finally
+        {
+            if (Directory.Exists(savesRoot)) Directory.Delete(savesRoot, recursive: true);
+        }
+
+        // 5. Profile settings (ClassicUI)
+        var profileSettingsVm = new ProfileSettingsViewModel(
+            new ModProfile { Name = "Test Profile" },
+            new DialogService(),
+            () => Task.CompletedTask,
+            _ => null,
+            () => null,
+            _ => false,
+            usvfsAvailable: true);
+        var profileSettingsWindow = new ProfileSettingsWindow(profileSettingsVm);
+        try
+        {
+            var settingsContent = (FrameworkElement)profileSettingsWindow.Content;
+            profileSettingsWindow.Content = null;
+            settingsContent.DataContext = profileSettingsVm;
+            var settingsHost = new Border
+            {
+                Resources = profileSettingsWindow.Resources,
+                Background = (Brush)Application.Current.FindResource("WindowBackgroundBrush"),
+                Child = settingsContent
+            };
+            var profileSettingsTabs = Assert.IsType<TabControl>(profileSettingsWindow.FindName("SettingsTabs"));
+            profileSettingsTabs.SelectedIndex = 1;
+            Layout(settingsHost, 920, 680);
+            SavePreview(settingsHost, "classic-profile-settings");
+            var applyButton = Assert.Single(Descendants<Button>(settingsContent), b => Equals(b.Content, Strings.SettingsProfile_Apply));
+            var saveCloseButton = Assert.Single(Descendants<Button>(settingsContent), b => Equals(b.Content, Strings.SettingsProfile_SaveClose));
+            var browseExeButton = Assert.Single(Descendants<Button>(settingsContent), b => ReferenceEquals(b.Command, profileSettingsVm.BrowseExecutableCommand));
+            AssertDarkGlass(applyButton);
+            AssertDarkGlass(browseExeButton);
+            AssertAmberGlass(saveCloseButton);
+            profileSettingsTabs.SelectedIndex = 2;
+            Layout(settingsHost, 920, 680);
+            SavePreview(settingsHost, "classic-profile-settings-data");
+            var browseModsButton = Assert.Single(Descendants<Button>(settingsContent), b => ReferenceEquals(b.Command, profileSettingsVm.BrowseModInstallPathCommand));
+            var defaultModsButton = Assert.Single(Descendants<Button>(settingsContent), b => ReferenceEquals(b.Command, profileSettingsVm.ResetModInstallPathCommand));
+            Assert.Equal(browseModsButton.ActualHeight, defaultModsButton.ActualHeight, 0.5);
+        }
+        finally
+        {
+            profileSettingsWindow.Close();
+        }
+
+        // 6. Launcher settings Classic vs PDA / PDA 2
+        var launcherSettingsVm = new LauncherSettingsViewModel(
+            LauncherPreferences.Default,
+            Path.GetTempPath(),
+            _ => Task.CompletedTask,
+            new DialogService(),
+            () => Task.FromResult(new LauncherUpdateResult("1.0", "1.0", string.Empty, false)));
+        var classicLauncherSettings = new LauncherSettingsView { DataContext = launcherSettingsVm };
+        var classicLauncherHost = new Border { Background = (Brush)Application.Current.FindResource("WindowBackgroundBrush"), Child = classicLauncherSettings };
+        Layout(classicLauncherHost, 760, 500);
+        SavePreview(classicLauncherHost, "classic-launcher-settings");
+        AssertDarkGlass(Assert.Single(Descendants<Button>(classicLauncherSettings), b => Equals(b.Content, Strings.Common_Cancel)));
+        AssertAmberGlass(Assert.Single(Descendants<Button>(classicLauncherSettings), b => Equals(b.Content, Strings.Common_Save)));
+
+        foreach (var useNewTheme in new[] { false, true })
+        {
+            PdaThemeSelector.UseNewTheme = useNewTheme;
+            var pdaShell = new PdaMainView { DataContext = new { UseNewPdaInterface = useNewTheme } };
+            var pdaLauncherSettings = new LauncherSettingsView { DataContext = launcherSettingsVm };
+            pdaShell.ShowPage(pdaLauncherSettings, Strings.Settings_Title);
+            Layout(pdaShell, 1200, 823);
+            AssertPdaSecondary(Assert.Single(Descendants<Button>(pdaLauncherSettings), b => Equals(b.Content, Strings.Common_Cancel)));
+            AssertPdaPrimary(Assert.Single(Descendants<Button>(pdaLauncherSettings), b => Equals(b.Content, Strings.Common_Save)));
+        }
+
+        // 7. Conflict explorer, ModPanel, FOMOD, StorageMigration, ModCatalog
+        PdaThemeSelector.UseNewTheme = false;
+        var classicConflicts = new ConflictExplorerContentView { UsePdaTheme = false };
+        Layout(classicConflicts, 900, 600);
+        AssertDarkGlass(Assert.Single(Descendants<Button>(classicConflicts), b => Equals(b.Content, Strings.Common_Refresh)));
+
+        var pdaConflicts = new ConflictExplorerContentView { UsePdaTheme = true };
+        Layout(pdaConflicts, 900, 600);
+        var pdaRefresh = Assert.Single(Descendants<Button>(pdaConflicts), b => Equals(b.Content, Strings.Common_Refresh));
+        pdaRefresh.ApplyTemplate();
+        Assert.IsType<SolidColorBrush>(Assert.IsType<Border>(pdaRefresh.Template.FindName("Chrome", pdaRefresh)).Background);
+
+        var classicModPanel = new ModPanelView { UsePdaTheme = false };
+        Layout(classicModPanel, 900, 600);
+        AssertDarkGlass(Assert.IsType<Button>(classicModPanel.FindName("ModConflictsButton")));
+
+        var pdaModPanel = new ModPanelView { UsePdaTheme = true };
+        Layout(pdaModPanel, 900, 600);
+        AssertPdaSecondary(Assert.IsType<Button>(pdaModPanel.FindName("ModConflictsButton")));
+
+        using (var wizard = CreateWizard())
+        {
+            var classicFomod = new FomodInstallerContentView { DataContext = wizard, UsePdaTheme = false };
+            Layout(classicFomod, 880, 560);
+            AssertAmberGlass(Assert.IsType<Button>(classicFomod.FindName("NextButton")));
+
+            var pdaFomod = new FomodInstallerContentView { DataContext = wizard, UsePdaTheme = true };
+            Layout(pdaFomod, 880, 560);
+            AssertPdaSecondary(Assert.IsType<Button>(pdaFomod.FindName("NextButton")));
+        }
+
+        var migrationWindow = new StorageMigrationWindow("dest", "src");
+        try
+        {
+            Layout((FrameworkElement)migrationWindow.Content, 700, 620);
+            AssertAmberGlass(Assert.IsType<Button>(migrationWindow.ContentView.FindName("ProfilesOnlyButton")));
+            AssertDarkGlass(Assert.IsType<Button>(migrationWindow.ContentView.FindName("DeclineButton")));
+        }
+        finally
+        {
+            migrationWindow.Close();
+        }
+
+        var pdaMigrationShell = new PdaMainView { DataContext = new { UseNewPdaInterface = false } };
+        var pdaMigration = new StorageMigrationView("dest", "src");
+        pdaMigrationShell.ShowPage(pdaMigration, Strings.Settings_MigrationWizard);
+        Layout(pdaMigrationShell, 1200, 823);
+        AssertPdaSecondary(Assert.IsType<Button>(pdaMigration.FindName("ProfilesOnlyButton")));
+        AssertPdaSecondary(Assert.IsType<Button>(pdaMigration.FindName("DeclineButton")));
+
+        using var catalogService = new ApProCatalogService();
+        using var catalogVm = new ModCatalogViewModel(catalogService);
+        var catalogWindow = new ModCatalogWindow(catalogVm);
+        try
+        {
+            var socButton = Assert.IsType<Button>(catalogWindow.FindName("ShadowOfChernobylButton"));
+            socButton.Tag = "Selected";
+            var catalogContent = (FrameworkElement)catalogWindow.Content;
+            catalogWindow.Content = null;
+            catalogContent.DataContext = catalogVm;
+            var catalogHost = new Border
+            {
+                Resources = catalogWindow.Resources,
+                Background = (Brush)Application.Current.FindResource("WindowBackgroundBrush"),
+                Child = catalogContent
+            };
+            Layout(catalogHost, 1060, 720);
+            SavePreview(catalogHost, "classic-mod-catalog");
+            socButton.ApplyTemplate();
+            var activeTint = Assert.IsType<Border>(socButton.Template.FindName("ActiveGlassTint", socButton));
+            Assert.Equal(Visibility.Visible, activeTint.Visibility);
+            Assert.Equal(Color.FromRgb(0xFF, 0xFD, 0xF5), Assert.IsType<SolidColorBrush>(socButton.Foreground).Color);
+        }
+        finally
+        {
+            catalogWindow.Close();
+        }
     }
 
     private sealed class PreviewSidebarContext
