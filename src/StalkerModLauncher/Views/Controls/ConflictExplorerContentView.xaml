@@ -419,12 +419,14 @@
                     HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource ConflictTabButtonStyle}"/>
         </Grid>
 
-        <Border Grid.Row="2" Background="{DynamicResource FieldBackgroundBrush}" Padding="10">
+        <Border Grid.Row="2">
             <Border.Style>
                 <Style TargetType="Border">
+                    <Setter Property="Background" Value="{DynamicResource FieldBackgroundBrush}"/>
                     <Setter Property="BorderBrush" Value="{DynamicResource StrokeBrush}"/>
                     <Setter Property="BorderThickness" Value="1"/>
                     <Setter Property="CornerRadius" Value="0"/>
+                    <Setter Property="Padding" Value="10"/>
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding UsePdaTheme, ElementName=Root}" Value="False">
                             <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
@@ -551,44 +553,9 @@
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
-                        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static res:Strings.Conflict_SearchTooltip}">
-                            <TextBox.Style>
-                                <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding UsePdaTheme, ElementName=Root}" Value="False">
-                                            <Setter Property="BorderBrush" Value="{DynamicResource ClassicSurfaceBorderBrush}"/>
-                                            <Setter Property="MinHeight" Value="32"/>
-                                            <Setter Property="Padding" Value="10,5"/>
-                                            <Setter Property="VerticalContentAlignment" Value="Center"/>
-                                            <Setter Property="Template">
-                                                <Setter.Value>
-                                                    <ControlTemplate TargetType="TextBox">
-                                                        <Border x:Name="Border"
-                                                                Background="{TemplateBinding Background}"
-                                                                BorderBrush="{TemplateBinding BorderBrush}"
-                                                                BorderThickness="1"
-                                                                CornerRadius="7"
-                                                                SnapsToDevicePixels="True">
-                                                            <ScrollViewer x:Name="PART_ContentHost"
-                                                                          Margin="{TemplateBinding Padding}"
-                                                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
-                                                        </Border>
-                                                        <ControlTemplate.Triggers>
-                                                            <Trigger Property="IsMouseOver" Value="True">
-                                                                <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource ClassicHoverBorderBrush}"/>
-                                                            </Trigger>
-                                                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                                                <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource ClassicFocusBorderBrush}"/>
-                                                            </Trigger>
-                                                        </ControlTemplate.Triggers>
-                                                    </ControlTemplate>
-                                                </Setter.Value>
-                                            </Setter>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBox.Style>
-                        </TextBox>
+                        <TextBox x:Name="FinalFilesSearchBox"
+                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="{x:Static res:Strings.Conflict_SearchTooltip}"/>
                         <ComboBox Grid.Column="1" Margin="8,0,0,0" ItemsSource="{Binding FinalFileFilters}"
                                   SelectedValue="{Binding SelectedFinalFileFilter}" SelectedValuePath="Value"
                                   DisplayMemberPath="Name"

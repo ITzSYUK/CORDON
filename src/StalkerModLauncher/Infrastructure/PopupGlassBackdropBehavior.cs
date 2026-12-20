@@ -88,6 +88,7 @@ public static class PopupGlassBackdropBehavior
         private Size _lastClipSize = Size.Empty;
         private CornerRadius _lastCornerRadius = new(-1);
         private bool _attached;
+        private bool _layoutUpdatedSubscribed;
         private bool _refreshScheduled;
 
         public PopupBackdropAttachment(Panel host)
@@ -133,13 +134,16 @@ public static class PopupGlassBackdropBehavior
             _host.Loaded += Host_OnLoaded;
             _host.Unloaded += Host_OnUnloaded;
             _host.SizeChanged += Host_OnSizeChanged;
-            _host.LayoutUpdated += Host_OnLayoutUpdated;
             PresentationSource.AddSourceChangedHandler(_host, Host_OnSourceChanged);
 
             BindContextMenu();
             AttachHwndHook();
-            RefreshAll();
-            ScheduleDeferredRefresh();
+            if (_host.IsLoaded || _hwndSource is not null)
+            {
+                SubscribeLayoutUpdated();
+                RefreshAll();
+                ScheduleDeferredRefresh();
+            }
         }
 
         public void Detach()
@@ -151,13 +155,13 @@ public static class PopupGlassBackdropBehavior
 
             _attached = false;
             _refreshScheduled = false;
+            UnsubscribeLayoutUpdated();
             DetachHwndHook();
             UnbindContextMenu();
             PresentationSource.RemoveSourceChangedHandler(_host, Host_OnSourceChanged);
             _host.Loaded -= Host_OnLoaded;
             _host.Unloaded -= Host_OnUnloaded;
             _host.SizeChanged -= Host_OnSizeChanged;
-            _host.LayoutUpdated -= Host_OnLayoutUpdated;
             _host.Children.Remove(_blurLayer);
             ClearBackdrop();
         }
@@ -176,6 +180,7 @@ public static class PopupGlassBackdropBehavior
 
         private void Host_OnLoaded(object sender, RoutedEventArgs e)
         {
+            SubscribeLayoutUpdated();
             BindContextMenu();
             AttachHwndHook();
             _source = null;
@@ -186,6 +191,7 @@ public static class PopupGlassBackdropBehavior
 
         private void Host_OnUnloaded(object sender, RoutedEventArgs e)
         {
+            UnsubscribeLayoutUpdated();
             DetachHwndHook();
             UnbindContextMenu();
             ClearBackdrop();
@@ -195,11 +201,13 @@ public static class PopupGlassBackdropBehavior
         {
             if (e.NewSource is null)
             {
+                UnsubscribeLayoutUpdated();
                 DetachHwndHook();
                 ClearBackdrop();
                 return;
             }
 
+            SubscribeLayoutUpdated();
             BindContextMenu();
             AttachHwndHook();
             _source = null;
@@ -228,6 +236,7 @@ public static class PopupGlassBackdropBehavior
 
         private void ContextMenu_OnOpened(object sender, RoutedEventArgs e)
         {
+            SubscribeLayoutUpdated();
             AttachHwndHook();
             _source = null;
             _lastViewbox = Rect.Empty;
@@ -237,8 +246,31 @@ public static class PopupGlassBackdropBehavior
 
         private void ContextMenu_OnClosed(object sender, RoutedEventArgs e)
         {
+            UnsubscribeLayoutUpdated();
             DetachHwndHook();
             ClearBackdrop();
+        }
+
+        private void SubscribeLayoutUpdated()
+        {
+            if (!_attached || _layoutUpdatedSubscribed)
+            {
+                return;
+            }
+
+            _layoutUpdatedSubscribed = true;
+            _host.LayoutUpdated += Host_OnLayoutUpdated;
+        }
+
+        private void UnsubscribeLayoutUpdated()
+        {
+            if (!_layoutUpdatedSubscribed)
+            {
+                return;
+            }
+
+            _layoutUpdatedSubscribed = false;
+            _host.LayoutUpdated -= Host_OnLayoutUpdated;
         }
 
         private void AttachHwndHook()
@@ -266,7 +298,7 @@ public static class PopupGlassBackdropBehavior
         private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
             if (_attached &&
-                (msg == WmWindowPosChanged || msg == WmMove || msg == WmShowWindow))
+                (msg == WmWindowPosChanged || msg == WmMove || (msg == WmShowWindow && wParam != IntPtr.Zero)))
             {
                 _lastViewbox = Rect.Empty;
                 RefreshAll();
@@ -377,7 +409,11 @@ public static class PopupGlassBackdropBehavior
                 return;
             }
 
-            _contextMenu ??= FindContextMenu(_host);
+            if (_contextMenu is null)
+            {
+                BindContextMenu();
+            }
+
             _source ??= ResolveBackdropSource(_contextMenu);
             if (_source is null || _source.ActualWidth <= 0 || _source.ActualHeight <= 0)
             {

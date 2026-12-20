@@ -17,7 +17,8 @@ public partial class ConflictExplorerContentView : UserControl
     public ConflictExplorerContentView()
     {
         InitializeComponent();
-        ApplyTabStyle();
+        Loaded += (_, _) => ApplyThemeStyles();
+        ApplyThemeStyles();
     }
 
     public bool UsePdaTheme
@@ -47,10 +48,10 @@ public partial class ConflictExplorerContentView : UserControl
             _pdaTheme = null;
         }
 
-        ApplyTabStyle();
+        ApplyThemeStyles();
     }
 
-    private void ApplyTabStyle()
+    private void ApplyThemeStyles()
     {
         var controlKey = UsePdaTheme ? "PdaConflictTabControlStyle" : "ClassicConflictTabControlStyle";
         var itemKey = UsePdaTheme ? "PdaConflictTabItemStyle" : "ClassicConflictTabItemStyle";
@@ -68,6 +69,15 @@ public partial class ConflictExplorerContentView : UserControl
                     tabItem.Style = itemStyle;
                 }
             }
+        }
+
+        if (UsePdaTheme)
+        {
+            FinalFilesSearchBox.ClearValue(StyleProperty);
+        }
+        else if (TryFindResource("ClassicTextBoxStyle") is Style classicSearchStyle)
+        {
+            FinalFilesSearchBox.Style = classicSearchStyle;
         }
     }
 }
