@@ -3,6 +3,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:res="clr-namespace:StalkerModLauncher.Resources"
+             PreviewKeyDown="ModPanel_OnPreviewKeyDown"
              Background="Transparent">
     <UserControl.Resources>
         <ResourceDictionary>
@@ -10,16 +11,24 @@
             <ResourceDictionary Source="/CORDON;component/Themes/Mo2ImportStyles.xaml"/>
         </ResourceDictionary.MergedDictionaries>
         <Style x:Key="ConflictRadiationCheckBoxStyle" TargetType="CheckBox">
+            <Setter Property="Width" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="UseLayoutRounding" Value="True"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
-                        <Border Width="23" Height="23" Background="Transparent">
-                            <Viewbox Width="21" Height="21" Stretch="Uniform"
+                        <Border Width="22" Height="22" Background="Transparent"
+                                UseLayoutRounding="False" SnapsToDevicePixels="False">
+                            <Viewbox Width="20" Height="20" Stretch="Uniform"
                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                     UseLayoutRounding="False" SnapsToDevicePixels="False"
                                      IsHitTestVisible="False">
-                                <Canvas Width="123" Height="123">
+                                <Canvas Width="123" Height="123"
+                                        UseLayoutRounding="False" SnapsToDevicePixels="False">
                                     <Ellipse x:Name="Ring" Width="116" Height="116" Canvas.Left="3.5" Canvas.Top="3.5"
                                              Stroke="#FFC903" StrokeThickness="7"/>
                                     <Path x:Name="LeftBlade" Fill="#FFC903"
@@ -28,7 +37,7 @@
                                           Data="M86.45,17.73 C102.09,27.84 110.64,42.18 111.47,61.11 L75.92,60.86 C75.98,56.1 73.6,51.94 68.74,48.4 Z"/>
                                     <Path x:Name="BottomBlade" Fill="#FFC903"
                                           Data="M86.71,104.87 C70.13,113.36 53.44,113.59 36.63,104.85 L54.62,74.2 C58.71,76.63 63.51,76.65 69.01,74.21 Z"/>
-                                    <Ellipse x:Name="Center" Width="20" Height="20" Canvas.Left="51.5" Canvas.Top="52" Fill="#FFC903"/>
+                                    <Ellipse x:Name="Center" Width="20" Height="20" Canvas.Left="51.5" Canvas.Top="51.5" Fill="#FFC903"/>
                                 </Canvas>
                             </Viewbox>
                         </Border>
@@ -434,6 +443,7 @@
                       PreviewMouseRightButtonDown="ModsList_OnPreviewMouseRightButtonDown"
                       MouseDoubleClick="ModsList_OnMouseDoubleClick"
                       PreviewMouseMove="ModsList_OnMouseMove"
+                      PreviewKeyDown="ModsList_OnPreviewKeyDown"
                       ToolTip="{x:Static res:Strings.Mod_DragTooltip}"
                       ToolTipService.InitialShowDelay="600"
                       ToolTipService.BetweenShowDelay="0"
@@ -453,6 +463,7 @@
                                               Style="{StaticResource ConflictRadiationCheckBoxStyle}"
                                               IsEnabled="{Binding DataContext.CanEditSelectedProfile, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                               HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
                                               HorizontalContentAlignment="Center"
                                               ToolTip="{Binding OverlayDetails}"
                                               ToolTipService.ShowOnDisabled="True"
@@ -479,6 +490,13 @@
                     </GridView>
                 </ListView.View>
             </ListView>
+            <Border x:Name="ListEndDropLine"
+                    Grid.Row="1"
+                    Height="2"
+                    VerticalAlignment="Top"
+                    HorizontalAlignment="Stretch"
+                    IsHitTestVisible="False"
+                    Visibility="Collapsed"/>
 
                 <Border Grid.Row="2"
                         Margin="0,8,0,0">

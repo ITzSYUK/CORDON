@@ -109,12 +109,14 @@
   <data name="Mod_Conflicts" xml:space="preserve"><value>Conflicts</value></data>
   <data name="Mod_DragTooltip" xml:space="preserve"><value>Drag mods between rows; lower entries have higher priority</value></data>
   <data name="Mod_Enabled" xml:space="preserve"><value>On</value></data>
+  <data name="Mod_CollapseAllGroups" xml:space="preserve"><value>Collapse all groups</value></data>
   <data name="Mod_CreateGroup" xml:space="preserve"><value>Create group...</value></data>
   <data name="Mod_DeleteGroup" xml:space="preserve"><value>Delete group</value></data>
   <data name="Mod_DisableGroup" xml:space="preserve"><value>Disable group</value></data>
   <data name="Mod_DisableSelected" xml:space="preserve"><value>Disable selected</value></data>
   <data name="Mod_EnableGroup" xml:space="preserve"><value>Enable group</value></data>
   <data name="Mod_EnableSelected" xml:space="preserve"><value>Enable selected</value></data>
+  <data name="Mod_ExpandAllGroups" xml:space="preserve"><value>Expand all groups</value></data>
   <data name="Mod_GroupNameExists" xml:space="preserve"><value>A group with this name already exists.</value></data>
   <data name="Mod_GroupNamePrompt" xml:space="preserve"><value>Group name:</value></data>
   <data name="Mod_MoveToGroup" xml:space="preserve"><value>Move to group</value></data>

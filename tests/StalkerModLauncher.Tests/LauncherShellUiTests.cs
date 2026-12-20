@@ -241,20 +241,25 @@ public sealed class LauncherShellUiTests
         Assert.Contains("Strings.Mod_MoveToGroupStart", code);
         Assert.Contains("Strings.Mod_MoveToGroupEnd", code);
         Assert.Contains("Strings.Mod_DisableGroup", code);
+        Assert.Contains("Strings.Mod_CollapseAllGroups", code);
+        Assert.Contains("Strings.Mod_ExpandAllGroups", code);
         Assert.Contains("SetModGroupEnabled(groupName, !groupEnabled)", code);
+        Assert.Contains("GroupDragPayload", code);
+        Assert.Contains("ListEndDropLine", panel);
         Assert.Contains("MinimumHorizontalDragDistance &&", code);
         Assert.Contains("PreviewMouseMove=\"ModsList_OnMouseMove\"", panel);
+        Assert.Contains("PreviewKeyDown=\"ModPanel_OnPreviewKeyDown\"", panel);
+        Assert.Contains("PreviewKeyDown=\"ModsList_OnPreviewKeyDown\"", panel);
         Assert.Contains("FindAncestor<Border>(source, \"ModGroupHeader\")", code);
         Assert.DoesNotContain("ModGroupHeader_OnPreviewMouseLeftButtonDown", panel);
         Assert.Contains("RestoreSelection(payload.Mods, scrollIntoView: false)", code);
         Assert.DoesNotContain("_preserveScrollDuringDrop", code);
         Assert.DoesNotContain("RestoreScrollAfterDrop", code);
-        Assert.DoesNotContain("_draggedGroupName", code);
-        Assert.DoesNotContain("bool IsGroup", code);
         Assert.Contains("MoveModGroupByOffset(groupName, -1)", code);
         Assert.Contains("MoveModGroupByOffset(groupName, 1)", code);
         var modStyles = LoadProjectXaml("Themes", "MainWindowStyles.xaml").ToString();
         Assert.Contains("x:Name=\"ModGroupHeader\"", modStyles);
+        Assert.Contains("x:Name=\"GroupCountBadge\"", modStyles);
         Assert.Contains("x:Name=\"GroupToggleCircle\"", modStyles);
         Assert.Contains("Background=\"{DynamicResource AccentBrush}\"", modStyles);
         Assert.Contains("MinHeight=\"26\"", modStyles);
@@ -680,6 +685,55 @@ public sealed class LauncherShellUiTests
         Assert.DoesNotContain(" — ", pdaTitle.ToString());
         Assert.Contains(pdaTitle.Descendants(presentation + "Run"), run =>
             (string?)run.Attribute("Text") == "\u00A0\u00A0");
+    }
+
+    [Fact]
+    public void ClassicShellClipsRoundedPanelCornersAndRevealsToggleBackdropOnHover()
+    {
+        var mainWindow = LoadProjectXaml("Views", "MainWindow.xaml");
+        var brand = LoadProjectXaml("Views", "Controls", "LauncherBrand.xaml");
+        var styles = LoadProjectXaml("Themes", "MainWindowStyles.xaml");
+        XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        var backdrop = Assert.Single(
+            mainWindow.Descendants(presentation + "Border"),
+            element => (string?)element.Attribute(xaml + "Name") == "ClassicBackdropSource");
+        Assert.Equal("7.5", (string?)backdrop.Attribute("CornerRadius"));
+        var banner = Assert.Single(backdrop.Elements(presentation + "Border"));
+        Assert.Equal("7.5,7.5,0,0", (string?)banner.Attribute("CornerRadius"));
+
+        var brandSheen = Assert.Single(
+            brand.Descendants(presentation + "Border"),
+            element => (string?)element.Attribute("Background") == "{DynamicResource ClassicGlassSheenBrush}");
+        Assert.Equal("7.5,7.5,0,0", (string?)brandSheen.Attribute("CornerRadius"));
+
+        var toggleStyle = Assert.Single(
+            styles.Descendants(presentation + "Style"),
+            element => (string?)element.Attribute(xaml + "Key") == "ProfileActionsToggleButtonStyle");
+        var chrome = Assert.Single(
+            toggleStyle.Descendants(presentation + "Border"),
+            element => (string?)element.Attribute(xaml + "Name") == "Chrome");
+        Assert.Equal("Transparent", (string?)chrome.Attribute("BorderBrush"));
+        var glassSurface = Assert.Single(
+            toggleStyle.Descendants(presentation + "Grid"),
+            element => (string?)element.Attribute(xaml + "Name") == "GlassSurface");
+        Assert.Equal("Collapsed", (string?)glassSurface.Attribute("Visibility"));
+        var triggers = toggleStyle.Descendants(presentation + "Trigger").ToArray();
+        Assert.Contains(triggers, trigger =>
+            (string?)trigger.Attribute("Property") == "IsMouseOver" &&
+            (string?)trigger.Attribute("Value") == "True" &&
+            trigger.Elements(presentation + "Setter").Any(setter =>
+                (string?)setter.Attribute("TargetName") == "GlassSurface" &&
+                (string?)setter.Attribute("Property") == "Visibility" &&
+                (string?)setter.Attribute("Value") == "Visible"));
+        Assert.Contains(triggers, trigger =>
+            (string?)trigger.Attribute("Property") == "IsPressed" &&
+            (string?)trigger.Attribute("Value") == "True" &&
+            trigger.Elements(presentation + "Setter").Any(setter =>
+                (string?)setter.Attribute("TargetName") == "GlassSurface" &&
+                (string?)setter.Attribute("Property") == "Visibility" &&
+                (string?)setter.Attribute("Value") == "Visible"));
     }
 
     private static Grid CreateThemeHost()

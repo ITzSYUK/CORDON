@@ -302,6 +302,7 @@ public sealed partial class MainViewModel
         }
 
         if (_profilesAddingMods.Contains(profile) ||
+            _profilesRemovingMods.Contains(profile) ||
             e.Action == NotifyCollectionChangedAction.Move && _profilesReorderingMods.Contains(profile))
         {
             return;
@@ -342,6 +343,12 @@ public sealed partial class MainViewModel
 
         if (e.PropertyName is nameof(ModProfile.HasLaunchError) or nameof(ModProfile.LaunchErrorSummary)
             or nameof(ModProfile.ExecutableFileName))
+        {
+            return;
+        }
+
+        if (e.PropertyName == nameof(ModProfile.CollapsedModGroups) &&
+            _profilesRemovingMods.Contains(profile))
         {
             return;
         }
@@ -418,12 +425,18 @@ public sealed partial class MainViewModel
             or nameof(ModEntry.ViewGroupKey)
             or nameof(ModEntry.ShowsGroupHeader)
             or nameof(ModEntry.IsGroupCollapsed)
-            or nameof(ModEntry.IsVisibleInModList))
+            or nameof(ModEntry.IsVisibleInModList)
+            or nameof(ModEntry.GroupCountText))
         {
             return;
         }
 
         if (sender is not ModEntry changedMod || !_modOwners.TryGetValue(changedMod, out var profile))
+        {
+            return;
+        }
+
+        if (_profilesRemovingMods.Contains(profile))
         {
             return;
         }
@@ -445,6 +458,10 @@ public sealed partial class MainViewModel
             {
                 RefreshFilteredModsView(refresh: true);
             }
+        }
+        else if (e.PropertyName == nameof(ModEntry.IsEnabled) && ReferenceEquals(profile, SelectedProfile))
+        {
+            UpdateGroupHeaderCounts(profile);
         }
 
         _validationCache.Remove(profile);

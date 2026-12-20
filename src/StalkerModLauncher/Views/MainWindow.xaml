@@ -64,12 +64,13 @@
                     CornerRadius="8"
                     ClipToBounds="True">
                 <Grid>
-                    <Grid x:Name="ClassicBackdropSource"
-                          Background="{StaticResource PanelBrush}"
-                          IsHitTestVisible="False">
+                    <Border x:Name="ClassicBackdropSource"
+                            Background="{StaticResource PanelBrush}"
+                            CornerRadius="7.5"
+                            IsHitTestVisible="False">
                         <Border Height="285"
                                 VerticalAlignment="Top"
-                                CornerRadius="7,7,0,0"
+                                CornerRadius="7.5,7.5,0,0"
                                 IsHitTestVisible="False">
                             <Border.Background>
                                 <ImageBrush ImageSource="/CORDON;component/Resources/ClassicCheckpoint.png"
@@ -84,7 +85,7 @@
                                 </LinearGradientBrush>
                             </Border.OpacityMask>
                         </Border>
-                    </Grid>
+                    </Border>
                     <Grid Margin="14">
                         <Grid.Style>
                             <Style TargetType="Grid">

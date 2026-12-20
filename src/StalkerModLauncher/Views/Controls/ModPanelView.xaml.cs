@@ -49,23 +49,86 @@ public partial class ModPanelView : UserControl
         new PropertyMetadata(true));
 
     private sealed record ModDragPayload(IReadOnlyList<ModEntry> Mods);
+    private sealed record GroupDragPayload(string GroupName);
 
     private Point _dragStartPoint;
     private ModEntry? _draggedMod;
+    private ModEntry? _pendingGroupHeaderMod;
     private ListViewItem? _dropTargetItem;
     private Border? _dropTargetGroupHeader;
     private bool _dropAfter;
+    private bool _dropHeaderTop;
+    private bool _dropAtListEnd;
     private bool _preserveSelectionForPotentialDrag;
     private bool _dragInProgress;
     private ResourceDictionary? _pdaTheme;
+    private Window? _hostWindow;
     private Action<string>? _completeGroupNamePrompt;
 
     public ModPanelView()
     {
         InitializeComponent();
         SetBinding(ScrollProfileProperty, nameof(MainViewModel.SelectedProfile));
-        Loaded += (_, _) => ApplyColumnHeaderStyle();
+        Loaded += ModPanelView_OnLoaded;
+        Unloaded += ModPanelView_OnUnloaded;
         ApplyColumnHeaderStyle();
+    }
+
+    private void ModPanelView_OnLoaded(object sender, RoutedEventArgs e)
+    {
+        ApplyColumnHeaderStyle();
+        AttachHostWindowKeyHandler();
+    }
+
+    private void ModPanelView_OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        DetachHostWindowKeyHandler();
+    }
+
+    private void AttachHostWindowKeyHandler()
+    {
+        var window = Window.GetWindow(this);
+        if (ReferenceEquals(window, _hostWindow))
+        {
+            return;
+        }
+
+        DetachHostWindowKeyHandler();
+        _hostWindow = window;
+        if (_hostWindow is not null)
+        {
+            _hostWindow.PreviewKeyDown += HostWindow_OnPreviewKeyDown;
+        }
+    }
+
+    private void DetachHostWindowKeyHandler()
+    {
+        if (_hostWindow is not null)
+        {
+            _hostWindow.PreviewKeyDown -= HostWindow_OnPreviewKeyDown;
+            _hostWindow = null;
+        }
+    }
+
+    private void HostWindow_OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Handled || !IsVisible || !IsEnabled || !ModSearchBox.IsVisible)
+        {
+            return;
+        }
+
+        if (e.OriginalSource is DependencyObject source &&
+            !IsDescendantOf(source, this) &&
+            FindAncestor<TextBox>(source) is not null)
+        {
+            return;
+        }
+
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (HandlePanelKeyDown(key, Keyboard.Modifiers))
+        {
+            e.Handled = true;
+        }
     }
 
     private void ResetModScroll()
@@ -178,6 +241,7 @@ public partial class ModPanelView : UserControl
     private void ModsList_OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         _draggedMod = null;
+        _pendingGroupHeaderMod = null;
         if (e.OriginalSource is not DependencyObject source)
         {
             return;
@@ -186,11 +250,8 @@ public partial class ModPanelView : UserControl
         var groupHeader = FindAncestor<Border>(source, "ModGroupHeader");
         if (groupHeader?.DataContext is ModEntry { ShowsGroupHeader: true } groupMod)
         {
-            if (!IsModListFiltered())
-            {
-                ViewModel?.SetModGroupCollapsed(groupMod.GroupName, !groupMod.IsGroupCollapsed);
-            }
-
+            _pendingGroupHeaderMod = groupMod;
+            _dragStartPoint = e.GetPosition(ModsList);
             e.Handled = true;
             return;
         }
@@ -218,6 +279,25 @@ public partial class ModPanelView : UserControl
 
     private void ModsList_OnPreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
+        if (_pendingGroupHeaderMod is { } headerMod)
+        {
+            var wasDragging = _dragInProgress;
+            _pendingGroupHeaderMod = null;
+            var releaseHeader = e.OriginalSource is DependencyObject source
+                ? FindAncestor<Border>(source, "ModGroupHeader")
+                : null;
+            if (!wasDragging &&
+                !IsModListFiltered() &&
+                ReferenceEquals(releaseHeader?.DataContext, headerMod))
+            {
+                ViewModel?.SetModGroupCollapsed(headerMod.GroupName, !headerMod.IsGroupCollapsed);
+                ClearCollapsedSelections();
+            }
+
+            e.Handled = true;
+            return;
+        }
+
         if (_preserveSelectionForPotentialDrag && !_dragInProgress && _draggedMod is not null)
         {
             var clickedMod = _draggedMod;
@@ -330,7 +410,9 @@ public partial class ModPanelView : UserControl
 
     private void ModsList_OnMouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource is not DependencyObject source || IsInteractiveDragSource(source))
+        if (e.OriginalSource is not DependencyObject source ||
+            IsInteractiveDragSource(source) ||
+            FindAncestor<Border>(source, "ModGroupHeader") is not null)
         {
             return;
         }
@@ -343,21 +425,173 @@ public partial class ModPanelView : UserControl
         }
     }
 
+    private void ModPanel_OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (HandlePanelKeyDown(key, Keyboard.Modifiers))
+        {
+            e.Handled = true;
+        }
+    }
+
+    internal bool HandlePanelKeyDown(Key key, ModifierKeys modifiers)
+    {
+        if (GroupNamePromptPanel.Visibility == Visibility.Visible)
+        {
+            return false;
+        }
+
+        if (modifiers == ModifierKeys.Control && key == Key.F)
+        {
+            ModSearchBox.Focus();
+            ModSearchBox.SelectAll();
+            return true;
+        }
+
+        return false;
+    }
+
+    private void ModsList_OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (HandleModListKeyDown(key, Keyboard.Modifiers, e.OriginalSource as DependencyObject, e.IsRepeat))
+        {
+            e.Handled = true;
+        }
+    }
+
+    internal bool HandleModListKeyDown(
+        Key key,
+        ModifierKeys modifiers,
+        DependencyObject? originalSource,
+        bool isRepeat = false)
+    {
+        if (ViewModel is null ||
+            GroupNamePromptPanel.Visibility == Visibility.Visible ||
+            (originalSource is not null && FindAncestor<TextBox>(originalSource) is not null))
+        {
+            return false;
+        }
+
+        if (modifiers == ModifierKeys.None && key == Key.Space)
+        {
+            if (originalSource is not null &&
+                FindAncestor<System.Windows.Controls.Primitives.ButtonBase>(originalSource) is not null)
+            {
+                return false;
+            }
+
+            if (!ViewModel.CanEditSelectedProfile)
+            {
+                return false;
+            }
+
+            var selectedMods = GetSelectedModsInProfileOrder();
+            if (selectedMods.Count == 0)
+            {
+                return false;
+            }
+
+            if (isRepeat)
+            {
+                return true;
+            }
+
+            var shouldEnable = selectedMods.Any(mod => !mod.IsEnabled);
+            ViewModel.SetSelectedModsEnabled(selectedMods, shouldEnable);
+            return true;
+        }
+
+        if (modifiers == ModifierKeys.None && key == Key.Delete)
+        {
+            if (!ViewModel.CanEditSelectedProfile)
+            {
+                return false;
+            }
+
+            var selectedMods = GetSelectedModsInProfileOrder();
+            if (selectedMods.Count == 0)
+            {
+                return false;
+            }
+
+            ViewModel.RemoveMods(selectedMods);
+            return true;
+        }
+
+        if (modifiers == ModifierKeys.Alt && key is Key.Up or Key.Down)
+        {
+            if (!ViewModel.CanEditSelectedProfile)
+            {
+                return false;
+            }
+
+            var selectedMods = GetSelectedModsInProfileOrder();
+            if (selectedMods.Count == 0)
+            {
+                return false;
+            }
+
+            var direction = key == Key.Up ? -1 : 1;
+            if (ViewModel.MoveModsByStep(selectedMods, direction))
+            {
+                var focusTarget = direction < 0 ? selectedMods[0] : selectedMods[^1];
+                RestoreSelection(selectedMods, scrollIntoView: true, scrollTarget: focusTarget);
+                ModsList.UpdateLayout();
+                if (ModsList.ItemContainerGenerator.ContainerFromItem(focusTarget) is ListViewItem container)
+                {
+                    container.Focus();
+                }
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
     private void ModsList_OnMouseMove(object sender, MouseEventArgs e)
     {
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            _pendingGroupHeaderMod = null;
+            return;
+        }
+
         var currentPosition = e.GetPosition(ModsList);
         if (ViewModel?.CanEditSelectedProfile != true ||
-            e.LeftButton != MouseButtonState.Pressed ||
-            _draggedMod is null ||
+            (_draggedMod is null && _pendingGroupHeaderMod is null) ||
             (Math.Abs(currentPosition.X - _dragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
              Math.Abs(currentPosition.Y - _dragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance))
         {
             return;
         }
 
+        if (_pendingGroupHeaderMod is { } headerMod)
+        {
+            _pendingGroupHeaderMod = null;
+            try
+            {
+                _dragInProgress = true;
+                DragDrop.DoDragDrop(
+                    ModsList,
+                    new GroupDragPayload(headerMod.GroupName),
+                    DragDropEffects.Move);
+            }
+            finally
+            {
+                _dragInProgress = false;
+                _pendingGroupHeaderMod = null;
+                _draggedMod = null;
+                ClearDropHighlight();
+            }
+
+            return;
+        }
+
         var draggedMods = ModsList.SelectedItems.Contains(_draggedMod)
             ? GetSelectedModsInProfileOrder()
-            : [_draggedMod];
+            : [_draggedMod!];
         if (draggedMods.Count == 0)
         {
             return;
@@ -395,20 +629,37 @@ public partial class ModPanelView : UserControl
             ClearDropHighlight();
             e.Effects = DragDropEffects.Copy;
             e.Handled = true;
-            AutoScroll(e.GetPosition(ModsList));
+            AutoScroll(e);
             return;
         }
 
-        if (!e.Data.GetDataPresent(typeof(ModDragPayload)))
+        var isModDrag = e.Data.GetDataPresent(typeof(ModDragPayload));
+        var isGroupDrag = !isModDrag && e.Data.GetDataPresent(typeof(GroupDragPayload));
+        if (!isModDrag && !isGroupDrag)
         {
             e.Effects = DragDropEffects.None;
             return;
         }
 
         e.Handled = true;
-        AutoScroll(e.GetPosition(ModsList));
+        AutoScroll(e);
 
-        if (!TryGetModDropTarget(e, out var target, out var groupHeader, out var dropAfter))
+        ListViewItem? target;
+        Border? groupHeader;
+        bool dropAfter;
+        var dropHeaderTop = false;
+        bool dropAtListEnd;
+        var valid = isModDrag
+            ? TryGetModDropTarget(e, out target, out groupHeader, out dropAfter, out dropAtListEnd)
+            : TryGetGroupDropTarget(
+                e,
+                (GroupDragPayload)e.Data.GetData(typeof(GroupDragPayload))!,
+                out target,
+                out groupHeader,
+                out dropAfter,
+                out dropHeaderTop,
+                out dropAtListEnd);
+        if (!valid)
         {
             ClearDropHighlight();
             e.Effects = DragDropEffects.None;
@@ -416,7 +667,11 @@ public partial class ModPanelView : UserControl
         }
 
         e.Effects = DragDropEffects.Move;
-        if (target == _dropTargetItem && groupHeader == _dropTargetGroupHeader && dropAfter == _dropAfter)
+        if (target == _dropTargetItem &&
+            groupHeader == _dropTargetGroupHeader &&
+            dropAfter == _dropAfter &&
+            dropHeaderTop == _dropHeaderTop &&
+            dropAtListEnd == _dropAtListEnd)
         {
             return;
         }
@@ -425,16 +680,40 @@ public partial class ModPanelView : UserControl
         _dropTargetItem = target;
         _dropTargetGroupHeader = groupHeader;
         _dropAfter = dropAfter;
-        SetDropHighlight(_dropTargetItem, _dropTargetGroupHeader, dropAfter);
+        _dropHeaderTop = dropHeaderTop;
+        _dropAtListEnd = dropAtListEnd;
+        SetDropHighlight(_dropTargetItem, _dropTargetGroupHeader, dropAfter, dropHeaderTop, dropAtListEnd);
     }
 
-    private bool TryGetModDropTarget(DragEventArgs e, out ListViewItem? target, out Border? groupHeader, out bool dropAfter)
+    private bool TryGetModDropTarget(
+        DragEventArgs e,
+        out ListViewItem? target,
+        out Border? groupHeader,
+        out bool dropAfter,
+        out bool dropAtListEnd)
     {
-        target = e.OriginalSource is DependencyObject source ? FindAncestor<ListViewItem>(source) : null;
+        target = null;
         groupHeader = null;
         dropAfter = false;
+        dropAtListEnd = false;
+        if (e.OriginalSource is DependencyObject source)
+        {
+            if (IsNonDropChrome(source))
+            {
+                return false;
+            }
+
+            target = FindAncestor<ListViewItem>(source);
+        }
+
         if (target is null)
         {
+            if (!CanDropAtListEnd(e))
+            {
+                return false;
+            }
+
+            dropAtListEnd = true;
             return true;
         }
 
@@ -458,7 +737,137 @@ public partial class ModPanelView : UserControl
             }
         }
 
-        return !dropAfter || target.DataContext is ModEntry { ViewGroupKey.IsGroup: true } || !IsBeforeModGroupHeader(target);
+        return true;
+    }
+
+    private bool TryGetGroupDropTarget(
+        DragEventArgs e,
+        GroupDragPayload payload,
+        out ListViewItem? target,
+        out Border? groupHeader,
+        out bool dropAfter,
+        out bool dropHeaderTop,
+        out bool dropAtListEnd)
+    {
+        target = null;
+        groupHeader = null;
+        dropAfter = false;
+        dropHeaderTop = false;
+        dropAtListEnd = false;
+        if (e.OriginalSource is DependencyObject source)
+        {
+            if (IsNonDropChrome(source))
+            {
+                return false;
+            }
+
+            target = FindAncestor<ListViewItem>(source);
+        }
+
+        if (target is null)
+        {
+            if (!CanDropAtListEnd(e))
+            {
+                return false;
+            }
+
+            dropAtListEnd = true;
+            return true;
+        }
+
+        if (target.DataContext is not ModEntry targetMod ||
+            targetMod.GroupName.Equals(payload.GroupName, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (!targetMod.ViewGroupKey.IsGroup)
+        {
+            var body = target.Template.FindName("ModBody", target) as FrameworkElement ?? target;
+            dropAfter = e.GetPosition(body).Y > body.ActualHeight / 2;
+            return true;
+        }
+
+        if (targetMod.ShowsGroupHeader &&
+            target.Template.FindName("ModGroupHeader", target) is Border header)
+        {
+            var headerY = e.GetPosition(header).Y;
+            if (targetMod.IsGroupCollapsed)
+            {
+                target = null;
+                groupHeader = header;
+                dropAfter = headerY > header.ActualHeight / 2;
+                dropHeaderTop = !dropAfter;
+                return true;
+            }
+
+            if (headerY <= header.ActualHeight)
+            {
+                target = null;
+                groupHeader = header;
+                dropAfter = false;
+                dropHeaderTop = true;
+                return true;
+            }
+        }
+
+        if (IsLastVisibleModInGroup(target))
+        {
+            var body = target.Template.FindName("ModBody", target) as FrameworkElement ?? target;
+            if (e.GetPosition(body).Y > body.ActualHeight / 2)
+            {
+                dropAfter = true;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsLastVisibleModInGroup(ListViewItem item)
+    {
+        if (item.DataContext is not ModEntry { ViewGroupKey.IsGroup: true } mod)
+        {
+            return false;
+        }
+
+        var index = ModsList.ItemContainerGenerator.IndexFromContainer(item);
+        return index >= 0 && (index + 1 >= ModsList.Items.Count ||
+                              ModsList.Items[index + 1] is not ModEntry next ||
+                              next.ViewGroupKey != mod.ViewGroupKey);
+    }
+
+    private bool CanDropAtListEnd(DragEventArgs e)
+    {
+        if (ModsList.Items.Count == 0)
+        {
+            return false;
+        }
+
+        var cursorY = e.GetPosition(ModsList).Y;
+        if (cursorY < 0 || cursorY > ModsList.ActualHeight)
+        {
+            return false;
+        }
+
+        for (var index = ModsList.Items.Count - 1; index >= 0; index--)
+        {
+            if (ModsList.ItemContainerGenerator.ContainerFromIndex(index) is FrameworkElement lastContainer &&
+                lastContainer.ActualHeight > 0)
+            {
+                var bottom = lastContainer.TranslatePoint(new Point(0, lastContainer.ActualHeight), ModsList).Y;
+                return cursorY >= bottom - 2;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsNonDropChrome(DependencyObject source)
+    {
+        return FindAncestor<GridViewColumnHeader>(source) is not null ||
+               FindAncestor<GridViewHeaderRowPresenter>(source) is not null ||
+               FindAncestor<System.Windows.Controls.Primitives.ScrollBar>(source) is not null;
     }
 
     private bool IsBeforeModGroupHeader(ListViewItem item)
@@ -484,7 +893,7 @@ public partial class ModPanelView : UserControl
         if (e.Data.GetDataPresent(typeof(ModDragPayload)))
         {
             e.Handled = true;
-            if (!TryGetModDropTarget(e, out var targetItem, out var groupHeader, out var dropAfter))
+            if (!TryGetModDropTarget(e, out var targetItem, out var groupHeader, out var dropAfter, out var dropAtListEnd))
             {
                 ClearDropHighlight();
                 e.Effects = DragDropEffects.None;
@@ -519,7 +928,7 @@ public partial class ModPanelView : UserControl
                             preserveGroups: false);
                     }
                 }
-                else if (groupHeaderMod is null)
+                else if (dropAtListEnd)
                 {
                     ViewModel.MoveModsToInsertionIndex(
                         payload.Mods,
@@ -534,6 +943,64 @@ public partial class ModPanelView : UserControl
             {
                 ClearDropHighlight();
             }
+            return;
+        }
+
+        if (e.Data.GetDataPresent(typeof(GroupDragPayload)))
+        {
+            e.Handled = true;
+            var payload = (GroupDragPayload)e.Data.GetData(typeof(GroupDragPayload))!;
+            if (!TryGetGroupDropTarget(e, payload, out var targetItem, out var groupHeader, out var dropAfter, out _, out var dropAtListEnd))
+            {
+                ClearDropHighlight();
+                e.Effects = DragDropEffects.None;
+                return;
+            }
+
+            var mods = ViewModel.SelectedProfile?.Mods;
+            var draggedGroupMods = ViewModel.GetModGroupMods(payload.GroupName);
+            var groupHeaderMod = groupHeader?.DataContext as ModEntry;
+            var target = targetItem?.DataContext as ModEntry;
+            if (groupHeaderMod is not null)
+            {
+                target = dropAfter
+                    ? mods?.LastOrDefault(mod => mod.ViewGroupKey == groupHeaderMod.ViewGroupKey)
+                    : mods?.FirstOrDefault(mod => mod.ViewGroupKey == groupHeaderMod.ViewGroupKey);
+            }
+            else if (dropAfter && target?.ViewGroupKey is { IsGroup: true } groupKey)
+            {
+                target = mods?.LastOrDefault(mod => mod.ViewGroupKey == groupKey) ?? target;
+            }
+
+            try
+            {
+                if (draggedGroupMods.Count > 0)
+                {
+                    if (target is not null)
+                    {
+                        var targetIndex = mods?.IndexOf(target) ?? -1;
+                        if (targetIndex >= 0)
+                        {
+                            ViewModel.MoveModsToInsertionIndex(
+                                draggedGroupMods,
+                                targetIndex + (dropAfter ? 1 : 0),
+                                preserveGroups: true);
+                        }
+                    }
+                    else if (dropAtListEnd)
+                    {
+                        ViewModel.MoveModsToInsertionIndex(
+                            draggedGroupMods,
+                            mods?.Count ?? 0,
+                            preserveGroups: true);
+                    }
+                }
+            }
+            finally
+            {
+                ClearDropHighlight();
+            }
+
             return;
         }
 
@@ -553,25 +1020,45 @@ public partial class ModPanelView : UserControl
         }
         else if (_dropTargetItem is not null && FindVisualChild<Border>(_dropTargetItem, "RowChrome") is { } chrome)
         {
-            chrome.BorderBrush = Brushes.Transparent;
-            chrome.BorderThickness = new Thickness(1);
+            chrome.ClearValue(Border.BorderBrushProperty);
+            chrome.ClearValue(Border.BorderThicknessProperty);
         }
 
         if (_dropTargetGroupHeader is not null)
         {
-            _dropTargetGroupHeader.BorderBrush = (Brush)FindResource("StrokeBrush");
-            _dropTargetGroupHeader.BorderThickness = new Thickness(0, 1, 0, 1);
+            _dropTargetGroupHeader.ClearValue(Border.BorderBrushProperty);
+            _dropTargetGroupHeader.ClearValue(Border.BorderThicknessProperty);
         }
+
+        ListEndDropLine.Visibility = Visibility.Collapsed;
+        ListEndDropLine.ClearValue(Border.BackgroundProperty);
+        ListEndDropLine.ClearValue(FrameworkElement.MarginProperty);
 
         _dropTargetItem = null;
         _dropTargetGroupHeader = null;
         _dropAfter = false;
+        _dropHeaderTop = false;
+        _dropAtListEnd = false;
     }
 
     private List<ModEntry> GetSelectedModsInProfileOrder()
     {
         var selected = ModsList.SelectedItems.Cast<ModEntry>().ToHashSet();
-        return ViewModel?.SelectedProfile?.Mods.Where(selected.Contains).ToList() ?? [];
+        return ViewModel?.SelectedProfile?.Mods
+            .Where(mod => selected.Contains(mod) && mod.IsVisibleInModList && !mod.IsGroupCollapsed)
+            .ToList() ?? [];
+    }
+
+    private void ClearCollapsedSelections()
+    {
+        var collapsed = ModsList.SelectedItems
+            .OfType<ModEntry>()
+            .Where(mod => mod.IsGroupCollapsed || !mod.IsVisibleInModList)
+            .ToArray();
+        foreach (var mod in collapsed)
+        {
+            ModsList.SelectedItems.Remove(mod);
+        }
     }
 
     private void MoveSelectedMods(
@@ -602,17 +1089,33 @@ public partial class ModPanelView : UserControl
         contextMenu.IsOpen = false;
     }
 
-    private void RestoreSelection(IReadOnlyList<ModEntry> mods, bool scrollIntoView = true)
+    private void RestoreSelection(
+        IReadOnlyList<ModEntry> mods,
+        bool scrollIntoView = true,
+        ModEntry? scrollTarget = null)
     {
         ModsList.SelectedItems.Clear();
+        ModEntry? lastSelected = null;
         foreach (var mod in mods)
         {
+            if (!mod.IsVisibleInModList || mod.IsGroupCollapsed)
+            {
+                continue;
+            }
+
             ModsList.SelectedItems.Add(mod);
+            lastSelected = mod;
         }
 
-        if (scrollIntoView && mods.Count > 0)
+        if (scrollIntoView)
         {
-            ModsList.ScrollIntoView(mods[^1]);
+            var target = scrollTarget is { IsVisibleInModList: true, IsGroupCollapsed: false }
+                ? scrollTarget
+                : lastSelected;
+            if (target is not null)
+            {
+                ModsList.ScrollIntoView(target);
+            }
         }
     }
 
@@ -721,15 +1224,34 @@ public partial class ModPanelView : UserControl
         var canEdit = ViewModel?.CanEditSelectedProfile == true;
         var groupEnabled = ViewModel?.GetModGroupMods(groupName).Any(mod => mod.IsEnabled) == true;
         var groupNames = ViewModel?.GetModGroupNames() ?? [];
-        var canMoveUp = canEdit && groupNames.Count > 0 &&
-            !groupNames[0].Equals(groupName, StringComparison.OrdinalIgnoreCase);
-        var canMoveDown = canEdit && groupNames.Count > 0 &&
-            !groupNames[groupNames.Count - 1].Equals(groupName, StringComparison.OrdinalIgnoreCase);
+        var isFiltered = IsModListFiltered();
+        var canMoveUp = ViewModel?.CanMoveModGroupByOffset(groupName, -1) == true;
+        var canMoveDown = ViewModel?.CanMoveModGroupByOffset(groupName, 1) == true;
+        var canCollapseAll = !isFiltered && groupNames.Any(name => ViewModel?.IsModGroupCollapsed(name) != true);
+        var canExpandAll = !isFiltered && (ViewModel?.SelectedProfile?.CollapsedModGroups.Count ?? 0) > 0;
         var contextMenu = new ContextMenu();
         contextMenu.Items.Add(CreateLeftClickMenuItem(
             Strings.Mod_EditInNewWindow,
             ViewModel is not null,
             () => OpenModListWindow(contextMenu)));
+        contextMenu.Items.Add(new Separator());
+        contextMenu.Items.Add(CreateLeftClickMenuItem(
+            Strings.Mod_CollapseAllGroups,
+            canCollapseAll,
+            () =>
+            {
+                ViewModel?.SetAllModGroupsCollapsed(collapsed: true);
+                ClearCollapsedSelections();
+                contextMenu.IsOpen = false;
+            }));
+        contextMenu.Items.Add(CreateLeftClickMenuItem(
+            Strings.Mod_ExpandAllGroups,
+            canExpandAll,
+            () =>
+            {
+                ViewModel?.SetAllModGroupsCollapsed(collapsed: false);
+                contextMenu.IsOpen = false;
+            }));
         contextMenu.Items.Add(new Separator());
         contextMenu.Items.Add(CreateLeftClickMenuItem(
             Strings.Mod_RenameGroup,
@@ -917,13 +1439,40 @@ public partial class ModPanelView : UserControl
         return item;
     }
 
-    private void SetDropHighlight(ListViewItem? item, Border? groupHeader, bool after)
+    private void SetDropHighlight(
+        ListViewItem? item,
+        Border? groupHeader,
+        bool after,
+        bool headerTop,
+        bool dropAtListEnd)
     {
         var brush = new SolidColorBrush(Color.FromRgb(0xCC, 0xCC, 0x00));
+        if (dropAtListEnd)
+        {
+            var y = 0d;
+            for (var index = ModsList.Items.Count - 1; index >= 0; index--)
+            {
+                if (ModsList.ItemContainerGenerator.ContainerFromIndex(index) is FrameworkElement lastContainer &&
+                    lastContainer.ActualHeight > 0)
+                {
+                    var bottom = lastContainer.TranslatePoint(new Point(0, lastContainer.ActualHeight), ModsList).Y;
+                    y = Math.Clamp(bottom + 2, 0, Math.Max(0, ModsList.ActualHeight - ListEndDropLine.Height));
+                    break;
+                }
+            }
+
+            ListEndDropLine.Background = brush;
+            ListEndDropLine.Margin = new Thickness(0, y, 0, 0);
+            ListEndDropLine.Visibility = Visibility.Visible;
+            return;
+        }
+
         if (groupHeader is not null)
         {
             groupHeader.BorderBrush = brush;
-            groupHeader.BorderThickness = new Thickness(0, 1, 0, 2);
+            groupHeader.BorderThickness = headerTop
+                ? new Thickness(0, 2, 0, 1)
+                : new Thickness(0, 1, 0, 2);
             return;
         }
 
@@ -944,7 +1493,7 @@ public partial class ModPanelView : UserControl
         chrome.BorderThickness = after ? new Thickness(0, 0, 0, 2) : new Thickness(0, 2, 0, 0);
     }
 
-    private void AutoScroll(Point position)
+    private void AutoScroll(DragEventArgs e)
     {
         var scrollViewer = FindVisualChild<ScrollViewer>(ModsList);
         if (scrollViewer is null)
@@ -952,12 +1501,20 @@ public partial class ModPanelView : UserControl
             return;
         }
 
+        var viewport = scrollViewer.Template?.FindName("PART_ScrollContentPresenter", scrollViewer) as FrameworkElement
+                       ?? ModsList;
         const double edge = 32;
+        if (viewport.ActualHeight <= edge * 2)
+        {
+            return;
+        }
+
+        var position = e.GetPosition(viewport);
         if (position.Y < edge)
         {
             scrollViewer.ScrollToVerticalOffset(scrollViewer.VerticalOffset - 18);
         }
-        else if (position.Y > ModsList.ActualHeight - edge)
+        else if (position.Y > viewport.ActualHeight - edge)
         {
             scrollViewer.ScrollToVerticalOffset(scrollViewer.VerticalOffset + 18);
         }
@@ -989,6 +1546,28 @@ public partial class ModPanelView : UserControl
                FindAncestor<Grid>(source) is { Name: "ActionRail" };
     }
 
+    private static DependencyObject? GetParent(DependencyObject current)
+    {
+        return current is Visual or System.Windows.Media.Media3D.Visual3D
+            ? VisualTreeHelper.GetParent(current)
+            : LogicalTreeHelper.GetParent(current);
+    }
+
+    private static bool IsDescendantOf(DependencyObject? current, DependencyObject ancestor)
+    {
+        while (current is not null)
+        {
+            if (ReferenceEquals(current, ancestor))
+            {
+                return true;
+            }
+
+            current = GetParent(current);
+        }
+
+        return false;
+    }
+
     private static T? FindAncestor<T>(DependencyObject current) where T : DependencyObject
     {
         while (current is not null)
@@ -998,7 +1577,7 @@ public partial class ModPanelView : UserControl
                 return typed;
             }
 
-            current = VisualTreeHelper.GetParent(current);
+            current = GetParent(current)!;
         }
 
         return null;
@@ -1013,7 +1592,7 @@ public partial class ModPanelView : UserControl
                 return typed;
             }
 
-            current = VisualTreeHelper.GetParent(current);
+            current = GetParent(current)!;
         }
 
         return null;

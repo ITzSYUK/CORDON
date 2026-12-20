@@ -55,6 +55,7 @@ public sealed class FomodUiTests
                     ConflictExplorerAndModPanelApplyThemeStylesCorrectly();
                     await ModListScrollResetsWhenProfileChangesAsync();
                     await ModListDropsAtGroupBoundariesAsync();
+                    await ModListSelectionUngroupedDropAndGroupDragAsync();
                     ProfileCreationRendersAndNavigates("classic");
                     ProfileCreationRendersAndNavigates("pda");
                     ProfileCreationRendersAndNavigates("pda-new");
@@ -178,6 +179,328 @@ public sealed class FomodUiTests
         }
     }
 
+    private static async Task ModListSelectionUngroupedDropAndGroupDragAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "CordonModListUx", Guid.NewGuid().ToString("N"));
+        var model = MainViewModelTests.CreateViewModel(root);
+        try
+        {
+            await MainViewModelTests.WaitForSettingsLoadedAsync(model);
+            var modPayloadType = typeof(ModPanelView).GetNestedType("ModDragPayload", BindingFlags.NonPublic)!;
+            var groupPayloadType = typeof(ModPanelView).GetNestedType("GroupDragPayload", BindingFlags.NonPublic)!;
+            var dragEventConstructor = Assert.Single(typeof(DragEventArgs).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic));
+
+            foreach (var theme in new[] { "classic", "pda", "pda-new" })
+            {
+                PdaThemeSelector.UseNewTheme = theme == "pda-new";
+                var anomaly = new ModEntry { Name = "S.T.A.L.K.E.R. Anomaly", IsEnabled = true };
+                var oldWorldAddon = new ModEntry { Name = "Old World Addon 1.5.2", IsEnabled = true };
+                var mainMcm = new ModEntry { Name = "Old World MCM", GroupName = "MAIN", IsEnabled = true };
+                var mcmWrapper = new ModEntry { Name = "MCM Key Wrapper", GroupName = "MAIN", IsEnabled = true };
+                var add1 = new ModEntry { Name = "Addition 1", GroupName = "ADDITIONS", IsEnabled = true };
+                var add2 = new ModEntry { Name = "Addition 2", GroupName = "ADDITIONS", IsEnabled = false };
+                var profile = new ModProfile
+                {
+                    Name = $"UX {theme}",
+                    Mods = new([anomaly, oldWorldAddon, mainMcm, mcmWrapper, add1, add2])
+                };
+                model.AddCreatedProfile(profile);
+                model.ModSearchText = string.Empty;
+
+                var panel = new ModPanelView { DataContext = model, UsePdaTheme = theme != "classic" };
+                Layout(panel, 800, 600);
+                var list = Assert.IsType<ListView>(panel.FindName("ModsList"));
+                var listEndLine = Assert.IsType<Border>(panel.FindName("ListEndDropLine"));
+
+                // 1. Selecting first mod of a group never puts ModGroupHeader inside RowChrome.
+                list.SelectedItem = mainMcm;
+                panel.UpdateLayout();
+                var mainFirstRow = Assert.IsType<ListViewItem>(list.ItemContainerGenerator.ContainerFromItem(mainMcm));
+                var mainHeader = Assert.IsType<Border>(mainFirstRow.Template.FindName("ModGroupHeader", mainFirstRow));
+                var mainChrome = Assert.IsType<Border>(mainFirstRow.Template.FindName("RowChrome", mainFirstRow));
+                Assert.DoesNotContain(mainHeader, Descendants<Border>(mainChrome));
+                Assert.Equal(Visibility.Visible, mainHeader.Visibility);
+
+                // Group counter badge reflects enabled/total and live-updates.
+                var addHeader = Assert.Single(
+                    Descendants<Border>(list),
+                    border => border.Name == "ModGroupHeader" && border.Visibility == Visibility.Visible &&
+                              border.DataContext is ModEntry { GroupName: "ADDITIONS" });
+                var addBadge = Assert.Single(Descendants<TextBlock>(addHeader), tb => tb.Name == "GroupCountBadge");
+                Assert.Equal("1/2", addBadge.Text);
+                add2.IsEnabled = true;
+                Assert.Equal("2/2", addBadge.Text);
+
+                // Radiation icon checkbox stays perfectly circular (equal rendered pixel width & height).
+                var radiationCheckBox = Assert.Single(Descendants<CheckBox>(mainFirstRow));
+                var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(22, 22, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                rtb.Render(radiationCheckBox);
+                var pixels = new byte[22 * 22 * 4];
+                rtb.CopyPixels(pixels, 22 * 4, 0);
+                int minX = 22, maxX = -1, minY = 22, maxY = -1;
+                for (var py = 0; py < 22; py++)
+                {
+                    for (var px = 0; px < 22; px++)
+                    {
+                        if (pixels[(py * 22 + px) * 4 + 3] > 32)
+                        {
+                            if (px < minX) minX = px;
+                            if (px > maxX) maxX = px;
+                            if (py < minY) minY = py;
+                            if (py > maxY) maxY = py;
+                        }
+                    }
+                }
+
+                Assert.Equal(maxX - minX + 1, maxY - minY + 1);
+
+                DragDropEffects RaiseDragEvent(DataObject data, FrameworkElement element, RoutedEvent routedEvent, double heightFraction, bool expectHandled = true)
+                {
+                    var point = new Point(element.ActualWidth / 2, element.ActualHeight * heightFraction);
+                    var args = (DragEventArgs)dragEventConstructor.Invoke([data, DragDropKeyStates.LeftMouseButton, DragDropEffects.Move, element, point]);
+                    args.RoutedEvent = routedEvent;
+                    element.RaiseEvent(args);
+                    if (expectHandled)
+                    {
+                        Assert.True(args.Handled);
+                    }
+                    return args.Effects;
+                }
+
+                // 2. Dropping MCM Key Wrapper under ungrouped Old World Addon 1.5.2 (before MAIN header) succeeds.
+                var modData = new DataObject(modPayloadType, Activator.CreateInstance(modPayloadType, (object)new[] { mcmWrapper })!);
+                var addonRow = Assert.IsType<ListViewItem>(list.ItemContainerGenerator.ContainerFromItem(oldWorldAddon));
+                var addonBody = Assert.IsType<Grid>(addonRow.Template.FindName("ModBody", addonRow));
+                var addonDropLine = Assert.IsType<Border>(addonRow.Template.FindName("GroupEndDropLine", addonRow));
+                Assert.Equal(DragDropEffects.Move, RaiseDragEvent(modData, addonBody, DragDrop.DragOverEvent, 0.75));
+                Assert.NotNull(addonDropLine.Background);
+                Assert.Equal(DragDropEffects.Move, RaiseDragEvent(modData, addonBody, DragDrop.DropEvent, 0.75));
+                Assert.Null(addonDropLine.Background);
+                Assert.Equal(new[] { anomaly, oldWorldAddon, mcmWrapper, mainMcm, add1, add2 }, profile.Mods);
+                Assert.Equal(string.Empty, mcmWrapper.GroupName);
+
+                // 3. ClearDropHighlight uses ClearValue so selection trigger border still works on RowChrome.
+                var anomalyRow = Assert.IsType<ListViewItem>(list.ItemContainerGenerator.ContainerFromItem(anomaly));
+                var anomalyChrome = Assert.IsType<Border>(anomalyRow.Template.FindName("RowChrome", anomalyRow));
+                var anomalyBody = Assert.IsType<Grid>(anomalyRow.Template.FindName("ModBody", anomalyRow));
+                Assert.Equal(DragDropEffects.Move, RaiseDragEvent(modData, anomalyBody, DragDrop.DragOverEvent, 0.25));
+                RaiseDragEvent(modData, list, DragDrop.DragLeaveEvent, 0.5, expectHandled: false);
+                Assert.Equal(DependencyProperty.UnsetValue, anomalyChrome.ReadLocalValue(Border.BorderBrushProperty));
+                Assert.Equal(DependencyProperty.UnsetValue, anomalyChrome.ReadLocalValue(Border.BorderThicknessProperty));
+
+                // 4. Column header and top non-item area reject drop instead of moving mod to end.
+                var columnHeader = Descendants<GridViewColumnHeader>(list).First(h => h.ActualHeight > 0);
+                Assert.Equal(DragDropEffects.None, RaiseDragEvent(modData, columnHeader, DragDrop.DragOverEvent, 0.5));
+                Assert.Equal(DragDropEffects.None, RaiseDragEvent(modData, columnHeader, DragDrop.DropEvent, 0.5));
+                Assert.Equal(DragDropEffects.None, RaiseDragEvent(modData, list, DragDrop.DragOverEvent, 0.01));
+                Assert.Equal(DragDropEffects.None, RaiseDragEvent(modData, list, DragDrop.DropEvent, 0.01));
+                Assert.Equal(new[] { anomaly, oldWorldAddon, mcmWrapper, mainMcm, add1, add2 }, profile.Mods);
+
+                // 5. Empty space at bottom of list shows ListEndDropLine and appends ungrouped.
+                Assert.Equal(DragDropEffects.Move, RaiseDragEvent(modData, list, DragDrop.DragOverEvent, 0.95));
+                Assert.Equal(Visibility.Visible, listEndLine.Visibility);
+                Assert.Equal(DragDropEffects.Move, RaiseDragEvent(modData, list, DragDrop.DropEvent, 0.95));
+                Assert.Equal(Visibility.Collapsed, listEndLine.Visibility);
+                Assert.Equal(new[] { anomaly, oldWorldAddon, mainMcm, add1, add2, mcmWrapper }, profile.Mods);
+                Assert.Equal(string.Empty, mcmWrapper.GroupName);
+
+                // 6. Dragging a whole group by header moves the group cleanly without splitting other groups.
+                var groupPayload = Activator.CreateInstance(groupPayloadType, "ADDITIONS")!;
+                var groupData = new DataObject(groupPayloadType, groupPayload);
+                var oldWorldRow = Assert.IsType<ListViewItem>(list.ItemContainerGenerator.ContainerFromItem(oldWorldAddon));
+                var oldWorldBody = Assert.IsType<Grid>(oldWorldRow.Template.FindName("ModBody", oldWorldRow));
+                Assert.Equal(DragDropEffects.Move, RaiseDragEvent(groupData, oldWorldBody, DragDrop.DragOverEvent, 0.25));
+                Assert.Equal(DragDropEffects.Move, RaiseDragEvent(groupData, oldWorldBody, DragDrop.DropEvent, 0.25));
+                Assert.Equal(new[] { anomaly, add1, add2, oldWorldAddon, mainMcm, mcmWrapper }, profile.Mods);
+                Assert.Equal("ADDITIONS", add1.GroupName);
+                Assert.Equal("ADDITIONS", add2.GroupName);
+
+                // Dropping a group onto the middle of an expanded group (first mod body of 2-mod ADDITIONS) is blocked.
+                var mainGroupPayload = Activator.CreateInstance(groupPayloadType, "MAIN")!;
+                var mainGroupData = new DataObject(groupPayloadType, mainGroupPayload);
+                panel.UpdateLayout();
+                var add1Row = Assert.IsType<ListViewItem>(list.ItemContainerGenerator.ContainerFromItem(add1));
+                var add1Body = Assert.IsType<Grid>(add1Row.Template.FindName("ModBody", add1Row));
+                Assert.Equal(DragDropEffects.None, RaiseDragEvent(mainGroupData, add1Body, DragDrop.DragOverEvent, 0.75));
+
+                // Dropping a group onto a collapsed group's bottom half places it right after the collapsed group.
+                model.SetModGroupCollapsed("ADDITIONS", collapsed: true);
+                panel.UpdateLayout();
+                var collapsedAddHeader = Assert.Single(
+                    Descendants<Border>(list),
+                    border => border.Name == "ModGroupHeader" && border.Visibility == Visibility.Visible &&
+                              border.DataContext is ModEntry { GroupName: "ADDITIONS" });
+                var collapsedAddRow = Assert.IsType<ListViewItem>(list.ItemContainerGenerator.ContainerFromItem(add1));
+                var collapsedAddChrome = Assert.IsType<Border>(collapsedAddRow.Template.FindName("RowChrome", collapsedAddRow));
+                Assert.Equal(Visibility.Collapsed, collapsedAddChrome.Visibility);
+                Assert.False(collapsedAddRow.Focusable);
+                Assert.Equal(DragDropEffects.Move, RaiseDragEvent(mainGroupData, collapsedAddHeader, DragDrop.DragOverEvent, 0.75));
+                Assert.Equal(DragDropEffects.Move, RaiseDragEvent(mainGroupData, collapsedAddHeader, DragDrop.DropEvent, 0.75));
+                Assert.Equal(new[] { anomaly, add1, add2, mainMcm, oldWorldAddon, mcmWrapper }, profile.Mods);
+                Assert.Equal("MAIN", mainMcm.GroupName);
+
+                // Dragging a collapsed 2-mod group never leaves SelectedMod on a hidden or collapsed mod.
+                var collapsedGroupData = new DataObject(groupPayloadType, Activator.CreateInstance(groupPayloadType, "ADDITIONS")!);
+                var mcmEndRow = Assert.IsType<ListViewItem>(list.ItemContainerGenerator.ContainerFromItem(mcmWrapper));
+                var mcmEndBody = Assert.IsType<Grid>(mcmEndRow.Template.FindName("ModBody", mcmEndRow));
+                Assert.Equal(DragDropEffects.Move, RaiseDragEvent(collapsedGroupData, mcmEndBody, DragDrop.DropEvent, 0.75));
+                Assert.True(model.SelectedMod is null || (model.SelectedMod.IsVisibleInModList && !model.SelectedMod.IsGroupCollapsed));
+                // Move ADDITIONS back after anomaly for the remaining assertions.
+                var anomalyDropRow = Assert.IsType<ListViewItem>(list.ItemContainerGenerator.ContainerFromItem(anomaly));
+                var anomalyDropBody = Assert.IsType<Grid>(anomalyDropRow.Template.FindName("ModBody", anomalyDropRow));
+                Assert.Equal(DragDropEffects.Move, RaiseDragEvent(collapsedGroupData, anomalyDropBody, DragDrop.DropEvent, 0.75));
+                Assert.Equal(new[] { anomaly, add1, add2, mainMcm, oldWorldAddon, mcmWrapper }, profile.Mods);
+
+                // Collapsed group header mod cannot be deleted, toggled, or stepped via keyboard shortcuts.
+                list.SelectedItems.Clear();
+                list.SelectedItems.Add(add1);
+                Assert.False(panel.HandleModListKeyDown(System.Windows.Input.Key.Space, System.Windows.Input.ModifierKeys.None, list));
+                Assert.False(panel.HandleModListKeyDown(System.Windows.Input.Key.Delete, System.Windows.Input.ModifierKeys.None, list));
+                Assert.False(panel.HandleModListKeyDown(System.Windows.Input.Key.Down, System.Windows.Input.ModifierKeys.Alt, list));
+                Assert.Contains(add1, profile.Mods);
+                Assert.True(add1.IsEnabled);
+
+                // Double-clicking a group header does not open Conflict Explorer.
+                var conflictRequests = 0;
+                void OnConflictRequest(object? _, ModEntry? __) => conflictRequests++;
+                model.ConflictExplorerRequested += OnConflictRequest;
+                try
+                {
+                    var doubleClickArgs = new System.Windows.Input.MouseButtonEventArgs(
+                        System.Windows.Input.Mouse.PrimaryDevice,
+                        0,
+                        System.Windows.Input.MouseButton.Left)
+                    {
+                        RoutedEvent = Control.MouseDoubleClickEvent
+                    };
+                    collapsedAddHeader.RaiseEvent(doubleClickArgs);
+                    Assert.Equal(0, conflictRequests);
+                }
+                finally
+                {
+                    model.ConflictExplorerRequested -= OnConflictRequest;
+                }
+
+                // Long group name keeps GroupCountBadge visible inside ModGroupHeader bounds.
+                var longGroupName = new string('G', 140);
+                Assert.True(model.RenameModGroup("ADDITIONS", longGroupName));
+                panel.UpdateLayout();
+                var longHeader = Assert.Single(
+                    Descendants<Border>(list),
+                    border => border.Name == "ModGroupHeader" && border.Visibility == Visibility.Visible &&
+                              border.DataContext is ModEntry { GroupName: var g } && g == longGroupName);
+                var longBadge = Assert.Single(Descendants<TextBlock>(longHeader), tb => tb.Name == "GroupCountBadge");
+                var badgeRight = longBadge.TranslatePoint(new Point(longBadge.ActualWidth, 0), longHeader).X;
+                Assert.True(longBadge.ActualWidth > 0);
+                Assert.True(badgeRight <= longHeader.ActualWidth + 0.5);
+                Assert.True(model.RenameModGroup(longGroupName, "ADDITIONS"));
+                panel.UpdateLayout();
+
+                // 7. Keyboard shortcuts: Ctrl+F, Space, Alt+Up/Down, Delete.
+                var searchBox = Assert.IsType<TextBox>(panel.FindName("ModSearchBox"));
+                model.ModSearchText = "Old";
+                Assert.True(panel.HandlePanelKeyDown(System.Windows.Input.Key.F, System.Windows.Input.ModifierKeys.Control));
+                Assert.Equal("Old", searchBox.SelectedText);
+                model.ModSearchText = string.Empty;
+                panel.UpdateLayout();
+
+                list.SelectedItems.Clear();
+                list.SelectedItems.Add(oldWorldAddon);
+                list.SelectedItems.Add(mcmWrapper);
+                Assert.True(oldWorldAddon.IsEnabled);
+                Assert.True(mcmWrapper.IsEnabled);
+                Assert.True(panel.HandleModListKeyDown(System.Windows.Input.Key.Space, System.Windows.Input.ModifierKeys.None, list));
+                Assert.False(oldWorldAddon.IsEnabled);
+                Assert.False(mcmWrapper.IsEnabled);
+                // Space key repeat is swallowed without flapping IsEnabled, and CheckBox keeps its own Space handling.
+                Assert.True(panel.HandleModListKeyDown(System.Windows.Input.Key.Space, System.Windows.Input.ModifierKeys.None, list, isRepeat: true));
+                Assert.False(oldWorldAddon.IsEnabled);
+                Assert.False(panel.HandleModListKeyDown(System.Windows.Input.Key.Space, System.Windows.Input.ModifierKeys.None, radiationCheckBox));
+                Assert.False(oldWorldAddon.IsEnabled);
+                Assert.True(panel.HandleModListKeyDown(System.Windows.Input.Key.Space, System.Windows.Input.ModifierKeys.None, list));
+                Assert.True(oldWorldAddon.IsEnabled);
+                Assert.True(mcmWrapper.IsEnabled);
+
+                Assert.True(panel.HandleModListKeyDown(System.Windows.Input.Key.Up, System.Windows.Input.ModifierKeys.Alt, list));
+                Assert.Equal(new[] { anomaly, add1, add2, oldWorldAddon, mcmWrapper, mainMcm }, profile.Mods);
+                Assert.Equal(2, list.SelectedItems.Count);
+                Assert.True(panel.HandleModListKeyDown(System.Windows.Input.Key.Down, System.Windows.Input.ModifierKeys.Alt, list));
+                Assert.Equal(new[] { anomaly, add1, add2, mainMcm, oldWorldAddon, mcmWrapper }, profile.Mods);
+
+                profile.IsRunning = true;
+                Assert.False(panel.HandleModListKeyDown(System.Windows.Input.Key.Delete, System.Windows.Input.ModifierKeys.None, list));
+                Assert.Equal(6, profile.Mods.Count);
+                Assert.True(panel.HandlePanelKeyDown(System.Windows.Input.Key.F, System.Windows.Input.ModifierKeys.Control));
+                profile.IsRunning = false;
+
+                list.SelectedItems.Clear();
+                list.SelectedItems.Add(mcmWrapper);
+                Assert.True(panel.HandleModListKeyDown(System.Windows.Input.Key.Delete, System.Windows.Input.ModifierKeys.None, list));
+                Assert.DoesNotContain(mcmWrapper, profile.Mods);
+
+                // 8. AutoScroll uses main PART_ScrollContentPresenter (not header presenter):
+                //    middle drag does not scroll; bottom/top viewport edges scroll down/up.
+                for (var index = 0; index < 30; index++)
+                {
+                    profile.Mods.Add(new ModEntry { Name = $"Scroll mod {index}", IsEnabled = true });
+                }
+
+                panel.UpdateLayout();
+                var scrollViewer = Descendants<ScrollViewer>(list).First();
+                var viewport = Assert.IsAssignableFrom<FrameworkElement>(
+                    scrollViewer.Template.FindName("PART_ScrollContentPresenter", scrollViewer));
+                Assert.True(viewport.ActualHeight > 100);
+                Assert.True(scrollViewer.ScrollableHeight > 0);
+                scrollViewer.ScrollToTop();
+                panel.UpdateLayout();
+
+                var scrollModData = new DataObject(modPayloadType, Activator.CreateInstance(modPayloadType, (object)new[] { profile.Mods[0] })!);
+                var middleArgs = (DragEventArgs)dragEventConstructor.Invoke([
+                    scrollModData,
+                    DragDropKeyStates.LeftMouseButton,
+                    DragDropEffects.Move,
+                    viewport,
+                    new Point(viewport.ActualWidth / 2, viewport.ActualHeight / 2)
+                ]);
+                middleArgs.RoutedEvent = DragDrop.DragOverEvent;
+                viewport.RaiseEvent(middleArgs);
+                panel.UpdateLayout();
+                Assert.Equal(0, scrollViewer.VerticalOffset);
+
+                var bottomArgs = (DragEventArgs)dragEventConstructor.Invoke([
+                    scrollModData,
+                    DragDropKeyStates.LeftMouseButton,
+                    DragDropEffects.Move,
+                    viewport,
+                    new Point(viewport.ActualWidth / 2, viewport.ActualHeight - 8)
+                ]);
+                bottomArgs.RoutedEvent = DragDrop.DragOverEvent;
+                viewport.RaiseEvent(bottomArgs);
+                panel.UpdateLayout();
+                var afterBottom = scrollViewer.VerticalOffset;
+                Assert.True(afterBottom > 0);
+
+                var topArgs = (DragEventArgs)dragEventConstructor.Invoke([
+                    scrollModData,
+                    DragDropKeyStates.LeftMouseButton,
+                    DragDropEffects.Move,
+                    viewport,
+                    new Point(viewport.ActualWidth / 2, 8)
+                ]);
+                topArgs.RoutedEvent = DragDrop.DragOverEvent;
+                viewport.RaiseEvent(topArgs);
+                panel.UpdateLayout();
+                Assert.True(scrollViewer.VerticalOffset < afterBottom);
+            }
+        }
+        finally
+        {
+            PdaThemeSelector.UseNewTheme = false;
+            await model.CleanupAsync();
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static void ScreenshotsViewsUseViewportLoading()
     {
         using var classicViewModel = new ScreenshotsViewModel(new ModProfile(), new ScreenshotClipboardService());
@@ -289,10 +612,11 @@ public sealed class FomodUiTests
 
         var surface = new Grid();
         NameScope.SetNameScope(surface, new NameScope());
-        var backdrop = new Grid
+        var backdrop = new Border
         {
             Name = "ClassicBackdropSource",
             Background = (Brush)resources["PanelBrush"],
+            CornerRadius = new CornerRadius(7.5),
             IsHitTestVisible = false
         };
         var bannerImage = new BitmapImage(new Uri("pack://application:,,,/CORDON;component/Resources/ClassicCheckpoint.png", UriKind.Absolute));
@@ -300,7 +624,7 @@ public sealed class FomodUiTests
         {
             Height = 285,
             VerticalAlignment = VerticalAlignment.Top,
-            CornerRadius = new CornerRadius(7, 7, 0, 0),
+            CornerRadius = new CornerRadius(7.5, 7.5, 0, 0),
             Background = new ImageBrush(bannerImage) { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Center },
             OpacityMask = new LinearGradientBrush(
                 new GradientStopCollection
@@ -313,7 +637,7 @@ public sealed class FomodUiTests
                 new Point(0, 0),
                 new Point(0, 1))
         };
-        backdrop.Children.Add(banner);
+        backdrop.Child = banner;
         surface.RegisterName("ClassicBackdropSource", backdrop);
         surface.Children.Add(backdrop);
 
@@ -376,7 +700,24 @@ public sealed class FomodUiTests
         Assert.Equal(5, Descendants<Button>(actionsCapsule).Count());
         var toggle = Assert.IsType<System.Windows.Controls.Primitives.ToggleButton>(header.FindName("ProfileActionsToggle"));
         var toggleChrome = Assert.IsType<Border>(toggle.Template.FindName("Chrome", toggle));
-        Assert.NotNull(toggleChrome.Background);
+        var toggleGlass = Assert.IsType<Grid>(toggle.Template.FindName("GlassSurface", toggle));
+        Assert.Same(Brushes.Transparent, toggleChrome.Background);
+        Assert.Same(Brushes.Transparent, toggleChrome.BorderBrush);
+        Assert.Equal(Visibility.Collapsed, toggleGlass.Visibility);
+        Assert.Equal("ClassicBackdropSource", GlassBackdropBehavior.GetSourceName(toggleGlass));
+
+        var rendered = new RenderTargetBitmap(1280, 720, 96, 96, PixelFormats.Pbgra32);
+        rendered.Render(root);
+        var windowColor = Assert.IsType<SolidColorBrush>(resources["WindowBackgroundBrush"]).Color;
+        var stride = rendered.PixelWidth * 4;
+        var pixels = new byte[stride * rendered.PixelHeight];
+        rendered.CopyPixels(pixels, stride, 0);
+        foreach (var (x, y) in new[] { (15, 15), (262, 15), (275, 15), (1264, 15), (275, 704), (1264, 704) })
+        {
+            var offset = (y * stride) + (x * 4);
+            Assert.Equal(windowColor, Color.FromRgb(pixels[offset + 2], pixels[offset + 1], pixels[offset]));
+        }
+
         Assert.NotNull(overview.FindName("DockedOverviewGlassBar"));
         Assert.NotNull(sidebar.FindName("ModCatalogButton"));
     }

@@ -8,6 +8,7 @@
             SnapsToDevicePixels="True">
         <Grid Cursor="Hand" Background="Transparent">
             <Border Background="{DynamicResource ClassicGlassSheenBrush}"
+                    CornerRadius="7.5,7.5,0,0"
                     Opacity="0.24"
                     IsHitTestVisible="False"/>
             <StackPanel Margin="12,10,12,9"
