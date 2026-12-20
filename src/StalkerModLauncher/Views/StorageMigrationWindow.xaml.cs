@@ -16,6 +16,10 @@ public partial class StorageMigrationWindow : Window
     {
         InitializeComponent();
         ContentView = view;
+        if (view.FindName("ProfilesOnlyButton") is System.Windows.Controls.Button transferButton)
+        {
+            transferButton.SetResourceReference(StyleProperty, "PrimaryButtonStyle");
+        }
         MigrationHost.Content = view;
         view.Completed += (_, accepted) => DialogResult = accepted;
         Closing += Window_OnClosing;

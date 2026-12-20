@@ -86,7 +86,7 @@
         </Style>
         <Style x:Key="ClassicModConflictsButtonStyle" TargetType="Button">
             <Setter Property="MinHeight" Value="32"/>
-            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Padding" Value="13,0"/>
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -96,12 +96,24 @@
                         <Border x:Name="Chrome"
                                 CornerRadius="7"
                                 BorderThickness="1"
-                                BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
-                                Background="{DynamicResource ClassicCardBackgroundBrush}"
                                 SnapsToDevicePixels="True">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#CC21261B" Offset="0"/>
+                                    <GradientStop Color="#E0171B14" Offset="0.55"/>
+                                    <GradientStop Color="#EB121510" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <Border.BorderBrush>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#52EFE6C8" Offset="0"/>
+                                    <GradientStop Color="#244A4E3A" Offset="0.30"/>
+                                    <GradientStop Color="#343F4433" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.BorderBrush>
                             <Grid Background="Transparent">
                                 <Border CornerRadius="6"
-                                        Opacity="0.45"
+                                        Opacity="0.55"
                                         IsHitTestVisible="False"
                                         Background="{DynamicResource ClassicGlassSheenBrush}"/>
                                 <ContentPresenter HorizontalAlignment="Center"
@@ -112,11 +124,27 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelHoverBrush}"/>
-                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ClassicHoverBorderBrush}"/>
+                                <Setter TargetName="Chrome" Property="Background">
+                                    <Setter.Value>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#D92B3124" Offset="0"/>
+                                            <GradientStop Color="#E61F241A" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter TargetName="Chrome" Property="BorderBrush">
+                                    <Setter.Value>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#72F0E6C8" Offset="0"/>
+                                            <GradientStop Color="#4461664D" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter Property="Foreground" Value="#FFF8E2"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelPressedBrush}"/>
+                                <Setter TargetName="Chrome" Property="Background" Value="#E610130E"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#4D5C604F"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.4"/>

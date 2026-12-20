@@ -31,7 +31,7 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="1" Orientation="Horizontal">
-                <Button Content="{x:Static res:Strings.Common_Cancel}" Click="CancelButton_OnClick" Margin="0,0,6,0"/>
+                <Button x:Name="CancelButton" Content="{x:Static res:Strings.Common_Cancel}" Click="CancelButton_OnClick" Margin="0,0,8,0"/>
                 <Button x:Name="ImportButton" Content="{x:Static res:Strings.Mo2_CreateProfile}" Command="{Binding ImportCommand}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding ImportBlockedReason}" Style="{DynamicResource PrimaryButtonStyle}"/>
             </StackPanel>
         </Grid>

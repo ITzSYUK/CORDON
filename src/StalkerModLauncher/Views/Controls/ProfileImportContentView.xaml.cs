@@ -17,10 +17,15 @@ public partial class ProfileImportContentView : UserControl
         {
             RootGrid.Margin = new Thickness(10, 5, 10, 10);
             ActionsPanel.Margin = new Thickness(0, 0, 0, 5);
+            CancelButton.Margin = new Thickness(0, 0, 6, 0);
             PreviewBorder.SetResourceReference(BackgroundProperty, "PdaInsetPanelBrush");
         }
         else
         {
+            CancelButton.MinWidth = 96;
+            CancelButton.MinHeight = 34;
+            ImportButton.MinWidth = 126;
+            ImportButton.MinHeight = 34;
             PreviewBorder.CornerRadius = new CornerRadius(8);
             PreviewBorder.SetResourceReference(BorderBrushProperty, "ClassicSurfaceBorderBrush");
         }

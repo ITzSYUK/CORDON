@@ -63,45 +63,8 @@
 
         <Style x:Key="HealthActionButtonStyle" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
             <Setter Property="MinHeight" Value="34"/>
-            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Padding" Value="13,5"/>
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Background" Value="{DynamicResource ClassicCardBackgroundBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource ClassicSurfaceBorderBrush}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Chrome"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="7"
-                                SnapsToDevicePixels="True">
-                            <Grid Background="Transparent">
-                                <Border CornerRadius="6"
-                                        Opacity="0.4"
-                                        IsHitTestVisible="False"
-                                        Background="{DynamicResource ClassicGlassSheenBrush}"/>
-                                <ContentPresenter HorizontalAlignment="Center"
-                                                  VerticalAlignment="Center"
-                                                  Margin="{TemplateBinding Padding}"
-                                                  RecognizesAccessKey="True"/>
-                            </Grid>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelHoverBrush}"/>
-                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ClassicHoverBorderBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelPressedBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
         </Style>
     </Window.Resources>
 
@@ -428,7 +391,8 @@
                         Command="{Binding CopyReportCommand}"
                         Style="{DynamicResource PrimaryButtonStyle}"
                         MinHeight="34"
-                        Padding="14,5"/>
+                        Padding="16,5"
+                        FontSize="12.5"/>
             </StackPanel>
         </Grid>
     </Grid>

@@ -214,10 +214,10 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button Content="{x:Static res:Strings.Common_Back}" Command="{Binding BackCommand}"
                             MinWidth="100" Padding="14,7" Margin="0,0,8,0"/>
-                    <Button Content="{x:Static res:Strings.Common_Next}" Command="{Binding NextCommand}"
+                    <Button x:Name="NextButton" Content="{x:Static res:Strings.Common_Next}" Command="{Binding NextCommand}"
                             MinWidth="120" Padding="14,7" IsDefault="True"
                             Visibility="{Binding CanGoNext, Converter={StaticResource FomodVisibility}}"/>
-                    <Button Content="{x:Static res:Strings.Fomod_Install}" Command="{Binding InstallCommand}"
+                    <Button x:Name="InstallButton" Content="{x:Static res:Strings.Fomod_Install}" Command="{Binding InstallCommand}"
                             MinWidth="120" Padding="14,7" IsDefault="True"
                             Visibility="{Binding ShowInstall, Converter={StaticResource FomodVisibility}}"/>
                 </StackPanel>

@@ -84,9 +84,11 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <Button Content="{x:Static res:Strings.Common_Cancel}" Click="CancelButton_OnClick" HorizontalAlignment="Left" IsCancel="True"/>
+            <Button Content="{x:Static res:Strings.Common_Cancel}" Click="CancelButton_OnClick" HorizontalAlignment="Left" IsCancel="True"
+                    MinWidth="96" MinHeight="36" Padding="14,6"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal">
-                <Button Content="{x:Static res:Strings.Common_Back}" Command="{Binding BackCommand}" Margin="0,0,8,0">
+                <Button Content="{x:Static res:Strings.Common_Back}" Command="{Binding BackCommand}" Margin="0,0,8,0"
+                        MinWidth="96" MinHeight="36" Padding="14,6">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
                             <Setter Property="Visibility" Value="Visible"/>
@@ -99,6 +101,7 @@
                     </Button.Style>
                 </Button>
                 <Button Content="{x:Static res:Strings.Mo2_Preview}" Command="{Binding NextCommand}" IsDefault="True"
+                        MinWidth="126" Height="36" MinHeight="36" Padding="18,0" FontSize="13"
                         ToolTipService.ShowOnDisabled="True">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
@@ -114,6 +117,7 @@
                     </Button.Style>
                 </Button>
                 <Button Content="{x:Static res:Strings.Mo2_CreateProfile}" Command="{Binding ImportCommand}" IsDefault="True"
+                        MinWidth="136" Height="36" MinHeight="36" Padding="18,0" FontSize="13"
                         ToolTipService.ShowOnDisabled="True">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
