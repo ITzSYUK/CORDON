@@ -1158,7 +1158,7 @@ public sealed partial class MainViewModel
 
     private bool TryGetStepMoveTarget(
         ModProfile profile,
-        IReadOnlyList<ModEntry> orderedSources,
+        ModEntry[] orderedSources,
         int direction,
         out int insertionIndex,
         out string targetGroupName)
@@ -1166,7 +1166,7 @@ public sealed partial class MainViewModel
         insertionIndex = -1;
         targetGroupName = string.Empty;
         if (direction is not (-1 or 1) ||
-            orderedSources.Count == 0 ||
+            orderedSources.Length == 0 ||
             orderedSources.Any(mod => mod.IsGroupCollapsed))
         {
             return false;
