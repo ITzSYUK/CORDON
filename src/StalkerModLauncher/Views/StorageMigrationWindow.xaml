@@ -8,5 +8,12 @@
         Foreground="{StaticResource TextBrush}"
         WindowStartupLocation="CenterScreen"
         SourceInitialized="Window_OnSourceInitialized">
-    <ContentControl x:Name="MigrationHost"/>
+    <Border Margin="14"
+            Background="{DynamicResource PanelBrush}"
+            BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="8"
+            ClipToBounds="True">
+        <ContentControl x:Name="MigrationHost"/>
+    </Border>
 </Window>

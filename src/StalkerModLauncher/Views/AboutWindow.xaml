@@ -4,7 +4,7 @@
         xmlns:controls="clr-namespace:StalkerModLauncher.Views.Controls"
         xmlns:res="clr-namespace:StalkerModLauncher.Resources"
         Title="{x:Static res:Strings.About_Title}"
-        Width="700"
+        Width="720"
         Height="680"
         MinWidth="540"
         MinHeight="480"
@@ -19,28 +19,43 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" Margin="0,0,0,8">
-            <StackPanel>
-                <TextBlock Text="CORDON"
-                           FontSize="22"
-                           FontWeight="Bold"
-                           Foreground="{StaticResource AccentBrush}"/>
-                <TextBlock Text="S.T.A.L.K.E.R. Mod Launcher"
-                           FontSize="15"
-                           Foreground="{StaticResource MutedTextBrush}"
-                           Margin="0,1,0,0"/>
+        <Border Grid.Row="0"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="14,12"
+                Margin="0,0,0,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0"
+                            VerticalAlignment="Center">
+                    <TextBlock Text="CORDON"
+                               FontSize="19"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource AccentBrush}"
+                               LineHeight="22"/>
+                    <TextBlock Text="S.T.A.L.K.E.R. Mod Launcher"
+                               FontSize="12"
+                               Foreground="{StaticResource MutedTextBrush}"/>
+                </StackPanel>
                 <TextBlock x:Name="VersionTextBlock"
-                           Margin="0,3,0,0"
+                           Grid.Column="1"
+                           VerticalAlignment="Center"
+                           FontSize="12"
                            Foreground="{StaticResource MutedTextBrush}"/>
-            </StackPanel>
-        </Grid>
+            </Grid>
+        </Border>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <controls:AboutContentView Margin="0,0,10,0"/>
+            <controls:AboutContentView UseCardLayout="True" Margin="0,0,8,0"/>
         </ScrollViewer>
 
         <CheckBox Grid.Row="2"
-                  Margin="0,16,0,0"
+                  Margin="2,14,0,0"
                   IsChecked="{Binding DontShowAgain, RelativeSource={RelativeSource AncestorType=Window}}"
                   Content="{x:Static res:Strings.About_DontShowAtStartup}"
                   FontSize="12"

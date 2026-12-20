@@ -35,40 +35,56 @@
                 <ColumnDefinition Width="*" MinWidth="520"/>
             </Grid.ColumnDefinitions>
 
-            <Grid Grid.Column="0">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
+            <Border Grid.Column="0"
+                    Background="{StaticResource PanelBrush}"
+                    BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    ClipToBounds="True">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
 
-                <controls:LauncherBrand Grid.Row="0"
-                                        Margin="0,0,0,10"
-                                        MouseDown="Title_MouseDown"/>
+                    <controls:LauncherBrand Grid.Row="0"
+                                            MouseDown="Title_MouseDown"/>
 
-                <controls:ProfileSidebarView Grid.Row="1"
-                                             ModCatalogRequested="ModCatalogButton_OnClick"
-                                             LauncherSettingsRequested="LauncherSettingsButton_OnClick"/>
-            </Grid>
+                    <controls:ProfileSidebarView Grid.Row="1"
+                                                 ShowOuterBorder="False"
+                                                 ModCatalogRequested="ModCatalogButton_OnClick"
+                                                 LauncherSettingsRequested="LauncherSettingsButton_OnClick"/>
+                </Grid>
+            </Border>
 
             <Border Grid.Column="2"
                     Background="{StaticResource PanelBrush}"
-                    BorderBrush="{StaticResource StrokeBrush}"
+                    BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
                     BorderThickness="1"
-                    CornerRadius="6">
+                    CornerRadius="8"
+                    ClipToBounds="True">
                 <Grid>
-                    <Border Height="230" VerticalAlignment="Top" CornerRadius="5,5,0,0" IsHitTestVisible="False">
-                        <Border.Background>
-                            <ImageBrush ImageSource="/CORDON;component/Resources/ClassicCheckpoint.png"
-                                        Stretch="UniformToFill" AlignmentY="Center"/>
-                        </Border.Background>
-                        <Border.OpacityMask>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                <GradientStop Color="#EFFFFFFF" Offset="0"/>
-                                <GradientStop Color="#BFFFFFFF" Offset="0.45"/>
-                                <GradientStop Color="#00FFFFFF" Offset="1"/>
-                            </LinearGradientBrush>
-                        </Border.OpacityMask>
-                    </Border>
+                    <Grid x:Name="ClassicBackdropSource"
+                          Background="{StaticResource PanelBrush}"
+                          IsHitTestVisible="False">
+                        <Border Height="285"
+                                VerticalAlignment="Top"
+                                CornerRadius="7,7,0,0"
+                                IsHitTestVisible="False">
+                            <Border.Background>
+                                <ImageBrush ImageSource="/CORDON;component/Resources/ClassicCheckpoint.png"
+                                            Stretch="UniformToFill" AlignmentY="Center"/>
+                            </Border.Background>
+                            <Border.OpacityMask>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#F5FFFFFF" Offset="0"/>
+                                    <GradientStop Color="#D9FFFFFF" Offset="0.52"/>
+                                    <GradientStop Color="#55FFFFFF" Offset="0.80"/>
+                                    <GradientStop Color="#00FFFFFF" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.OpacityMask>
+                        </Border>
+                    </Grid>
                     <Grid Margin="14">
                         <Grid.Style>
                             <Style TargetType="Grid">
@@ -82,30 +98,42 @@
                         </Grid.Style>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
                         <controls:ProfileHeaderView Grid.Row="0"
-                                                    Margin="0,0,0,10"
+                                                    Margin="0,2,0,16"
                                                     ProfileHealthRequested="ProfileHealthButton_OnClick"
                                                     ProfileSettingsRequested="EditProfileButton_OnClick"
                                                     ScreenshotsRequested="ScreenshotsButton_OnClick"
                                                     SavesRequested="SavesButton_OnClick"/>
 
-                        <controls:ClassicProfileOverviewBar Grid.Row="1"
-                                                            Margin="0,0,0,12"/>
+                        <Border Grid.Row="1"
+                                BorderBrush="{DynamicResource ClassicGlassCardRimBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                SnapsToDevicePixels="True">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
 
-                        <controls:ModPanelView Grid.Row="2"
-                                               ShowStandaloneToggle="False"
-                                               UseCompactHeader="True"/>
+                                <controls:ClassicProfileOverviewBar Grid.Row="0"/>
+
+                                <controls:ModPanelView Grid.Row="1"
+                                                       ShowStandaloneToggle="False"
+                                                       UseCompactHeader="True"
+                                                       UseDockedHeader="True"/>
+                            </Grid>
+                        </Border>
                     </Grid>
 
                     <Border Background="{StaticResource FieldBackgroundBrush}"
                             Margin="14"
-                            BorderBrush="{StaticResource StrokeBrush}"
+                            BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="6"
+                            CornerRadius="8"
                             Padding="28">
                         <Border.Style>
                             <Style TargetType="Border">
@@ -136,15 +164,17 @@
                                            Margin="0,0,0,22"/>
                                 <Button Content="{x:Static res:Strings.Main_CreateFirstProfile}"
                                         Command="{Binding NewProfileCommand}"
-                                        FontSize="15"
+                                        Style="{DynamicResource ClassicLaunchButtonStyle}"
+                                        FontSize="14.5"
                                         FontWeight="SemiBold"
-                                        Padding="18,10"
+                                        Padding="18,0"
                                         MinWidth="220"/>
                                 <StackPanel Margin="0,12,0,0"
                                             Visibility="{Binding CanImportSettings, Converter={StaticResource BooleanToVisibilityConverter}}">
                                     <Button Content="{x:Static res:Strings.Main_ImportExistingSettings}"
                                             Command="{Binding ImportSettingsCommand}"
-                                            Padding="18,9"
+                                            Style="{DynamicResource ClassicGlassSubtleButtonStyle}"
+                                            Padding="18,8"
                                             MinWidth="220"/>
                                     <TextBlock Text="{x:Static res:Strings.Main_ImportSettingsHint}"
                                                FontSize="12"
@@ -160,13 +190,37 @@
         </Grid>
 
         <GridSplitter Grid.Row="1"
-                      Height="3"
-                      Margin="0,3,0,3"
+                      Height="6"
+                      Margin="0,2,0,2"
                       HorizontalAlignment="Stretch"
                       VerticalAlignment="Center"
-                      Background="{StaticResource StrokeBrush}"
                       ResizeDirection="Rows"
-                      Visibility="{Binding ActivityLog.IsVisible, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                      Cursor="SizeNS"
+                      Visibility="{Binding ActivityLog.IsVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <GridSplitter.Template>
+                <ControlTemplate TargetType="GridSplitter">
+                    <Border Background="Transparent">
+                        <Border x:Name="Pill"
+                                Width="56"
+                                Height="3"
+                                CornerRadius="1.5"
+                                Background="{DynamicResource ClassicSplitterBrush}"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Pill" Property="Background" Value="{DynamicResource ClassicHoverBorderBrush}"/>
+                            <Setter TargetName="Pill" Property="Width" Value="84"/>
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="Pill" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                            <Setter TargetName="Pill" Property="Width" Value="96"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </GridSplitter.Template>
+        </GridSplitter>
 
         <controls:ActivityLogView Grid.Row="2"/>
     </Grid>

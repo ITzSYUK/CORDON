@@ -141,6 +141,7 @@
   <data name="Health_RebuildWorkspace" xml:space="preserve"><value>Rebuild</value></data>
   <data name="Health_Saves" xml:space="preserve"><value>Saves</value></data>
   <data name="Health_Title" xml:space="preserve"><value>Profile status</value></data>
+  <data name="Health_All" xml:space="preserve"><value>All</value></data>
   <data name="Health_Warnings" xml:space="preserve"><value>Warnings</value></data>
   <data name="Health_Errors" xml:space="preserve"><value>Errors</value></data>
   <data name="Health_WarningHint" xml:space="preserve"><value>Errors prevent launch. Warnings show what you should check.</value></data>
@@ -156,7 +157,9 @@
   <data name="Screenshots_FullscreenHint" xml:space="preserve"><value>Esc — close   •   Mouse wheel or arrow keys — next screenshot</value></data>
   <data name="Screenshots_Loading" xml:space="preserve"><value>Searching for screenshots...</value></data>
   <data name="Screenshots_None" xml:space="preserve"><value>No screenshots found.</value></data>
+  <data name="Screenshots_Next" xml:space="preserve"><value>Next screenshot</value></data>
   <data name="Screenshots_OpenFullscreen" xml:space="preserve"><value>Open full screen</value></data>
+  <data name="Screenshots_Previous" xml:space="preserve"><value>Previous screenshot</value></data>
   <data name="Screenshots_Title" xml:space="preserve"><value>Screenshots</value></data>
   <data name="Screenshots_ViewTitle" xml:space="preserve"><value>Screenshot viewer</value></data>
   <data name="Common_Back" xml:space="preserve"><value>Back</value></data>

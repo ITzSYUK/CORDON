@@ -30,6 +30,12 @@ public partial class ModPanelView : UserControl
         typeof(ModPanelView),
         new PropertyMetadata(false));
 
+    public static readonly DependencyProperty UseDockedHeaderProperty = DependencyProperty.Register(
+        nameof(UseDockedHeader),
+        typeof(bool),
+        typeof(ModPanelView),
+        new PropertyMetadata(false));
+
     public static readonly DependencyProperty UsePdaThemeProperty = DependencyProperty.Register(
         nameof(UsePdaTheme),
         typeof(bool),
@@ -58,6 +64,8 @@ public partial class ModPanelView : UserControl
     {
         InitializeComponent();
         SetBinding(ScrollProfileProperty, nameof(MainViewModel.SelectedProfile));
+        Loaded += (_, _) => ApplyColumnHeaderStyle();
+        ApplyColumnHeaderStyle();
     }
 
     private void ResetModScroll()
@@ -77,6 +85,12 @@ public partial class ModPanelView : UserControl
     {
         get => (bool)GetValue(UseCompactHeaderProperty);
         set => SetValue(UseCompactHeaderProperty, value);
+    }
+
+    public bool UseDockedHeader
+    {
+        get => (bool)GetValue(UseDockedHeaderProperty);
+        set => SetValue(UseDockedHeaderProperty, value);
     }
 
     public bool UsePdaTheme
@@ -110,6 +124,52 @@ public partial class ModPanelView : UserControl
         {
             Resources.MergedDictionaries.Remove(_pdaTheme);
             _pdaTheme = null;
+        }
+
+        ApplyColumnHeaderStyle();
+    }
+
+    private void ApplyColumnHeaderStyle()
+    {
+        if (UsePdaTheme)
+        {
+            ModSearchBox.ClearValue(StyleProperty);
+            ModConflictsButton.ClearValue(StyleProperty);
+            ModsGridView.ClearValue(GridView.ColumnHeaderContainerStyleProperty);
+            foreach (var column in ModsGridView.Columns)
+            {
+                column.ClearValue(GridViewColumn.HeaderContainerStyleProperty);
+            }
+
+            return;
+        }
+
+        if (TryFindResource("ClassicTextBoxStyle") is Style classicSearchStyle)
+        {
+            ModSearchBox.Style = classicSearchStyle;
+        }
+
+        if (TryFindResource("ClassicModConflictsButtonStyle") is Style classicConflictsStyle)
+        {
+            ModConflictsButton.Style = classicConflictsStyle;
+        }
+
+        if (TryFindResource("ClassicGridViewColumnHeaderStyle") is Style classicHeaderStyle)
+        {
+            ModsGridView.ColumnHeaderContainerStyle = classicHeaderStyle;
+        }
+
+        if (ModsGridView.Columns.Count >= 4)
+        {
+            if (TryFindResource("ClassicGridViewColumnHeaderLeftStyle") is Style leftStyle)
+            {
+                ModsGridView.Columns[2].HeaderContainerStyle = leftStyle;
+            }
+
+            if (TryFindResource("ClassicGridViewColumnHeaderLastLeftStyle") is Style lastLeftStyle)
+            {
+                ModsGridView.Columns[3].HeaderContainerStyle = lastLeftStyle;
+            }
         }
     }
 
@@ -598,6 +658,8 @@ public partial class ModPanelView : UserControl
             }));
         previousItem = CreateLeftClickMenuItem("▲", false, () => Scroll(-1));
         previousItem.HorizontalContentAlignment = HorizontalAlignment.Center;
+        previousItem.Padding = new Thickness(11, 2, 11, 2);
+        previousItem.FontSize = 10;
         previousItem.ToolTip = Strings.Common_MoveUp;
         AutomationProperties.SetName(previousItem, Strings.Common_MoveUp);
         contextMenu.Items.Add(previousItem);
@@ -619,6 +681,8 @@ public partial class ModPanelView : UserControl
 
         nextItem = CreateLeftClickMenuItem("▼", false, () => Scroll(1));
         nextItem.HorizontalContentAlignment = HorizontalAlignment.Center;
+        nextItem.Padding = new Thickness(11, 2, 11, 2);
+        nextItem.FontSize = 10;
         nextItem.ToolTip = Strings.Common_MoveDown;
         AutomationProperties.SetName(nextItem, Strings.Common_MoveDown);
         contextMenu.Items.Add(nextItem);

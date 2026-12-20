@@ -11,18 +11,12 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="{x:Static themes:PdaThemeSelector.CurrentSource}"/>
             </ResourceDictionary.MergedDictionaries>
-            <ControlTemplate x:Key="PdaScreenshotNavigationButtonTemplate" TargetType="Button">
-                <Border Background="Transparent"
-                        BorderThickness="0">
-                    <ContentPresenter HorizontalAlignment="Center"
-                                      VerticalAlignment="Center"
-                                      TextElement.Foreground="{TemplateBinding Foreground}"/>
-                </Border>
-            </ControlTemplate>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Grid Margin="9">
-        <ScrollViewer infra:ScreenshotViewportBehavior.Enabled="True" HorizontalScrollBarVisibility="Disabled"
+    <Grid>
+        <ScrollViewer Margin="9"
+                      infra:ScreenshotViewportBehavior.Enabled="True"
+                      HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Auto"
                       Visibility="{Binding ShowThumbnailGrid, Converter={StaticResource BooleanToVisibilityConverter}}">
             <ItemsControl ItemsSource="{Binding Screenshots}">
@@ -46,14 +40,15 @@
             </ItemsControl>
         </ScrollViewer>
 
-        <Grid Visibility="{Binding ShowFullScreenView, Converter={StaticResource BooleanToVisibilityConverter}}"
+        <Grid x:Name="FullScreenPreviewGrid"
+              Background="Transparent"
+              Visibility="{Binding ShowFullScreenView, Converter={StaticResource BooleanToVisibilityConverter}}"
               PreviewMouseWheel="FullScreenGrid_OnPreviewMouseWheel">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="68"/><ColumnDefinition Width="*"/><ColumnDefinition Width="68"/></Grid.ColumnDefinitions>
-            <Button Content="◀" Command="{Binding GoPreviousCommand}" IsEnabled="{Binding CanGoPrevious}"
-                    Width="40" Height="40" FontSize="20" Padding="0" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Background="Transparent" BorderThickness="0"
-                    Template="{StaticResource PdaScreenshotNavigationButtonTemplate}"/>
-            <Image Grid.Column="1" Source="{Binding SelectedScreenshot}" Stretch="Uniform" Margin="8"
+            <Image x:Name="FullScreenImage"
+                   Source="{Binding SelectedScreenshot}"
+                   Stretch="Uniform"
+                   Margin="2"
+                   RenderOptions.BitmapScalingMode="HighQuality"
                    MouseLeftButtonDown="FullScreenImage_OnMouseLeftButtonDown">
                 <Image.ContextMenu>
                     <ContextMenu>
@@ -62,34 +57,81 @@
                     </ContextMenu>
                 </Image.ContextMenu>
             </Image>
-            <Grid Grid.Column="2">
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Width="30"
-                            Height="30"
-                            Padding="0"
-                            Margin="0,0,4,0"
+
+            <Border x:Name="ScreenshotDock"
+                    Style="{DynamicResource ScreenshotDockBorderStyle}"
+                    Margin="0,0,0,10">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{DynamicResource ScreenshotDockButtonStyle}"
+                            Command="{Binding GoPreviousCommand}"
+                            IsEnabled="{Binding CanGoPrevious}"
+                            ToolTip="{x:Static res:Strings.Screenshots_Previous}">
+                        <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="12" Text="&#xE76B;"/>
+                    </Button>
+                    <TextBlock x:Name="CounterTextBlock"
+                               Text="{Binding CounterText}"
+                               MinWidth="44"
+                               Margin="6,0"
+                               TextAlignment="Center"
+                               VerticalAlignment="Center"
+                               FontSize="12"
+                               Foreground="{DynamicResource MutedTextBrush}"/>
+                    <Button Style="{DynamicResource ScreenshotDockButtonStyle}"
+                            Command="{Binding GoNextCommand}"
+                            IsEnabled="{Binding CanGoNext}"
+                            ToolTip="{x:Static res:Strings.Screenshots_Next}">
+                        <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="12" Text="&#xE76C;"/>
+                    </Button>
+                    <Border Width="1"
+                            Height="16"
+                            Margin="6,0"
+                            VerticalAlignment="Center"
+                            Background="{DynamicResource ScreenshotDockDividerBrush}"/>
+                    <Button Style="{DynamicResource ScreenshotDockButtonStyle}"
+                            Command="{Binding CopySelectedScreenshotCommand}"
+                            ToolTip="{x:Static res:Strings.Screenshots_Copy}">
+                        <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="13" Text="&#xE8C8;"/>
+                    </Button>
+                    <Button Style="{DynamicResource ScreenshotDockButtonStyle}"
+                            Margin="2,0,0,0"
                             ToolTip="{x:Static res:Strings.Screenshots_OpenFullscreen}"
                             Click="OpenExternalFullScreenButton_OnClick">
-                        <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE740;"/>
+                        <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="13" Text="&#xE740;"/>
                     </Button>
-                    <Button Content="×" Command="{Binding CloseFullScreenCommand}" Width="30" Height="30" Padding="0"/>
+                    <Button Style="{DynamicResource ScreenshotDockButtonStyle}"
+                            Margin="2,0,0,0"
+                            Command="{Binding CloseFullScreenCommand}"
+                            ToolTip="{x:Static res:Strings.Common_Close}">
+                        <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="12" Text="&#xE711;"/>
+                    </Button>
                 </StackPanel>
-                <Button Grid.Row="1" Content="▶" Command="{Binding GoNextCommand}" IsEnabled="{Binding CanGoNext}"
-                        Width="40" Height="40" FontSize="20" Padding="0" HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Background="Transparent" BorderThickness="0"
-                        Template="{StaticResource PdaScreenshotNavigationButtonTemplate}"/>
-            </Grid>
+            </Border>
         </Grid>
 
         <TextBlock Text="{x:Static res:Strings.Screenshots_Loading}" Foreground="#929B88" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"
                    Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}"/>
         <TextBlock Text="{x:Static res:Strings.Screenshots_None}" Foreground="#929B88" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"
                    Visibility="{Binding HasNoScreenshots, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-                <Border HorizontalAlignment="Center" VerticalAlignment="Bottom" Padding="9,4" Background="{DynamicResource PdaInlineButtonBackgroundBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1">
+        <Border HorizontalAlignment="Center"
+                VerticalAlignment="Bottom"
+                Padding="9,4"
+                Background="{DynamicResource PdaInlineButtonBackgroundBrush}"
+                BorderBrush="{DynamicResource StrokeBrush}"
+                BorderThickness="1"
+                IsHitTestVisible="False">
             <TextBlock Text="{Binding StatusText}" Foreground="#C9C7B8"/>
             <Border.Style>
-                <Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding StatusText}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style>
+                <Style TargetType="Border">
+                    <Setter Property="Margin" Value="0,0,0,12"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding ShowFullScreenView}" Value="True">
+                            <Setter Property="Margin" Value="0,0,0,56"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding StatusText}" Value="">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
             </Border.Style>
         </Border>
     </Grid>

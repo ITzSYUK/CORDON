@@ -17,24 +17,49 @@
                 <ResourceDictionary Source="/CORDON;component/Themes/ProfileSettingsStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
 
-            <CornerRadius x:Key="ProfileSettingPanelCornerRadius">0,6,6,0</CornerRadius>
-            <SolidColorBrush x:Key="FieldBackgroundBrush" Color="#080D06"/>
-
             <Style TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
                 <Setter Property="MinHeight" Value="36"/>
                 <Setter Property="MinWidth" Value="96"/>
                 <Setter Property="Padding" Value="12,6"/>
                 <Setter Property="FontSize" Value="12"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
-                <Setter Property="Background" Value="{StaticResource CommandPanelBrush}"/>
-                <Style.Triggers>
-                    <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="Background" Value="{DynamicResource PanelHoverBrush}"/>
-                    </Trigger>
-                    <Trigger Property="IsPressed" Value="True">
-                        <Setter Property="Background" Value="{DynamicResource PanelPressedBrush}"/>
-                    </Trigger>
-                </Style.Triggers>
+                <Setter Property="Background" Value="{DynamicResource ClassicCardBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource ClassicSurfaceBorderBrush}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Chrome"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="7"
+                                    SnapsToDevicePixels="True">
+                                <Grid Background="Transparent">
+                                    <Border CornerRadius="6"
+                                            Opacity="0.4"
+                                            IsHitTestVisible="False"
+                                            Background="{DynamicResource ClassicGlassSheenBrush}"/>
+                                    <ContentPresenter HorizontalAlignment="Center"
+                                                      VerticalAlignment="Center"
+                                                      Margin="{TemplateBinding Padding}"
+                                                      RecognizesAccessKey="True"/>
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelHoverBrush}"/>
+                                    <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ClassicHoverBorderBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelPressedBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Opacity" Value="0.42"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
 
             <Style x:Key="ProfilePrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
@@ -46,10 +71,18 @@
 
             <Style x:Key="ProfileFieldBorderStyle" TargetType="Border">
                 <Setter Property="Background" Value="{StaticResource FieldBackgroundBrush}"/>
-                <Setter Property="BorderBrush" Value="{StaticResource StrokeBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource ClassicSurfaceBorderBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="CornerRadius" Value="6"/>
-                <Setter Property="Padding" Value="8,4"/>
+                <Setter Property="CornerRadius" Value="7"/>
+                <Setter Property="Padding" Value="10,4"/>
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="BorderBrush" Value="{DynamicResource ClassicHoverBorderBrush}"/>
+                    </Trigger>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                        <Setter Property="BorderBrush" Value="{DynamicResource ClassicFocusBorderBrush}"/>
+                    </Trigger>
+                </Style.Triggers>
             </Style>
 
             <Style x:Key="ProfileEmbeddedTextBoxStyle"
@@ -123,7 +156,7 @@
         </ResourceDictionary>
     </Window.Resources>
 
-    <Grid Margin="16">
+    <Grid Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
@@ -131,10 +164,10 @@
 
         <Border Grid.Row="0"
                 Background="{StaticResource WindowBackgroundBrush}"
-                BorderBrush="{StaticResource StrokeBrush}"
+                BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
                 BorderThickness="1"
-                CornerRadius="6"
-                Padding="16">
+                CornerRadius="8"
+                Padding="14">
             <TabControl x:Name="SettingsTabs" TabStripPlacement="Left">
                 <TabItem Header="{x:Static res:Strings.Common_Profile}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -183,11 +216,10 @@
                             </Border>
 
                             <Border x:Name="DiscordSetting" Style="{StaticResource ProfileSettingPanelStyle}">
-                                <ToggleButton HorizontalAlignment="Left" MinHeight="36" Padding="12,6" FontSize="12"
-                                    Content="{x:Static res:Strings.SettingsProfile_Discord}"
-                                    IsChecked="{Binding IsDiscordStatusEnabled}"
-                                    Style="{StaticResource ProfileToggleButtonStyle}"
-                                    ToolTip="{x:Static res:Strings.SettingsProfile_DiscordTooltip}"/>
+                                <CheckBox Content="{x:Static res:Strings.SettingsProfile_Discord}"
+                                          IsChecked="{Binding IsDiscordStatusEnabled}"
+                                          Style="{StaticResource ProfileStandaloneCheckBoxStyle}"
+                                          ToolTip="{x:Static res:Strings.SettingsProfile_DiscordTooltip}"/>
                             </Border>
                         </StackPanel>
                     </ScrollViewer>
@@ -260,7 +292,7 @@
                                                        FontSize="11"
                                                        Margin="0,2,0,0"/>
                                         </StackPanel>
-                                        <Button Grid.Column="1" Background="{DynamicResource FieldBackgroundBrush}"
+                                        <Button Grid.Column="1"
                                                 Content="{x:Static res:Strings.SettingsProfile_AutoSelect}"
                                                 Command="{Binding ClearExecutableSourceCommand}"
                                                 ToolTip="{x:Static res:Strings.SettingsProfile_AutoSelectExeTooltip}"
@@ -375,12 +407,14 @@
                                         </StackPanel>
                                         <TextBlock Text="{Binding GameDataDescription}" Foreground="{StaticResource MutedTextBrush}"
                                                    FontSize="11" TextWrapping="Wrap" Margin="0,5,0,0"/>
-                                        <Button Content="{x:Static res:Strings.SettingsProfile_CopyMissingData}"
-                                                Command="{Binding CopyGameDataCommand}" IsEnabled="{Binding CanChooseGameData}"
-                                                HorizontalAlignment="Left" Margin="0,6,0,0"/>
-                                        <Button Content="{x:Static res:Strings.SettingsProfile_CopyWorkspace}"
-                                                Command="{Binding CopyWorkspaceCommand}" IsEnabled="{Binding CanChooseGameData}"
-                                                Margin="0,6,0,0"/>
+                                        <WrapPanel Margin="0,8,0,0">
+                                            <Button Content="{x:Static res:Strings.SettingsProfile_CopyMissingData}"
+                                                    Command="{Binding CopyGameDataCommand}" IsEnabled="{Binding CanChooseGameData}"
+                                                    Margin="0,0,8,4"/>
+                                            <Button Content="{x:Static res:Strings.SettingsProfile_CopyWorkspace}"
+                                                    Command="{Binding CopyWorkspaceCommand}" IsEnabled="{Binding CanChooseGameData}"
+                                                    Margin="0,0,0,4"/>
+                                        </WrapPanel>
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
@@ -448,7 +482,7 @@
 
                                         <TextBlock Text="{x:Static res:Strings.SettingsProfile_Mo2ImmediateHint}"
                                             Foreground="{DynamicResource MutedTextBrush}" FontSize="11"
-                                            TextWrapping="Wrap"/>
+                                            TextWrapping="Wrap" Margin="0,6,0,0"/>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>

@@ -15,6 +15,12 @@ public partial class ProfileSidebarView : UserControl
         typeof(ProfileSidebarView),
         new PropertyMetadata(false, OnIsTrayModeChanged));
 
+    public static readonly DependencyProperty ShowOuterBorderProperty = DependencyProperty.Register(
+        nameof(ShowOuterBorder),
+        typeof(bool),
+        typeof(ProfileSidebarView),
+        new PropertyMetadata(true));
+
     public static readonly DependencyProperty PrimaryProfileActionCommandProperty = DependencyProperty.Register(
         nameof(PrimaryProfileActionCommand),
         typeof(ICommand),
@@ -38,6 +44,12 @@ public partial class ProfileSidebarView : UserControl
     {
         get => (bool)GetValue(IsTrayModeProperty);
         set => SetValue(IsTrayModeProperty, value);
+    }
+
+    public bool ShowOuterBorder
+    {
+        get => (bool)GetValue(ShowOuterBorderProperty);
+        set => SetValue(ShowOuterBorderProperty, value);
     }
 
     public ICommand? PrimaryProfileActionCommand

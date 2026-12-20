@@ -54,16 +54,21 @@
                 <Setter Property="Background" Value="Transparent"/>
                 <Setter Property="Padding" Value="10,6"/>
                 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="ComboBoxItem">
-                            <Border x:Name="Chrome" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <Border x:Name="Chrome"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="5"
+                                    Margin="2,1"
+                                    Padding="{TemplateBinding Padding}">
                                 <ContentPresenter/>
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelAltBrush}"/>
+                                    <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelHoverBrush}"/>
                                 </Trigger>
                                 <Trigger Property="IsSelected" Value="True">
                                     <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ModSelectionBrush}"/>
@@ -77,10 +82,11 @@
             <Style x:Key="SettingsComboBoxStyle" TargetType="ComboBox">
                 <Setter Property="Background" Value="{DynamicResource FieldBackgroundBrush}"/>
                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                <Setter Property="BorderBrush" Value="{DynamicResource StrokeBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource LauncherSettingsPanelBorderBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="Padding" Value="10,5"/>
-                <Setter Property="MinHeight" Value="36"/>
+                <Setter Property="MinHeight" Value="34"/>
+                <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="ItemContainerStyle" Value="{StaticResource SettingsComboBoxItemStyle}"/>
                 <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                 <Setter Property="Template">
@@ -91,24 +97,38 @@
                                               BorderBrush="{TemplateBinding BorderBrush}"
                                               BorderThickness="{TemplateBinding BorderThickness}"
                                               Focusable="False"
+                                              Cursor="Hand"
                                               IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
                                     <ToggleButton.Template>
                                         <ControlTemplate TargetType="ToggleButton">
                                             <Border x:Name="Chrome" Background="{TemplateBinding Background}"
                                                     BorderBrush="{TemplateBinding BorderBrush}"
-                                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4">
-                                                <Grid>
+                                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                                    CornerRadius="{DynamicResource SettingsControlCornerRadius}"
+                                                    SnapsToDevicePixels="True">
+                                                <Grid Background="Transparent">
                                                     <ContentPresenter Margin="{Binding Padding, RelativeSource={RelativeSource AncestorType=ComboBox}}"
                                                                       Content="{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType=ComboBox}}"
                                                                       ContentTemplate="{Binding SelectionBoxItemTemplate, RelativeSource={RelativeSource AncestorType=ComboBox}}"
                                                                       VerticalAlignment="Center"/>
-                                                    <Path Data="M0,0 L4,4 L8,0 Z" Fill="{DynamicResource MutedTextBrush}"
-                                                          Width="8" Height="4" HorizontalAlignment="Right"
-                                                          VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                    <Path Data="M0,0 L4,4 L8,0"
+                                                          Stroke="{DynamicResource MutedTextBrush}"
+                                                          StrokeThickness="1.5"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"
+                                                          StrokeLineJoin="Round"
+                                                          Width="9" Height="5"
+                                                          Stretch="Uniform"
+                                                          HorizontalAlignment="Right"
+                                                          VerticalAlignment="Center"
+                                                          Margin="0,0,10,0"/>
                                                 </Grid>
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsChecked" Value="True">
                                                     <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
@@ -116,10 +136,13 @@
                                     </ToggleButton.Template>
                                 </ToggleButton>
                                 <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}"
-                                       Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade">
+                                       Placement="Bottom" VerticalOffset="3" AllowsTransparency="True" PopupAnimation="Fade">
                                     <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
-                                            Background="{DynamicResource FieldBackgroundBrush}"
-                                            BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" Padding="1">
+                                            Background="{DynamicResource PanelBrush}"
+                                            BorderBrush="{DynamicResource LauncherSettingsPanelBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="{DynamicResource SettingsControlCornerRadius}"
+                                            Padding="2,3">
                                         <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
                                             <StackPanel IsItemsHost="True"/>
                                         </ScrollViewer>
@@ -141,7 +164,7 @@
 
         <Border x:Name="SettingsPanelBorder"
                 Background="{DynamicResource LauncherSettingsPageBrush}"
-                BorderBrush="{DynamicResource StrokeBrush}"
+                BorderBrush="{DynamicResource LauncherSettingsPanelBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="{DynamicResource LauncherSettingsPanelCornerRadius}"
                 Padding="14">
@@ -218,8 +241,8 @@
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <Border Background="{DynamicResource FieldBackgroundBrush}"
-                                                BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1"
-                                                CornerRadius="4" Padding="10,7" Margin="0,0,8,0">
+                                                BorderBrush="{DynamicResource LauncherSettingsPanelBorderBrush}" BorderThickness="1"
+                                                CornerRadius="{DynamicResource SettingsControlCornerRadius}" Padding="10,7" Margin="0,0,8,0">
                                             <TextBlock Text="{Binding SettingsDirectory}" ToolTip="{Binding SettingsDirectory}"
                                                        TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                                        VerticalAlignment="Center"/>

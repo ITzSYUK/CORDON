@@ -90,9 +90,9 @@ public sealed class LauncherShellUiTests
             tabs.Items.Cast<TabItem>().Select(tab => Assert.IsType<string>(tab.Header)));
 
         var panel = Assert.IsType<Border>(view.FindName("SettingsPanelBorder"));
-        Assert.Equal(new CornerRadius(isPda ? 0 : 6), panel.CornerRadius);
+        Assert.Equal(new CornerRadius(isPda ? 0 : 8), panel.CornerRadius);
         var pageBrush = Assert.IsType<SolidColorBrush>(host.FindResource(isPda ? "PdaPageBackgroundBrush" : "WindowBackgroundBrush"));
-        var cardBrush = Assert.IsType<SolidColorBrush>(host.FindResource(isPda ? "PanelBrush" : "PanelAltBrush"));
+        var cardBrush = Assert.IsType<SolidColorBrush>(host.FindResource(isPda ? "PanelBrush" : "LauncherSettingsCardBrush"));
         Assert.Equal(pageBrush.Color, Assert.IsType<SolidColorBrush>(panel.Background).Color);
 
         for (var index = 0; index < tabs.Items.Count; index++)
@@ -107,7 +107,8 @@ public sealed class LauncherShellUiTests
             {
                 Assert.Equal(cardBrush.Color, Assert.IsType<SolidColorBrush>(card.Background).Color);
                 Assert.Same(host.FindResource("AccentBrush"), card.BorderBrush);
-                Assert.Equal(isPda ? new CornerRadius(0) : new CornerRadius(0, 6, 6, 0), card.CornerRadius);
+                Assert.Equal(new Thickness(4, 0, 0, 0), card.BorderThickness);
+                Assert.Equal(isPda ? new CornerRadius(0) : new CornerRadius(0, 7, 7, 0), card.CornerRadius);
                 Assert.True(card.ActualWidth > 0);
             }
 
@@ -669,8 +670,8 @@ public sealed class LauncherShellUiTests
             (string?)element.Attribute("Text") == "CORDON");
         var classicSubtitle = Assert.Single(classicBrand.Descendants(presentation + "TextBlock"), element =>
             (string?)element.Attribute("Text") == "S.T.A.L.K.E.R. Mod Launcher");
-        Assert.Equal("28", (string?)classicTitle.Attribute("FontSize"));
-        Assert.Equal("12.5", (string?)classicSubtitle.Attribute("FontSize"));
+        Assert.Equal("17", (string?)classicTitle.Attribute("FontSize"));
+        Assert.Equal("10.5", (string?)classicSubtitle.Attribute("FontSize"));
 
         var pdaTitle = Assert.Single(pdaMain.Descendants(presentation + "TextBlock"), element =>
             element.Descendants(presentation + "Run").Any(run => (string?)run.Attribute("Text") == "CORDON"));

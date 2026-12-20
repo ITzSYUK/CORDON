@@ -138,10 +138,15 @@ public partial class ModCatalogWindow : Window
 
     private void SetCategoryButtonState(Button button, bool isSelected)
     {
-        button.Background = (Brush)FindResource(isSelected ? "AccentBrush" : "PanelAltBrush");
+        button.Background = isSelected
+            ? (Brush)FindResource("AccentBrush")
+            : Brushes.Transparent;
         button.Foreground = isSelected
             ? new SolidColorBrush(Color.FromRgb(0x15, 0x11, 0x0A))
-            : (Brush)FindResource("TextBrush");
-        button.BorderBrush = (Brush)FindResource(isSelected ? "AccentHoverBrush" : "StrokeBrush");
+            : (Brush)FindResource("MutedTextBrush");
+        button.BorderBrush = isSelected
+            ? (Brush)FindResource("AccentHoverBrush")
+            : Brushes.Transparent;
+        button.FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Normal;
     }
 }

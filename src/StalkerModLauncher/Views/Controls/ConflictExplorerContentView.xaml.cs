@@ -17,6 +17,7 @@ public partial class ConflictExplorerContentView : UserControl
     public ConflictExplorerContentView()
     {
         InitializeComponent();
+        ApplyTabStyle();
     }
 
     public bool UsePdaTheme
@@ -44,6 +45,29 @@ public partial class ConflictExplorerContentView : UserControl
         {
             Resources.MergedDictionaries.Remove(_pdaTheme);
             _pdaTheme = null;
+        }
+
+        ApplyTabStyle();
+    }
+
+    private void ApplyTabStyle()
+    {
+        var controlKey = UsePdaTheme ? "PdaConflictTabControlStyle" : "ClassicConflictTabControlStyle";
+        var itemKey = UsePdaTheme ? "PdaConflictTabItemStyle" : "ClassicConflictTabItemStyle";
+        if (TryFindResource(controlKey) is Style controlStyle)
+        {
+            ConflictCategoryTabs.Style = controlStyle;
+        }
+
+        if (TryFindResource(itemKey) is Style itemStyle)
+        {
+            foreach (var item in ConflictCategoryTabs.Items)
+            {
+                if (item is TabItem tabItem)
+                {
+                    tabItem.Style = itemStyle;
+                }
+            }
         }
     }
 }

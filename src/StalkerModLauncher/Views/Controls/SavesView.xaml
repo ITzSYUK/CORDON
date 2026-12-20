@@ -65,9 +65,12 @@
                                     <Border.Style>
                                         <Style TargetType="Border">
                                             <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
-                                            <Setter Property="CornerRadius" Value="4"/>
+                                            <Setter Property="BorderBrush" Value="{DynamicResource ClassicSurfaceBorderBrush}"/>
+                                            <Setter Property="BorderThickness" Value="1"/>
+                                            <Setter Property="CornerRadius" Value="8"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding UsePdaTheme, RelativeSource={RelativeSource AncestorType=controls:SavesView}}" Value="True">
+                                                    <Setter Property="BorderThickness" Value="0"/>
                                                     <Setter Property="CornerRadius" Value="0"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
@@ -87,10 +90,16 @@
                             <ColumnDefinition Width="140"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Border Background="{DynamicResource FieldBackgroundBrush}" Margin="6,3">
+                        <Border Width="128"
+                                Height="72"
+                                Margin="6,3"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                ClipToBounds="True">
                             <Border.Style>
                                 <Style TargetType="Border">
-                                    <Setter Property="CornerRadius" Value="3"/>
+                                    <Setter Property="Background" Value="{DynamicResource FieldBackgroundBrush}"/>
+                                    <Setter Property="CornerRadius" Value="6"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding UsePdaTheme, RelativeSource={RelativeSource AncestorType=controls:SavesView}}" Value="True">
                                             <Setter Property="CornerRadius" Value="0"/>
@@ -98,7 +107,21 @@
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
-                            <Image Source="{Binding Thumbnail}" Width="128" Height="72" Stretch="Fill"/>
+                            <Border ClipToBounds="True">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="CornerRadius" Value="6"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding UsePdaTheme, RelativeSource={RelativeSource AncestorType=controls:SavesView}}" Value="True">
+                                                <Setter Property="CornerRadius" Value="0"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Border.Background>
+                                    <ImageBrush ImageSource="{Binding Thumbnail}" Stretch="UniformToFill"/>
+                                </Border.Background>
+                            </Border>
                         </Border>
                         <TextBlock Grid.Column="1" Margin="6,0,12,0" VerticalAlignment="Center"
                                    Text="{Binding Name}" TextWrapping="NoWrap"
@@ -108,7 +131,7 @@
                                 HorizontalAlignment="Right" IsHitTestVisible="False">
                             <Border.Style>
                                 <Style TargetType="Border">
-                                    <Setter Property="CornerRadius" Value="0,4,4,0"/>
+                                    <Setter Property="CornerRadius" Value="0,7,7,0"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding UsePdaTheme, RelativeSource={RelativeSource AncestorType=controls:SavesView}}" Value="True">
                                             <Setter Property="CornerRadius" Value="0"/>

@@ -107,6 +107,30 @@
     <SolidColorBrush x:Key="LauncherSettingsCardBrush" Color="{StaticResource PanelColor}"/>
     <CornerRadius x:Key="LauncherSettingsPanelCornerRadius">0</CornerRadius>
     <CornerRadius x:Key="ProfileSettingPanelCornerRadius">0</CornerRadius>
+    <CornerRadius x:Key="SettingsControlCornerRadius">4</CornerRadius>
+    <Thickness x:Key="ProfileSettingPanelPadding">10,8</Thickness>
+    <CornerRadius x:Key="ProfileSettingsTabCornerRadius">0</CornerRadius>
+    <Thickness x:Key="ProfileSettingsTabMarkerMargin">0</Thickness>
+    <CornerRadius x:Key="ProfileSettingsTabMarkerCornerRadius">0</CornerRadius>
+    <Thickness x:Key="ProfileSettingsTabPadding">12,10</Thickness>
+    <SolidColorBrush x:Key="ProfileSettingPanelBackgroundBrush" Color="#111925"/>
+    <SolidColorBrush x:Key="LauncherSettingsPanelBorderBrush" Color="#3B4755"/>
+    <SolidColorBrush x:Key="ProfileSettingsTabHoverBrush" Color="#090E16"/>
+    <SolidColorBrush x:Key="ProfileSettingsTabSelectedBrush" Color="#111925"/>
+    <SolidColorBrush x:Key="ProfileSettingsTabDividerBrush" Color="#3B4755"/>
+    <SolidColorBrush x:Key="ModActionCapsuleBackgroundBrush" Color="Transparent"/>
+    <SolidColorBrush x:Key="ModActionCapsuleBorderBrush" Color="Transparent"/>
+    <SolidColorBrush x:Key="ModActionCapsuleSheenBrush" Color="Transparent"/>
+    <SolidColorBrush x:Key="ModActionCapsuleDividerBrush" Color="Transparent"/>
+    <Thickness x:Key="ModActionCapsuleBorderThickness">0</Thickness>
+    <CornerRadius x:Key="ModActionCapsuleCornerRadius">0</CornerRadius>
+    <Thickness x:Key="ModActionCapsulePadding">0</Thickness>
+    <SolidColorBrush x:Key="ScreenshotDockBackgroundBrush" Color="#B3090E16"/>
+    <SolidColorBrush x:Key="ScreenshotDockBorderBrush" Color="#9944515F"/>
+    <SolidColorBrush x:Key="ScreenshotDockDividerBrush" Color="#7744515F"/>
+    <SolidColorBrush x:Key="ScreenshotDockButtonHoverBrush" Color="#B324303D"/>
+    <SolidColorBrush x:Key="ScreenshotDockButtonPressedBrush" Color="#D90B111A"/>
+    <CornerRadius x:Key="ScreenshotDockCornerRadius">4</CornerRadius>
 
     <Style x:Key="PdaBaseButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource PdaControlBackgroundBrush}"/>
@@ -406,6 +430,22 @@
                             <Setter Property="Opacity" Value="0.4"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+        <Setter Property="Height" Value="1"/>
+        <Setter Property="Margin" Value="8,4"/>
+        <Setter Property="Background" Value="{DynamicResource StrokeBrush}"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator">
+                    <Border Height="1"
+                            Background="{TemplateBinding Background}"
+                            SnapsToDevicePixels="True"/>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

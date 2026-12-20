@@ -19,6 +19,11 @@ public partial class ProfileImportContentView : UserControl
             ActionsPanel.Margin = new Thickness(0, 0, 0, 5);
             PreviewBorder.SetResourceReference(BackgroundProperty, "PdaInsetPanelBrush");
         }
+        else
+        {
+            PreviewBorder.CornerRadius = new CornerRadius(8);
+            PreviewBorder.SetResourceReference(BorderBrushProperty, "ClassicSurfaceBorderBrush");
+        }
     }
 
     public event EventHandler? Cancelled;

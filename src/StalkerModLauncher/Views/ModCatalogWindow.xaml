@@ -11,8 +11,57 @@
         Foreground="{StaticResource TextBrush}"
         WindowStartupLocation="CenterOwner"
         SourceInitialized="Window_OnSourceInitialized">
+    <Window.Resources>
+        <Style x:Key="CatalogSegmentButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="14,6"/>
+            <Setter Property="MinHeight" Value="30"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5"
+                                SnapsToDevicePixels="True">
+                            <Grid Background="Transparent">
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"
+                                                  Margin="{TemplateBinding Padding}"
+                                                  RecognizesAccessKey="True">
+                                    <ContentPresenter.Resources>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                            <Setter Property="TextWrapping" Value="NoWrap"/>
+                                        </Style>
+                                    </ContentPresenter.Resources>
+                                </ContentPresenter>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Opacity" Value="0.92"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Opacity" Value="0.82"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
     <Grid Margin="16">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
@@ -23,34 +72,55 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0"
-                        Orientation="Horizontal"
-                        VerticalAlignment="Center">
-                <Button x:Name="ShadowOfChernobylButton"
-                        Content="{x:Static res:Strings.Catalog_ShadowOfChernobyl}"
-                        Click="ShadowOfChernobylButton_OnClick"
-                        Margin="0,0,8,0"/>
-                <Button x:Name="ClearSkyButton"
-                        Content="{x:Static res:Strings.Catalog_ClearSky}"
-                        Click="ClearSkyButton_OnClick"
-                        Margin="0,0,8,0"/>
-                <Button x:Name="CallOfPripyatButton"
-                        Content="{x:Static res:Strings.Catalog_CallOfPripyat}"
-                        Click="CallOfPripyatButton_OnClick"/>
-            </StackPanel>
+            <Border Grid.Column="0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    Background="{DynamicResource PanelBrush}"
+                    BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="7"
+                    Padding="2">
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="ShadowOfChernobylButton"
+                            Content="{x:Static res:Strings.Catalog_ShadowOfChernobyl}"
+                            Style="{StaticResource CatalogSegmentButtonStyle}"
+                            Click="ShadowOfChernobylButton_OnClick"/>
+                    <Button x:Name="ClearSkyButton"
+                            Content="{x:Static res:Strings.Catalog_ClearSky}"
+                            Style="{StaticResource CatalogSegmentButtonStyle}"
+                            Click="ClearSkyButton_OnClick"
+                            Margin="2,0"/>
+                    <Button x:Name="CallOfPripyatButton"
+                            Content="{x:Static res:Strings.Catalog_CallOfPripyat}"
+                            Style="{StaticResource CatalogSegmentButtonStyle}"
+                            Click="CallOfPripyatButton_OnClick"/>
+                </StackPanel>
+            </Border>
             <StackPanel Grid.Column="1"
                         Orientation="Horizontal"
                         VerticalAlignment="Center">
                 <Grid Width="320"
-                      Height="38"
+                      Height="36"
                       Margin="0,0,8,0"
                       Background="Transparent"
                       PreviewMouseLeftButtonDown="SearchBoxChrome_OnPreviewMouseLeftButtonDown">
-                    <Border Background="{StaticResource FieldBackgroundBrush}"
-                            BorderBrush="{StaticResource StrokeBrush}"
+                    <Border Background="{DynamicResource FieldBackgroundBrush}"
                             BorderThickness="1"
-                            CornerRadius="6"
+                            CornerRadius="7"
                             SnapsToDevicePixels="True">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="BorderBrush" Value="{DynamicResource ClassicSurfaceBorderBrush}"/>
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource ClassicHoverBorderBrush}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource ClassicFocusBorderBrush}"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
                         <Grid Margin="8,0,10,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="18"/>
@@ -137,8 +207,12 @@
             </StackPanel>
         </Grid>
 
-        <Grid Grid.Row="1"
-              Margin="0,14,0,0">
+        <Border Grid.Row="1"
+                Height="1"
+                Background="{DynamicResource ClassicTableDividerBrush}"
+                Margin="0,12,0,12"/>
+
+        <Grid Grid.Row="2">
             <Grid.RowDefinitions>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
@@ -187,9 +261,9 @@
                                 <ControlTemplate TargetType="Button">
                                     <Border x:Name="Chrome"
                                             Background="{TemplateBinding Background}"
-                                            BorderBrush="{StaticResource StrokeBrush}"
+                                            BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
                                             BorderThickness="1"
-                                            CornerRadius="6"
+                                            CornerRadius="8"
                                             Padding="12">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
@@ -197,7 +271,9 @@
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
                                             <Border Background="{StaticResource FieldBackgroundBrush}"
-                                                    CornerRadius="4"
+                                                    BorderBrush="{DynamicResource ClassicRowDividerBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="6"
                                                     Width="220"
                                                     Height="124"
                                                     HorizontalAlignment="Left"
@@ -228,8 +304,8 @@
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Chrome" Property="Background" Value="{StaticResource PanelHoverBrush}"/>
-                                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ClassicCardBackgroundBrush}"/>
+                                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ClassicFocusBorderBrush}"/>
                                         </Trigger>
                                         <Trigger Property="IsPressed" Value="True">
                                             <Setter TargetName="Chrome" Property="Background" Value="{StaticResource PanelPressedBrush}"/>
@@ -282,7 +358,7 @@
             </TextBlock>
         </Grid>
 
-        <Grid Grid.Row="2"
+        <Grid Grid.Row="3"
               Margin="0,10,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>

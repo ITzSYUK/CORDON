@@ -15,11 +15,13 @@
                 <Setter Property="TextWrapping" Value="NoWrap"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
             </Style>
-            <Style TargetType="TabItem">
+            <Style x:Key="PdaConflictTabItemStyle" TargetType="TabItem">
                 <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
                 <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
                 <Setter Property="BorderBrush" Value="{DynamicResource StrokeBrush}"/>
                 <Setter Property="Padding" Value="13,7"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="TabItem">
@@ -38,9 +40,191 @@
                     </Setter.Value>
                 </Setter>
             </Style>
-            <Style TargetType="TabControl">
+            <Style x:Key="ClassicConflictTabItemStyle" TargetType="TabItem">
+                <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Margin" Value="0"/>
+                <Setter Property="Padding" Value="13,6"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TabItem">
+                            <Border x:Name="Chrome"
+                                    Margin="0,0,6,0"
+                                    Background="Transparent"
+                                    BorderBrush="Transparent"
+                                    BorderThickness="1"
+                                    CornerRadius="7"
+                                    Padding="{TemplateBinding Padding}"
+                                    SnapsToDevicePixels="True">
+                                <Grid Background="Transparent">
+                                    <ContentPresenter ContentSource="Header"
+                                                      HorizontalAlignment="Center"
+                                                      VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ClassicRowHoverBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ClassicCardBackgroundBrush}"/>
+                                    <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ClassicHoverBorderBrush}"/>
+                                    <Setter Property="Foreground" Value="#FFF8E2"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="PdaConflictTabControlStyle" TargetType="TabControl">
                 <Setter Property="Background" Value="{DynamicResource FieldBackgroundBrush}"/>
                 <Setter Property="BorderBrush" Value="{DynamicResource StrokeBrush}"/>
+                <Setter Property="ItemContainerStyle" Value="{StaticResource PdaConflictTabItemStyle}"/>
+            </Style>
+            <Style x:Key="ClassicConflictTabControlStyle" TargetType="TabControl">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="ItemContainerStyle" Value="{StaticResource ClassicConflictTabItemStyle}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TabControl">
+                            <Grid KeyboardNavigation.TabNavigation="Local">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TabPanel IsItemsHost="True" Margin="0,0,0,8"/>
+                                <Border Grid.Row="1"
+                                        Background="{DynamicResource FieldBackgroundBrush}"
+                                        BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="7"
+                                        ClipToBounds="True">
+                                    <ContentPresenter x:Name="PART_SelectedContentHost"
+                                                      ContentSource="SelectedContent"/>
+                                </Border>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="ConflictDataGridColumnHeaderStyle" TargetType="DataGridColumnHeader" BasedOn="{StaticResource Mo2DataGridColumnHeaderStyle}">
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding UsePdaTheme, ElementName=Root}" Value="False">
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="Foreground" Value="{DynamicResource ClassicTableHeaderForegroundBrush}"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource ClassicTableDividerBrush}"/>
+                        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                        <Setter Property="Padding" Value="10,7"/>
+                        <Setter Property="FontSize" Value="11.5"/>
+                        <Setter Property="FontWeight" Value="SemiBold"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="ConflictDataGridCellStyle" TargetType="DataGridCell" BasedOn="{StaticResource Mo2DataGridCellStyle}">
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding UsePdaTheme, ElementName=Root}" Value="False">
+                        <Setter Property="BorderBrush" Value="{DynamicResource ClassicRowDividerBrush}"/>
+                        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                        <Setter Property="Padding" Value="8,4"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="ConflictDataGridStyle" TargetType="DataGrid" BasedOn="{StaticResource Mo2DataGridStyle}">
+                <Setter Property="ColumnHeaderStyle" Value="{StaticResource ConflictDataGridColumnHeaderStyle}"/>
+                <Setter Property="CellStyle" Value="{StaticResource ConflictDataGridCellStyle}"/>
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding UsePdaTheme, ElementName=Root}" Value="False">
+                        <Setter Property="BorderThickness" Value="0"/>
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource ClassicRowDividerBrush}"/>
+                        <Setter Property="AlternatingRowBackground" Value="#141812"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="ConflictComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource Mo2ComboBoxStyle}">
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding UsePdaTheme, ElementName=Root}" Value="False">
+                        <Setter Property="BorderBrush" Value="{DynamicResource ClassicSurfaceBorderBrush}"/>
+                        <Setter Property="MinHeight" Value="32"/>
+                        <Setter Property="Padding" Value="10,5"/>
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Setter Property="ItemContainerStyle" Value="{DynamicResource ClassicComboBoxItemStyle}"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ComboBox">
+                                    <Grid>
+                                        <ToggleButton Background="{TemplateBinding Background}"
+                                                      BorderBrush="{TemplateBinding BorderBrush}"
+                                                      BorderThickness="{TemplateBinding BorderThickness}"
+                                                      Focusable="False"
+                                                      Cursor="Hand"
+                                                      IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                            <ToggleButton.Template>
+                                                <ControlTemplate TargetType="ToggleButton">
+                                                    <Border x:Name="Chrome"
+                                                            Background="{TemplateBinding Background}"
+                                                            BorderBrush="{TemplateBinding BorderBrush}"
+                                                            BorderThickness="{TemplateBinding BorderThickness}"
+                                                            CornerRadius="7"
+                                                            SnapsToDevicePixels="True">
+                                                        <Grid Background="Transparent">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="28"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Margin="{Binding Padding, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                                       VerticalAlignment="Center"
+                                                                       Foreground="{DynamicResource TextBrush}"
+                                                                       Text="{Binding SelectedItem.Name, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                                       TextTrimming="CharacterEllipsis"/>
+                                                            <Path Grid.Column="1"
+                                                                  Data="M 0 0 L 4 4 L 8 0"
+                                                                  Stroke="{DynamicResource MutedTextBrush}"
+                                                                  StrokeThickness="1.5"
+                                                                  StrokeStartLineCap="Round"
+                                                                  StrokeEndLineCap="Round"
+                                                                  StrokeLineJoin="Round"
+                                                                  Width="9" Height="5"
+                                                                  Stretch="Uniform"
+                                                                  HorizontalAlignment="Center"
+                                                                  VerticalAlignment="Center"/>
+                                                        </Grid>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ClassicHoverBorderBrush}"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsChecked" Value="True">
+                                                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ClassicFocusBorderBrush}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </ToggleButton.Template>
+                                        </ToggleButton>
+                                        <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}"
+                                               Placement="Bottom" VerticalOffset="3" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+                                            <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                                    MaxHeight="280"
+                                                    Background="{DynamicResource PanelBrush}"
+                                                    BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="7"
+                                                    Padding="2,3">
+                                                <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto">
+                                                    <StackPanel IsItemsHost="True"/>
+                                                </ScrollViewer>
+                                            </Border>
+                                        </Popup>
+                                    </Grid>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </DataTrigger>
+                </Style.Triggers>
             </Style>
             <Style x:Key="ConflictTabRadioButtonStyle" TargetType="RadioButton">
                 <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
@@ -68,6 +252,43 @@
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding UsePdaTheme, ElementName=Root}" Value="False">
+                        <Setter Property="Margin" Value="0"/>
+                        <Setter Property="Padding" Value="14,6"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="RadioButton">
+                                    <Border x:Name="Chrome"
+                                            Background="Transparent"
+                                            BorderBrush="Transparent"
+                                            BorderThickness="1"
+                                            CornerRadius="5"
+                                            Padding="{TemplateBinding Padding}"
+                                            SnapsToDevicePixels="True">
+                                        <Grid Background="Transparent">
+                                            <ContentPresenter HorizontalAlignment="Center"
+                                                              VerticalAlignment="Center"
+                                                              RecognizesAccessKey="True"/>
+                                        </Grid>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ClassicRowHoverBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ClassicCardBackgroundBrush}"/>
+                                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ClassicHoverBorderBrush}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </DataTrigger>
+                </Style.Triggers>
             </Style>
             <Style x:Key="ConflictTabButtonStyle" TargetType="Button">
                 <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
@@ -100,39 +321,120 @@
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding UsePdaTheme, ElementName=Root}" Value="False">
+                        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                        <Setter Property="Background" Value="{DynamicResource ClassicCardBackgroundBrush}"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource ClassicSurfaceBorderBrush}"/>
+                        <Setter Property="Padding" Value="14,6"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Chrome"
+                                            Background="{TemplateBinding Background}"
+                                            BorderBrush="{TemplateBinding BorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="7"
+                                            Padding="{TemplateBinding Padding}"
+                                            SnapsToDevicePixels="True">
+                                        <Grid Background="Transparent">
+                                            <ContentPresenter HorizontalAlignment="Center"
+                                                              VerticalAlignment="Center"
+                                                              RecognizesAccessKey="True"/>
+                                        </Grid>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelHoverBrush}"/>
+                                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ClassicHoverBorderBrush}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsPressed" Value="True">
+                                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelPressedBrush}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter Property="Opacity" Value="0.42"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </DataTrigger>
+                </Style.Triggers>
             </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid Margin="12">
+    <Grid Margin="14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource MutedTextBrush}" FontSize="11" Margin="0,0,0,8"/>
+        <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="2,0,0,10"/>
 
         <Grid Grid.Row="1">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding UsePdaTheme, ElementName=Root}" Value="False">
+                            <Setter Property="Margin" Value="0,0,0,10"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <RadioButton Content="{x:Static res:Strings.Conflict_ModConflicts}" GroupName="ConflictTabs"
-                         IsChecked="{Binding IsModConflictsTab, Mode=OneWay}"
-                         Command="{Binding SelectTabCommand}" CommandParameter="0"
-                         Style="{StaticResource ConflictTabRadioButtonStyle}"/>
-            <RadioButton Grid.Column="1" Content="{x:Static res:Strings.Conflict_FinalTree}" GroupName="ConflictTabs"
-                         IsChecked="{Binding IsFinalTreeTab, Mode=OneWay}"
-                         Command="{Binding SelectTabCommand}" CommandParameter="1"
-                         Style="{StaticResource ConflictTabRadioButtonStyle}"/>
-            <Button Grid.Column="2" Content="{x:Static res:Strings.Common_Refresh}" Command="{Binding RefreshCommand}"
-                    HorizontalAlignment="Right" Style="{StaticResource ConflictTabButtonStyle}"/>
+            <Border>
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="BorderThickness" Value="0"/>
+                        <Setter Property="Padding" Value="0"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding UsePdaTheme, ElementName=Root}" Value="False">
+                                <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource ClassicSurfaceBorderBrush}"/>
+                                <Setter Property="BorderThickness" Value="1"/>
+                                <Setter Property="CornerRadius" Value="7"/>
+                                <Setter Property="Padding" Value="2"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton Content="{x:Static res:Strings.Conflict_ModConflicts}" GroupName="ConflictTabs"
+                                 IsChecked="{Binding IsModConflictsTab, Mode=OneWay}"
+                                 Command="{Binding SelectTabCommand}" CommandParameter="0"
+                                 Style="{StaticResource ConflictTabRadioButtonStyle}"/>
+                    <RadioButton Content="{x:Static res:Strings.Conflict_FinalTree}" GroupName="ConflictTabs"
+                                 IsChecked="{Binding IsFinalTreeTab, Mode=OneWay}"
+                                 Command="{Binding SelectTabCommand}" CommandParameter="1"
+                                 Style="{StaticResource ConflictTabRadioButtonStyle}"/>
+                </StackPanel>
+            </Border>
+            <Button Grid.Column="1" Content="{x:Static res:Strings.Common_Refresh}" Command="{Binding RefreshCommand}"
+                    HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource ConflictTabButtonStyle}"/>
         </Grid>
 
-        <Border Grid.Row="2" Background="{DynamicResource FieldBackgroundBrush}"
-                BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" Padding="9">
+        <Border Grid.Row="2" Background="{DynamicResource FieldBackgroundBrush}" Padding="10">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="BorderBrush" Value="{DynamicResource StrokeBrush}"/>
+                    <Setter Property="BorderThickness" Value="1"/>
+                    <Setter Property="CornerRadius" Value="0"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding UsePdaTheme, ElementName=Root}" Value="False">
+                            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource ClassicSurfaceBorderBrush}"/>
+                            <Setter Property="CornerRadius" Value="8"/>
+                            <Setter Property="Padding" Value="12"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
             <Grid>
                 <Grid>
                     <Grid.Style>
@@ -146,15 +448,21 @@
                         </Style>
                     </Grid.Style>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                    <Grid Margin="0,0,0,8">
+                    <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <TextBlock Text="{x:Static res:Strings.Common_Mod}" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                        <TextBlock Text="{x:Static res:Strings.Common_Mod}" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,10,0"/>
                         <ComboBox Grid.Column="1" ItemsSource="{Binding Mods}" SelectedItem="{Binding SelectedMod}"
-                                  Style="{StaticResource Mo2ComboBoxStyle}" DisplayMemberPath="Name"/>
+                                  Style="{StaticResource ConflictComboBoxStyle}" DisplayMemberPath="Name"/>
                     </Grid>
-                    <TabControl Grid.Row="1">
-                        <TabItem Header="{x:Static res:Strings.Conflict_Wins}">
-                            <DataGrid ItemsSource="{Binding WinningFiles}" Style="{StaticResource Mo2DataGridStyle}"
+                    <TabControl x:Name="ConflictCategoryTabs" Grid.Row="1">
+                        <TabItem>
+                            <TabItem.Header>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentGreenBrush}" Margin="0,0,7,0"/>
+                                    <TextBlock Text="{x:Static res:Strings.Conflict_Wins}"/>
+                                </StackPanel>
+                            </TabItem.Header>
+                            <DataGrid ItemsSource="{Binding WinningFiles}" Style="{StaticResource ConflictDataGridStyle}"
                                       AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                                       RowHeight="30"
                                       CanUserResizeColumns="True" CanUserResizeRows="False"
@@ -179,8 +487,14 @@
                                 </DataGrid.Columns>
                             </DataGrid>
                         </TabItem>
-                        <TabItem Header="{x:Static res:Strings.Conflict_Loses}">
-                            <DataGrid ItemsSource="{Binding LosingFiles}" Style="{StaticResource Mo2DataGridStyle}"
+                        <TabItem>
+                            <TabItem.Header>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="7" Height="7" Fill="{DynamicResource DangerBrush}" Margin="0,0,7,0"/>
+                                    <TextBlock Text="{x:Static res:Strings.Conflict_Loses}"/>
+                                </StackPanel>
+                            </TabItem.Header>
+                            <DataGrid ItemsSource="{Binding LosingFiles}" Style="{StaticResource ConflictDataGridStyle}"
                                       AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                                       RowHeight="30"
                                       CanUserResizeColumns="True" CanUserResizeRows="False"
@@ -205,8 +519,14 @@
                                 </DataGrid.Columns>
                             </DataGrid>
                         </TabItem>
-                        <TabItem Header="{x:Static res:Strings.Conflict_Unique}">
-                            <DataGrid ItemsSource="{Binding UniqueFiles}" Style="{StaticResource Mo2DataGridStyle}"
+                        <TabItem>
+                            <TabItem.Header>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="7" Height="7" Fill="{DynamicResource MutedTextBrush}" Margin="0,0,7,0"/>
+                                    <TextBlock Text="{x:Static res:Strings.Conflict_Unique}"/>
+                                </StackPanel>
+                            </TabItem.Header>
+                            <DataGrid ItemsSource="{Binding UniqueFiles}" Style="{StaticResource ConflictDataGridStyle}"
                                       AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="{x:Static res:Strings.Common_File}" Binding="{Binding RelativePath}" Width="*"/>
@@ -229,29 +549,82 @@
                         </Style>
                     </Grid.Style>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                    <Grid Margin="0,0,0,8">
+                    <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
-                        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static res:Strings.Conflict_SearchTooltip}"/>
+                        <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static res:Strings.Conflict_SearchTooltip}">
+                            <TextBox.Style>
+                                <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding UsePdaTheme, ElementName=Root}" Value="False">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource ClassicSurfaceBorderBrush}"/>
+                                            <Setter Property="MinHeight" Value="32"/>
+                                            <Setter Property="Padding" Value="10,5"/>
+                                            <Setter Property="VerticalContentAlignment" Value="Center"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="TextBox">
+                                                        <Border x:Name="Border"
+                                                                Background="{TemplateBinding Background}"
+                                                                BorderBrush="{TemplateBinding BorderBrush}"
+                                                                BorderThickness="1"
+                                                                CornerRadius="7"
+                                                                SnapsToDevicePixels="True">
+                                                            <ScrollViewer x:Name="PART_ContentHost"
+                                                                          Margin="{TemplateBinding Padding}"
+                                                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource ClassicHoverBorderBrush}"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                                                <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource ClassicFocusBorderBrush}"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBox.Style>
+                        </TextBox>
                         <ComboBox Grid.Column="1" Margin="8,0,0,0" ItemsSource="{Binding FinalFileFilters}"
                                   SelectedValue="{Binding SelectedFinalFileFilter}" SelectedValuePath="Value"
                                   DisplayMemberPath="Name"
-                                  Style="{StaticResource Mo2ComboBoxStyle}"/>
+                                  Style="{StaticResource ConflictComboBoxStyle}"/>
                     </Grid>
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding VisibleFinalFiles}" Style="{StaticResource Mo2DataGridStyle}"
-                              AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                              EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="{x:Static res:Strings.Conflict_RelativePath}" Binding="{Binding RelativePath}" Width="*"/>
-                            <DataGridTextColumn Binding="{Binding ProvidersDisplay}" Width="*">
-                                <DataGridTextColumn.Header>
-                                    <TextBlock Text="{x:Static res:Strings.Conflict_ProviderChain}"
-                                               ToolTip="{x:Static res:Strings.Conflict_ProviderChainTooltip}"
-                                               ToolTipService.InitialShowDelay="600"
-                                               ToolTipService.BetweenShowDelay="0"/>
-                                </DataGridTextColumn.Header>
-                            </DataGridTextColumn>
-                        </DataGrid.Columns>
-                    </DataGrid>
+                    <Border Grid.Row="1"
+                            Background="{DynamicResource FieldBackgroundBrush}"
+                            ClipToBounds="True">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="BorderThickness" Value="0"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding UsePdaTheme, ElementName=Root}" Value="False">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource ClassicSurfaceBorderBrush}"/>
+                                        <Setter Property="BorderThickness" Value="1"/>
+                                        <Setter Property="CornerRadius" Value="7"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <DataGrid ItemsSource="{Binding VisibleFinalFiles}" Style="{StaticResource ConflictDataGridStyle}"
+                                  AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{x:Static res:Strings.Conflict_RelativePath}" Binding="{Binding RelativePath}" Width="*"/>
+                                <DataGridTextColumn Binding="{Binding ProvidersDisplay}" Width="*">
+                                    <DataGridTextColumn.Header>
+                                        <TextBlock Text="{x:Static res:Strings.Conflict_ProviderChain}"
+                                                   ToolTip="{x:Static res:Strings.Conflict_ProviderChainTooltip}"
+                                                   ToolTipService.InitialShowDelay="600"
+                                                   ToolTipService.BetweenShowDelay="0"/>
+                                    </DataGridTextColumn.Header>
+                                </DataGridTextColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
                 </Grid>
             </Grid>
         </Border>

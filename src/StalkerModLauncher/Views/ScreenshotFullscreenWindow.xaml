@@ -12,30 +12,12 @@
         ShowInTaskbar="False"
         KeyDown="Window_OnKeyDown"
         PreviewMouseWheel="Window_OnPreviewMouseWheel">
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="64"/>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="64"/>
-        </Grid.ColumnDefinitions>
-
-        <Button Grid.Column="0"
-                Content="◀"
-                Command="{Binding GoPreviousCommand}"
-                IsEnabled="{Binding CanGoPrevious}"
-                Width="46"
-                Height="64"
-                Padding="0"
-                FontSize="24"
-                VerticalAlignment="Center"
-                Background="#AA111820"
-                BorderBrush="#66717D"
-                BorderThickness="1"/>
-
-        <Image Grid.Column="1"
+    <Grid Background="Transparent">
+        <Image x:Name="FullScreenImage"
                Source="{Binding SelectedScreenshot}"
                Stretch="Uniform"
-               Margin="8"
+               Margin="0"
+               RenderOptions.BitmapScalingMode="HighQuality"
                MouseLeftButtonDown="Image_OnMouseLeftButtonDown">
             <Image.ContextMenu>
                 <ContextMenu>
@@ -45,44 +27,83 @@
             </Image.ContextMenu>
         </Image>
 
-        <Grid Grid.Column="2">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
-            <Button Content="×"
-                    Width="42"
-                    Height="42"
-                    Padding="0"
-                    Margin="0,12,12,0"
-                    HorizontalAlignment="Right"
-                    FontSize="22"
-                    Background="#AA111820"
-                    BorderBrush="#66717D"
-                    BorderThickness="1"
-                    Click="CloseButton_OnClick"/>
-            <Button Grid.Row="1"
-                    Content="▶"
-                    Command="{Binding GoNextCommand}"
-                    IsEnabled="{Binding CanGoNext}"
-                    Width="46"
-                    Height="64"
-                    Padding="0"
-                    FontSize="24"
-                    VerticalAlignment="Center"
-                    Background="#AA111820"
-                    BorderBrush="#66717D"
-                    BorderThickness="1"/>
-        </Grid>
+        <Border HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0,12,0,0"
+                Padding="10,4"
+                CornerRadius="4"
+                Background="#88090D12"
+                Opacity="0.55"
+                IsHitTestVisible="False">
+            <TextBlock Text="{x:Static res:Strings.Screenshots_FullscreenHint}"
+                       Foreground="#C9C7B8"
+                       FontSize="12"/>
+        </Border>
 
-        <TextBlock Grid.Column="1"
-                   Text="{x:Static res:Strings.Screenshots_FullscreenHint}"
-                   HorizontalAlignment="Center"
-                   VerticalAlignment="Bottom"
-                   Margin="0,0,0,12"
-                   Padding="10,5"
-                   Foreground="#C9C7B8"
-                   Background="#AA111820"
-                   FontSize="12"/>
+        <Border HorizontalAlignment="Center"
+                VerticalAlignment="Bottom"
+                Margin="0,0,0,62"
+                Padding="10,5"
+                Background="{DynamicResource ScreenshotDockBackgroundBrush}"
+                BorderBrush="{DynamicResource ScreenshotDockBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="4"
+                IsHitTestVisible="False">
+            <TextBlock Text="{Binding StatusText}"
+                       Foreground="{DynamicResource TextBrush}"/>
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Visibility" Value="Visible"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding StatusText}" Value="">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+        </Border>
+
+        <Border x:Name="ScreenshotDock"
+                Style="{DynamicResource ScreenshotDockBorderStyle}"
+                Margin="0,0,0,14">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Style="{DynamicResource ScreenshotDockButtonStyle}"
+                        Command="{Binding GoPreviousCommand}"
+                        IsEnabled="{Binding CanGoPrevious}"
+                        ToolTip="{x:Static res:Strings.Screenshots_Previous}">
+                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="12" Text="&#xE76B;"/>
+                </Button>
+                <TextBlock x:Name="CounterTextBlock"
+                           Text="{Binding CounterText}"
+                           MinWidth="44"
+                           Margin="6,0"
+                           TextAlignment="Center"
+                           VerticalAlignment="Center"
+                           FontSize="12"
+                           Foreground="{DynamicResource MutedTextBrush}"/>
+                <Button Style="{DynamicResource ScreenshotDockButtonStyle}"
+                        Command="{Binding GoNextCommand}"
+                        IsEnabled="{Binding CanGoNext}"
+                        ToolTip="{x:Static res:Strings.Screenshots_Next}">
+                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="12" Text="&#xE76C;"/>
+                </Button>
+                <Border Width="1"
+                        Height="16"
+                        Margin="6,0"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource ScreenshotDockDividerBrush}"/>
+                <Button Style="{DynamicResource ScreenshotDockButtonStyle}"
+                        Command="{Binding CopySelectedScreenshotCommand}"
+                        ToolTip="{x:Static res:Strings.Screenshots_Copy}">
+                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="13" Text="&#xE8C8;"/>
+                </Button>
+                <Button Style="{DynamicResource ScreenshotDockButtonStyle}"
+                        Margin="2,0,0,0"
+                        ToolTip="{x:Static res:Strings.Common_Close}"
+                        Click="CloseButton_OnClick">
+                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="12" Text="&#xE711;"/>
+                </Button>
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

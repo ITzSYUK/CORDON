@@ -2,23 +2,30 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Background="Transparent">
-    <Border Background="{StaticResource PanelBrush}"
-            BorderBrush="{StaticResource StrokeBrush}"
-            BorderThickness="1"
-            CornerRadius="6"
-            Padding="14">
-        <StackPanel Cursor="Hand"
-                    HorizontalAlignment="Center">
-            <TextBlock Text="CORDON"
-                       FontSize="28"
-                       FontWeight="Black"
-                       Foreground="{StaticResource AccentBrush}"
-                       HorizontalAlignment="Center"/>
-            <TextBlock Text="S.T.A.L.K.E.R. Mod Launcher"
-                       Foreground="{StaticResource MutedTextBrush}"
-                       FontSize="12.5"
-                       Margin="0,1,0,0"
-                       HorizontalAlignment="Center"/>
-        </StackPanel>
+    <Border Background="Transparent"
+            BorderBrush="{DynamicResource ClassicTableDividerBrush}"
+            BorderThickness="0,0,0,1"
+            SnapsToDevicePixels="True">
+        <Grid Cursor="Hand" Background="Transparent">
+            <Border Background="{DynamicResource ClassicGlassSheenBrush}"
+                    Opacity="0.24"
+                    IsHitTestVisible="False"/>
+            <StackPanel Margin="12,10,12,9"
+                        VerticalAlignment="Center">
+                <TextBlock Text="CORDON"
+                           FontSize="17"
+                           FontWeight="Black"
+                           Foreground="{StaticResource AccentBrush}"
+                           LineHeight="20"
+                           TextWrapping="NoWrap"/>
+                <TextBlock Text="S.T.A.L.K.E.R. Mod Launcher"
+                           Foreground="{StaticResource MutedTextBrush}"
+                           FontSize="10.5"
+                           LineHeight="13"
+                           Margin="0,1,0,0"
+                           TextWrapping="NoWrap"
+                           TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+        </Grid>
     </Border>
 </UserControl>
