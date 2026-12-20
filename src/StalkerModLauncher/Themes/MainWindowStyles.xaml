@@ -649,28 +649,32 @@
                     <ControlTemplate TargetType="ToggleButton">
                         <Border x:Name="Chrome"
                                 Background="Transparent"
-                                BorderBrush="{DynamicResource ClassicGlassRimBrush}"
+                                BorderBrush="Transparent"
                                 BorderThickness="1"
                                 CornerRadius="10"
                                 SnapsToDevicePixels="True">
-                            <Grid Background="Transparent"
-                                  infrastructure:GlassBackdropBehavior.SourceName="ClassicBackdropSource"
-                                  infrastructure:GlassBackdropBehavior.CornerRadius="9"
-                                  infrastructure:GlassBackdropBehavior.BlurRadius="12">
-                                <Border x:Name="GlassTint"
-                                        Background="{DynamicResource ClassicGlassTintBrush}"
-                                        IsHitTestVisible="False"/>
-                                <Border Background="{DynamicResource ClassicGlassSheenBrush}"
-                                        IsHitTestVisible="False"/>
+                            <Grid Background="Transparent">
+                                <Grid x:Name="GlassSurface"
+                                      Visibility="Collapsed"
+                                      IsHitTestVisible="False"
+                                      infrastructure:GlassBackdropBehavior.SourceName="ClassicBackdropSource"
+                                      infrastructure:GlassBackdropBehavior.CornerRadius="9"
+                                      infrastructure:GlassBackdropBehavior.BlurRadius="12">
+                                    <Border x:Name="GlassTint"
+                                            Background="{DynamicResource ClassicGlassTintBrush}"
+                                            IsHitTestVisible="False"/>
+                                    <Border Background="{DynamicResource ClassicGlassSheenBrush}"
+                                            IsHitTestVisible="False"/>
+                                </Grid>
                                 <Viewbox x:Name="CollapsedArrow"
-                                         Width="12"
-                                         Height="16">
+                                         Width="15"
+                                         Height="20">
                                     <Path Fill="{StaticResource TextBrush}"
                                           Data="M335.99,42.42 L336,468.99 C336,492.44 316.98,511.45 293.54,511.45 C282.48,511.45 272.42,507.23 264.86,500.3 L15.37,293.87 C-2.67,278.95 -5.19,252.21 9.73,234.17 C11.22,232.37 12.85,230.71 14.55,229.21 L265.69,10.42 C283.35,-4.96 310.16,-3.09 325.54,14.57 C332.54,22.61 335.97,32.53 335.99,42.42 Z"/>
                                 </Viewbox>
                                 <Viewbox x:Name="ExpandedArrow"
-                                         Width="12"
-                                         Height="16"
+                                         Width="15"
+                                         Height="20"
                                          Opacity="0">
                                     <Path Fill="{StaticResource TextBrush}"
                                           Data="M0,469 V42.42 C0.02,32.53 3.46,22.61 10.45,14.57 C25.84,-3.09 52.65,-4.96 70.31,10.42 L321.46,229.2 C323.15,230.71 324.78,232.37 326.27,234.17 C341.19,252.21 338.67,278.95 320.63,293.87 L71.14,500.3 C63.58,507.23 53.52,511.46 42.46,511.46 C19.02,511.46 0,492.44 0,469 Z"/>
@@ -679,6 +683,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="GlassSurface" Property="Visibility" Value="Visible"/>
                                 <Setter TargetName="GlassTint" Property="Background">
                                     <Setter.Value>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
@@ -697,7 +702,9 @@
                                 </Setter>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="GlassSurface" Property="Visibility" Value="Visible"/>
                                 <Setter TargetName="GlassTint" Property="Background" Value="#990C0F0A"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ClassicGlassRimBrush}"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="CollapsedArrow" Property="Opacity" Value="0"/>
@@ -1102,22 +1109,24 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListViewItem">
-                        <Border x:Name="RowChrome"
-                                Background="Transparent"
-                                BorderBrush="Transparent"
-                                BorderThickness="1">
-                            <StackPanel>
-                                <Border x:Name="ModGroupHeader"
-                                        MinHeight="26"
-                                        HorizontalAlignment="Stretch"
-                                        Background="{DynamicResource PanelAltBrush}"
-                                        BorderBrush="{DynamicResource StrokeBrush}"
-                                        BorderThickness="0,1"
-                                        SnapsToDevicePixels="True"
-                                        UseLayoutRounding="True"
-                                        Cursor="Hand"
-                                        Visibility="Collapsed">
+                        <StackPanel>
+                            <Border x:Name="ModGroupHeader"
+                                    MinHeight="26"
+                                    HorizontalAlignment="Stretch"
+                                    Background="{DynamicResource PanelAltBrush}"
+                                    BorderBrush="{DynamicResource StrokeBrush}"
+                                    BorderThickness="0,1"
+                                    SnapsToDevicePixels="True"
+                                    UseLayoutRounding="True"
+                                    Cursor="Hand"
+                                    Visibility="Collapsed">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
                                     <Border x:Name="GroupTab"
+                                            Grid.Column="0"
                                             HorizontalAlignment="Left"
                                             VerticalAlignment="Stretch"
                                             Margin="0,-1,0,0"
@@ -1168,8 +1177,21 @@
                                                        VerticalAlignment="Center"/>
                                         </Grid>
                                     </Border>
-                                </Border>
+                                    <TextBlock x:Name="GroupCountBadge"
+                                               Grid.Column="1"
+                                               Text="{Binding GroupCountText}"
+                                               Foreground="{DynamicResource MutedTextBrush}"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               Margin="8,0,10,0"
+                                               VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
 
+                            <Border x:Name="RowChrome"
+                                    Background="Transparent"
+                                    BorderBrush="Transparent"
+                                    BorderThickness="1">
                                 <Grid x:Name="ModBody" ClipToBounds="True">
                                 <Grid x:Name="RowContent" Margin="{TemplateBinding Padding}">
                                     <Grid.RowDefinitions>
@@ -1308,10 +1330,10 @@
                                 <Border x:Name="GroupEndDropLine" Height="2" Margin="0,0,0,2"
                                         VerticalAlignment="Bottom" IsHitTestVisible="False"/>
                                 </Grid>
-                            </StackPanel>
-                        </Border>
+                            </Border>
+                        </StackPanel>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
+                            <Trigger SourceName="RowChrome" Property="IsMouseOver" Value="True">
                                 <Setter TargetName="RowChrome" Property="Background" Value="{DynamicResource PanelAltBrush}"/>
                                 <Setter TargetName="ActionRail" Property="Opacity" Value="1"/>
                                 <Setter TargetName="ActionRail" Property="IsHitTestVisible" Value="True"/>
@@ -1328,6 +1350,8 @@
                                 <Setter TargetName="ModGroupHeader" Property="Visibility" Value="Visible"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsGroupCollapsed}" Value="True">
+                                <Setter Property="Focusable" Value="False"/>
+                                <Setter TargetName="RowChrome" Property="Visibility" Value="Collapsed"/>
                                 <Setter TargetName="ModBody" Property="Visibility" Value="Collapsed"/>
                                 <Setter TargetName="GroupToggleChevron" Property="RenderTransform">
                                     <Setter.Value>

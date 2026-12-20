@@ -177,7 +177,7 @@ public static class ModListEditor
             return false;
         }
 
-        var insertionIndex = selected.Min(profile.Mods.IndexOf);
+        var insertionIndex = ResolveNonSplittingInsertionIndex(profile, selected, selected.Min(profile.Mods.IndexOf));
         MoveManyToInsertionIndex(profile, selected, insertionIndex);
         var created = SetGroup(selected, normalized);
         PruneCollapsedGroups(profile);
@@ -237,15 +237,134 @@ public static class ModListEditor
                 .LastOrDefault(item =>
                     !selectedSet.Contains(item.mod) &&
                     item.mod.GroupName.Equals(normalized, StringComparison.OrdinalIgnoreCase));
+            if (target.mod is null)
+            {
+                target = profile.Mods
+                    .Select((mod, index) => (mod, index))
+                    .LastOrDefault(item =>
+                        item.mod.GroupName.Equals(normalized, StringComparison.OrdinalIgnoreCase));
+            }
+
             if (target.mod is not null)
             {
-                moved = MoveManyToInsertionIndex(profile, selected, target.index + 1);
+                var insertionIndex = ResolveNonSplittingInsertionIndex(profile, selected, target.index + 1);
+                moved = MoveManyToInsertionIndex(profile, selected, insertionIndex);
             }
+        }
+        else
+        {
+            moved = MoveSplitUngroupedSelectionOutsideGroups(profile, selected);
         }
 
         var regrouped = SetGroup(selected, normalized);
         PruneCollapsedGroups(profile);
         return regrouped || moved;
+    }
+
+    private static int ResolveNonSplittingInsertionIndex(
+        ModProfile profile,
+        IReadOnlyList<ModEntry> selected,
+        int insertionIndex)
+    {
+        var selectedSet = selected.ToHashSet();
+        var remainder = profile.Mods.Where(mod => !selectedSet.Contains(mod)).ToList();
+        var removedBefore = profile.Mods.Take(insertionIndex).Count(selectedSet.Contains);
+        var adjustedIndex = Math.Clamp(insertionIndex - removedBefore, 0, remainder.Count);
+        if (adjustedIndex <= 0 || adjustedIndex >= remainder.Count)
+        {
+            return insertionIndex;
+        }
+
+        var previousGroup = remainder[adjustedIndex - 1].GroupName.Trim();
+        var nextGroup = remainder[adjustedIndex].GroupName.Trim();
+        if (previousGroup.Length == 0 || !previousGroup.Equals(nextGroup, StringComparison.OrdinalIgnoreCase))
+        {
+            return insertionIndex;
+        }
+
+        var lastInGroup = remainder[adjustedIndex];
+        for (var index = adjustedIndex + 1; index < remainder.Count; index++)
+        {
+            if (!remainder[index].GroupName.Trim().Equals(previousGroup, StringComparison.OrdinalIgnoreCase))
+            {
+                break;
+            }
+
+            lastInGroup = remainder[index];
+        }
+
+        return profile.Mods.IndexOf(lastInGroup) + 1;
+    }
+
+    private static bool MoveSplitUngroupedSelectionOutsideGroups(
+        ModProfile profile,
+        IReadOnlyList<ModEntry> selected)
+    {
+        var selectedSet = selected.ToHashSet();
+        var moved = false;
+        var movesByGroupEnd = new Dictionary<ModEntry, List<ModEntry>>();
+        var runStart = 0;
+        while (runStart < profile.Mods.Count)
+        {
+            var groupName = profile.Mods[runStart].GroupName.Trim();
+            if (groupName.Length == 0)
+            {
+                runStart++;
+                continue;
+            }
+
+            var runEnd = runStart;
+            while (runEnd + 1 < profile.Mods.Count &&
+                   profile.Mods[runEnd + 1].GroupName.Trim().Equals(groupName, StringComparison.OrdinalIgnoreCase))
+            {
+                runEnd++;
+            }
+
+            var firstRemaining = -1;
+            var lastRemaining = -1;
+            for (var index = runStart; index <= runEnd; index++)
+            {
+                if (!selectedSet.Contains(profile.Mods[index]))
+                {
+                    if (firstRemaining < 0)
+                    {
+                        firstRemaining = index;
+                    }
+
+                    lastRemaining = index;
+                }
+            }
+
+            if (firstRemaining >= 0 && lastRemaining > firstRemaining)
+            {
+                var splitMods = new List<ModEntry>();
+                for (var index = firstRemaining + 1; index < lastRemaining; index++)
+                {
+                    if (selectedSet.Contains(profile.Mods[index]))
+                    {
+                        splitMods.Add(profile.Mods[index]);
+                    }
+                }
+
+                if (splitMods.Count > 0)
+                {
+                    movesByGroupEnd[profile.Mods[lastRemaining]] = splitMods;
+                }
+            }
+
+            runStart = runEnd + 1;
+        }
+
+        foreach (var (anchor, modsToMove) in movesByGroupEnd)
+        {
+            var anchorIndex = profile.Mods.IndexOf(anchor);
+            if (anchorIndex >= 0)
+            {
+                moved |= MoveManyToInsertionIndex(profile, modsToMove, anchorIndex + 1);
+            }
+        }
+
+        return moved;
     }
 
     public static bool SetGroup(IEnumerable<ModEntry> mods, string groupName)

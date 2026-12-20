@@ -10,6 +10,7 @@ namespace StalkerModLauncher.ViewModels;
 public sealed partial class MainViewModel
 {
     private readonly HashSet<ModProfile> _profilesAddingMods = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<ModProfile> _profilesRemovingMods = new(ReferenceEqualityComparer.Instance);
     private bool _isAddingDroppedMods;
 
     private void AddMods(ModProfile profile, IEnumerable<(string Path, string? Name)> sources)
@@ -131,20 +132,7 @@ public sealed partial class MainViewModel
 
     public void MoveModToEnd(ModEntry source)
     {
-        var targetGroup = SelectedProfile?.Mods.LastOrDefault(mod => !ReferenceEquals(mod, source))?.GroupName
-                          ?? string.Empty;
-        if (!CanEditSelectedProfile ||
-            SelectedProfile is null ||
-            !ModListEditor.MoveToEnd(SelectedProfile, source))
-        {
-            return;
-        }
-
-        ModListEditor.SetGroup([source], targetGroup);
-        ModListEditor.PruneCollapsedGroups(SelectedProfile);
-        SelectedMod = source;
-        CreateFilteredModsView();
-        RaiseCommandStates();
+        MoveModsToEnd([source]);
     }
 
     public void MoveModToInsertionIndex(ModEntry source, int insertionIndex)
@@ -196,13 +184,24 @@ public sealed partial class MainViewModel
 
     private void CompleteModReorder(
         ModProfile profile,
-        ModEntry selectedMod,
+        ModEntry? selectedMod,
         bool affectsOverlay)
     {
         ModListEditor.PruneCollapsedGroups(profile);
         RefreshFilteredModsView();
 
-        SelectedMod = selectedMod;
+        if (selectedMod is not null &&
+            profile.Mods.Contains(selectedMod) &&
+            selectedMod.IsVisibleInModList &&
+            !selectedMod.IsGroupCollapsed)
+        {
+            SelectedMod = selectedMod;
+        }
+        else
+        {
+            ClearHiddenOrCollapsedSelection(profile);
+        }
+
         _validationCache.Remove(profile);
         _automaticExecutableRefreshTimes[profile] = DateTime.UtcNow;
         RefreshAutomaticExecutableSelection(profile, Strings.Log_ReasonModListChanged);
@@ -254,6 +253,16 @@ public sealed partial class MainViewModel
     public void MoveModGroupToEnd(string groupName) =>
         MoveModsToBoundary(GetModGroupMods(groupName), moveToEnd: true, preserveGroups: true);
 
+    public bool CanMoveModGroupByOffset(string groupName, int offset)
+    {
+        if (!CanEditSelectedProfile || SelectedProfile is null || offset is not (-1 or 1))
+        {
+            return false;
+        }
+
+        return TryGetModGroupBlockMove(SelectedProfile, groupName, offset, out _, out _);
+    }
+
     public void MoveModGroupByOffset(string groupName, int offset)
     {
         if (!CanEditSelectedProfile || SelectedProfile is null || offset is not (-1 or 1))
@@ -261,23 +270,61 @@ public sealed partial class MainViewModel
             return;
         }
 
-        var groups = GetModGroupNames();
-        var sourceIndex = groups.ToList().FindIndex(name =>
-            name.Equals(groupName, StringComparison.OrdinalIgnoreCase));
-        var targetIndex = sourceIndex + offset;
-        if (sourceIndex < 0 || targetIndex < 0 || targetIndex >= groups.Count)
+        if (!TryGetModGroupBlockMove(SelectedProfile, groupName, offset, out var groupMods, out var insertionIndex))
         {
             return;
         }
 
-        var targetMods = GetModGroupMods(groups[targetIndex]);
-        var insertionIndex = offset < 0
-            ? SelectedProfile.Mods.IndexOf(targetMods[0])
-            : SelectedProfile.Mods.IndexOf(targetMods[^1]) + 1;
         MoveModsToInsertionIndex(
-            GetModGroupMods(groupName),
+            groupMods,
             insertionIndex,
             preserveGroups: true);
+    }
+
+    private static bool TryGetModGroupBlockMove(
+        ModProfile profile,
+        string groupName,
+        int offset,
+        out IReadOnlyList<ModEntry> groupMods,
+        out int insertionIndex)
+    {
+        groupMods = [];
+        insertionIndex = -1;
+        if (string.IsNullOrWhiteSpace(groupName))
+        {
+            return false;
+        }
+
+        ModListEditor.UpdateViewGroupKeys(profile);
+        var blocks = new List<(ModGroupKey Key, int StartIndex, int EndIndex)>();
+        for (var index = 0; index < profile.Mods.Count; index++)
+        {
+            var key = profile.Mods[index].ViewGroupKey;
+            if (blocks.Count > 0 && blocks[^1].Key == key)
+            {
+                var last = blocks[^1];
+                blocks[^1] = (last.Key, last.StartIndex, index);
+            }
+            else
+            {
+                blocks.Add((key, index, index));
+            }
+        }
+
+        var sourceIndex = blocks.FindIndex(block =>
+            block.Key.IsGroup && block.Key.Name.Equals(groupName, StringComparison.OrdinalIgnoreCase));
+        var targetIndex = sourceIndex + offset;
+        if (sourceIndex < 0 || targetIndex < 0 || targetIndex >= blocks.Count)
+        {
+            return false;
+        }
+
+        var targetBlock = blocks[targetIndex];
+        insertionIndex = offset < 0 ? targetBlock.StartIndex : targetBlock.EndIndex + 1;
+        groupMods = profile.Mods
+            .Where(mod => mod.GroupName.Equals(groupName, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        return groupMods.Count > 0;
     }
 
     private void MoveModsToBoundary(IReadOnlyList<ModEntry> sources, bool moveToEnd, bool preserveGroups)
@@ -288,10 +335,6 @@ public sealed partial class MainViewModel
         }
 
         var profile = SelectedProfile;
-        var selected = sources.ToHashSet();
-        var targetGroup = moveToEnd
-            ? profile.Mods.LastOrDefault(mod => !selected.Contains(mod))?.GroupName ?? string.Empty
-            : string.Empty;
         var moved = false;
         var regrouped = false;
         if (!RunModReorder(profile, () =>
@@ -299,7 +342,7 @@ public sealed partial class MainViewModel
                 moved = moveToEnd
                     ? ModListEditor.MoveManyToEnd(profile, sources)
                     : ModListEditor.MoveManyToStart(profile, sources);
-                regrouped = !preserveGroups && ModListEditor.SetGroup(sources, targetGroup);
+                regrouped = !preserveGroups && ModListEditor.SetGroup(sources, string.Empty);
                 return moved || regrouped;
             }))
         {
@@ -344,6 +387,7 @@ public sealed partial class MainViewModel
             _profilesTogglingMods.Remove(profile);
         }
 
+        UpdateGroupHeaderCounts(profile);
         _validationCache.Remove(profile);
         SynchronizeProfileFileWatchers();
         _automaticExecutableRefreshTimes[profile] = DateTime.UtcNow;
@@ -380,6 +424,7 @@ public sealed partial class MainViewModel
             _profilesTogglingMods.Remove(profile);
         }
 
+        UpdateGroupHeaderCounts(profile);
         _validationCache.Remove(profile);
         SynchronizeProfileFileWatchers();
         _automaticExecutableRefreshTimes[profile] = DateTime.UtcNow;
@@ -391,39 +436,55 @@ public sealed partial class MainViewModel
 
     public bool CreateModGroup(IReadOnlyList<ModEntry> mods, string groupName)
     {
-        if (!CanEditSelectedProfile || SelectedProfile is null ||
-            !ModListEditor.CreateGroup(SelectedProfile, mods, groupName))
+        if (!CanEditSelectedProfile || SelectedProfile is null)
         {
             return false;
         }
 
-        CreateFilteredModsView();
-        _autoSave.Schedule();
+        var profile = SelectedProfile;
+        var originalOrder = profile.Mods.ToArray();
+        if (!RunModReorder(profile, () => ModListEditor.CreateGroup(profile, mods, groupName)))
+        {
+            return false;
+        }
+
+        var orderChanged = !profile.Mods.SequenceEqual(originalOrder);
+        CompleteModReorder(profile, mods.LastOrDefault(profile.Mods.Contains) ?? SelectedMod ?? profile.Mods[0], orderChanged);
         return true;
     }
 
     public bool RenameModGroup(string oldName, string newName)
     {
-        if (!CanEditSelectedProfile || SelectedProfile is null ||
-            !ModListEditor.RenameGroup(SelectedProfile, oldName, newName))
+        if (!CanEditSelectedProfile || SelectedProfile is null)
         {
             return false;
         }
 
-        CreateFilteredModsView();
+        var profile = SelectedProfile;
+        if (!RunModReorder(profile, () => ModListEditor.RenameGroup(profile, oldName, newName)))
+        {
+            return false;
+        }
+
+        RefreshFilteredModsView();
         _autoSave.Schedule();
         return true;
     }
 
     public void DeleteModGroup(string groupName)
     {
-        if (!CanEditSelectedProfile || SelectedProfile is null ||
-            !ModListEditor.DeleteGroup(SelectedProfile, groupName))
+        if (!CanEditSelectedProfile || SelectedProfile is null)
         {
             return;
         }
 
-        CreateFilteredModsView();
+        var profile = SelectedProfile;
+        if (!RunModReorder(profile, () => ModListEditor.DeleteGroup(profile, groupName)))
+        {
+            return;
+        }
+
+        RefreshFilteredModsView();
         _autoSave.Schedule();
     }
 
@@ -462,6 +523,24 @@ public sealed partial class MainViewModel
         }
 
         SelectedProfile.CollapsedModGroups = groups;
+        RefreshFilteredModsView(refresh: true);
+        _autoSave.Schedule();
+    }
+
+    public void SetAllModGroupsCollapsed(bool collapsed)
+    {
+        if (SelectedProfile is null)
+        {
+            return;
+        }
+
+        var target = collapsed ? GetModGroupNames().ToList() : [];
+        if (new HashSet<string>(SelectedProfile.CollapsedModGroups, StringComparer.OrdinalIgnoreCase).SetEquals(target))
+        {
+            return;
+        }
+
+        SelectedProfile.CollapsedModGroups = target;
         RefreshFilteredModsView(refresh: true);
         _autoSave.Schedule();
     }
@@ -963,10 +1042,12 @@ public sealed partial class MainViewModel
             return;
         }
 
-        var removed = ModListEditor.Remove(SelectedProfile, mods);
-        RefreshValidation();
-        Log(LocalizedText.Format(Strings.Log_ModsRemovedFormat, removed));
-        _ = SaveAsync();
+        var removed = RemoveModsCore(SelectedProfile, mods);
+        if (removed > 0)
+        {
+            Log(LocalizedText.Format(Strings.Log_ModsRemovedFormat, removed));
+            _ = SaveAsync();
+        }
     }
 
     private void RemoveMod()
@@ -977,37 +1058,47 @@ public sealed partial class MainViewModel
         }
 
         var removed = SelectedMod;
-        ModListEditor.Remove(SelectedProfile, [removed]);
-        RefreshValidation();
-        Log(LocalizedText.Format(Strings.Log_ModRemovedFormat, removed.Name));
-        _ = SaveAsync();
+        if (RemoveModsCore(SelectedProfile, [removed]) > 0)
+        {
+            Log(LocalizedText.Format(Strings.Log_ModRemovedFormat, removed.Name));
+            _ = SaveAsync();
+        }
+    }
+
+    private int RemoveModsCore(ModProfile profile, IReadOnlyList<ModEntry> mods)
+    {
+        var removed = 0;
+        _profilesRemovingMods.Add(profile);
+        try
+        {
+            removed = ModListEditor.Remove(profile, mods);
+        }
+        finally
+        {
+            _profilesRemovingMods.Remove(profile);
+            if (removed > 0)
+            {
+                ClearHiddenOrCollapsedSelection(profile);
+                ModsOnCollectionChanged(profile.Mods,
+                    new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+                        System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
+            }
+        }
+
+        return removed;
     }
 
     private void MoveSelectedMod(int direction)
     {
-        if (!CanEditSelectedProfile || SelectedProfile is null || SelectedMod is null)
+        if (SelectedMod is not null)
         {
-            return;
+            MoveModByStep(SelectedMod, direction);
         }
-
-        var targetGroup = SelectedProfile.Mods[SelectedProfile.Mods.IndexOf(SelectedMod) + direction].GroupName;
-        if (!ModListEditor.MoveByOffset(SelectedProfile, SelectedMod, direction))
-        {
-            return;
-        }
-
-        ModListEditor.SetGroup([SelectedMod], targetGroup);
-        ModListEditor.PruneCollapsedGroups(SelectedProfile);
-        CreateFilteredModsView();
-        RaiseCommandStates();
     }
 
     private bool CanMoveSelectedMod(int direction)
     {
-        return CanEditSelectedProfile &&
-               SelectedProfile is not null &&
-               SelectedMod is not null &&
-               ModListEditor.CanMoveByOffset(SelectedProfile, SelectedMod, direction);
+        return CanMoveModByStep(SelectedMod, direction);
     }
 
     private void RemoveInlineMod(ModEntry? mod)
@@ -1020,32 +1111,125 @@ public sealed partial class MainViewModel
 
     private void MoveInlineMod(ModEntry? mod, int direction)
     {
-        if (!CanMoveInlineMod(mod, direction) ||
-            SelectedProfile is null ||
-            mod is null)
+        if (mod is not null)
         {
-            return;
+            MoveModByStep(mod, direction);
         }
-
-        var targetGroup = SelectedProfile.Mods[SelectedProfile.Mods.IndexOf(mod) + direction].GroupName;
-        if (!ModListEditor.MoveByOffset(SelectedProfile, mod, direction))
-        {
-            return;
-        }
-
-        ModListEditor.SetGroup([mod], targetGroup);
-        ModListEditor.PruneCollapsedGroups(SelectedProfile);
-        SelectedMod = mod;
-        CreateFilteredModsView();
-        RaiseCommandStates();
     }
 
     private bool CanMoveInlineMod(ModEntry? mod, int direction)
     {
+        return CanMoveModByStep(mod, direction);
+    }
+
+    private bool CanMoveModByStep(ModEntry? mod, int direction)
+    {
         return CanEditSelectedProfile &&
                SelectedProfile is not null &&
                mod is not null &&
-               ModListEditor.CanMoveByOffset(SelectedProfile, mod, direction);
+               TryGetStepMoveTarget(SelectedProfile, [mod], direction, out _, out _);
+    }
+
+    private void MoveModByStep(ModEntry mod, int direction)
+    {
+        MoveModsByStep([mod], direction);
+    }
+
+    public bool MoveModsByStep(IReadOnlyList<ModEntry> sources, int direction)
+    {
+        if (!CanEditSelectedProfile ||
+            SelectedProfile is null ||
+            sources.Count == 0)
+        {
+            return false;
+        }
+
+        var selectedSet = sources.Where(SelectedProfile.Mods.Contains).ToHashSet();
+        var orderedSources = SelectedProfile.Mods.Where(selectedSet.Contains).ToArray();
+        if (orderedSources.Length == 0 ||
+            !TryGetStepMoveTarget(SelectedProfile, orderedSources, direction, out var insertionIndex, out var targetGroupName))
+        {
+            return false;
+        }
+
+        MoveModsToInsertionIndex(orderedSources, insertionIndex, targetGroupName, preserveGroups: false);
+        return true;
+    }
+
+    private bool TryGetStepMoveTarget(
+        ModProfile profile,
+        IReadOnlyList<ModEntry> orderedSources,
+        int direction,
+        out int insertionIndex,
+        out string targetGroupName)
+    {
+        insertionIndex = -1;
+        targetGroupName = string.Empty;
+        if (direction is not (-1 or 1) ||
+            orderedSources.Count == 0 ||
+            orderedSources.Any(mod => mod.IsGroupCollapsed))
+        {
+            return false;
+        }
+
+        var selectedSet = orderedSources.ToHashSet();
+        var anchor = direction < 0 ? orderedSources[0] : orderedSources[^1];
+        var currentIndex = profile.Mods.IndexOf(anchor);
+        if (currentIndex < 0)
+        {
+            return false;
+        }
+
+        var filterActive = !string.IsNullOrWhiteSpace(ModSearchText) || SelectedModFilter != ModListFilter.All;
+        if (filterActive)
+        {
+            for (var index = currentIndex + direction; index >= 0 && index < profile.Mods.Count; index += direction)
+            {
+                var candidate = profile.Mods[index];
+                if (selectedSet.Contains(candidate) || !candidate.IsVisibleInModList)
+                {
+                    continue;
+                }
+
+                targetGroupName = candidate.GroupName;
+                insertionIndex = direction < 0 ? index : index + 1;
+                return true;
+            }
+
+            return false;
+        }
+
+        var neighborIndex = currentIndex + direction;
+        while (neighborIndex >= 0 && neighborIndex < profile.Mods.Count && selectedSet.Contains(profile.Mods[neighborIndex]))
+        {
+            neighborIndex += direction;
+        }
+
+        if (neighborIndex < 0 || neighborIndex >= profile.Mods.Count)
+        {
+            return false;
+        }
+
+        var neighbor = profile.Mods[neighborIndex];
+        if (neighbor.IsGroupCollapsed && neighbor.ViewGroupKey.IsGroup && neighbor.ViewGroupKey != anchor.ViewGroupKey)
+        {
+            var collapsedKey = neighbor.ViewGroupKey;
+            var boundaryIndex = neighborIndex;
+            while (boundaryIndex + direction >= 0 &&
+                   boundaryIndex + direction < profile.Mods.Count &&
+                   profile.Mods[boundaryIndex + direction].ViewGroupKey == collapsedKey)
+            {
+                boundaryIndex += direction;
+            }
+
+            targetGroupName = string.Empty;
+            insertionIndex = direction < 0 ? boundaryIndex : boundaryIndex + 1;
+            return true;
+        }
+
+        targetGroupName = neighbor.GroupName;
+        insertionIndex = direction < 0 ? neighborIndex : neighborIndex + 1;
+        return true;
     }
 
     private void OpenInlineModFolder(ModEntry? mod)

@@ -830,6 +830,37 @@ public sealed class MainViewModelTests
     }
 
     [Fact]
+    public async Task MoveModsToEndPlacesModsAtListEndWithoutJoiningLastGroup()
+    {
+        await RunWithViewModelAsync((viewModel, root) =>
+        {
+            var profile = new ModProfile { Name = "BoundaryGroups", GameInstallPath = Path.Combine(root, "game") };
+            var uiMod = new ModEntry { Name = "UI Mod", GroupName = "UI" };
+            var gamepad1 = new ModEntry { Name = "Gamepad 1", GroupName = "GAMEPAD" };
+            var gamepad2 = new ModEntry { Name = "Gamepad 2", GroupName = "GAMEPAD" };
+            profile.Mods.Add(uiMod);
+            profile.Mods.Add(gamepad1);
+            profile.Mods.Add(gamepad2);
+            viewModel.AddCreatedProfile(profile);
+
+            viewModel.MoveModsToEnd([uiMod]);
+            Assert.Equal(["Gamepad 1", "Gamepad 2", "UI Mod"], profile.Mods.Select(mod => mod.Name));
+            Assert.Equal(["GAMEPAD", "GAMEPAD", ""], profile.Mods.Select(mod => mod.GroupName));
+
+            // Moving an entire group to the end still preserves its group membership.
+            viewModel.MoveModGroupToEnd("GAMEPAD");
+            Assert.Equal(["UI Mod", "Gamepad 1", "Gamepad 2"], profile.Mods.Select(mod => mod.Name));
+            Assert.Equal(["", "GAMEPAD", "GAMEPAD"], profile.Mods.Select(mod => mod.GroupName));
+
+            // Single-mod MoveModToEnd also ungroups a mod that is already at the end of the list.
+            viewModel.MoveModToEnd(gamepad2);
+            Assert.Equal(["UI Mod", "Gamepad 1", "Gamepad 2"], profile.Mods.Select(mod => mod.Name));
+            Assert.Equal(["", "GAMEPAD", ""], profile.Mods.Select(mod => mod.GroupName));
+            return Task.CompletedTask;
+        });
+    }
+
+    [Fact]
     public async Task DeletedAndRestoredModFolderRefreshesProfileWithoutSwitchingProfiles()
     {
         await RunWithViewModelAsync(async (viewModel, root) =>
@@ -1100,6 +1131,231 @@ public sealed class MainViewModelTests
 
             viewModel.MoveModGroupByOffset("B", -1);
             Assert.Equal(["B1", "A1", "A2", "C1", "C2"], profile.Mods.Select(mod => mod.Name));
+            return Task.CompletedTask;
+        });
+    }
+
+    [Fact]
+    public async Task MoveModGroupByOffsetMovesSingleGroupAcrossUngroupedMods()
+    {
+        await RunWithViewModelAsync((viewModel, root) =>
+        {
+            var profile = new ModProfile { Name = "SingleGroup", GameInstallPath = Path.Combine(root, "game") };
+            profile.Mods.Add(new ModEntry { Name = "U1" });
+            profile.Mods.Add(new ModEntry { Name = "T1", GroupName = "TEST" });
+            profile.Mods.Add(new ModEntry { Name = "T2", GroupName = "TEST" });
+            profile.Mods.Add(new ModEntry { Name = "U2" });
+            viewModel.AddCreatedProfile(profile);
+
+            Assert.True(viewModel.CanMoveModGroupByOffset("TEST", -1));
+            Assert.True(viewModel.CanMoveModGroupByOffset("TEST", 1));
+
+            viewModel.MoveModGroupByOffset("TEST", -1);
+            Assert.Equal(["T1", "T2", "U1", "U2"], profile.Mods.Select(mod => mod.Name));
+            Assert.False(viewModel.CanMoveModGroupByOffset("TEST", -1));
+
+            viewModel.MoveModGroupByOffset("TEST", 1);
+            viewModel.MoveModGroupByOffset("TEST", 1);
+            Assert.Equal(["U1", "U2", "T1", "T2"], profile.Mods.Select(mod => mod.Name));
+            Assert.False(viewModel.CanMoveModGroupByOffset("TEST", 1));
+            return Task.CompletedTask;
+        });
+    }
+
+    [Fact]
+    public async Task GroupCountsAndCollapseAllExpandAllWorkTogether()
+    {
+        await RunWithViewModelAsync((viewModel, root) =>
+        {
+            var profile = new ModProfile { Name = "Counts", GameInstallPath = Path.Combine(root, "game") };
+            var a1 = new ModEntry { Name = "A1", GroupName = "A", IsEnabled = true };
+            var a2 = new ModEntry { Name = "A2", GroupName = "A", IsEnabled = true };
+            var b1 = new ModEntry { Name = "B1", GroupName = "B", IsEnabled = false };
+            profile.Mods.Add(a1);
+            profile.Mods.Add(a2);
+            profile.Mods.Add(b1);
+            viewModel.AddCreatedProfile(profile);
+
+            Assert.Equal("2/2", a1.GroupCountText);
+            Assert.Equal(string.Empty, a2.GroupCountText);
+            Assert.Equal("0/1", b1.GroupCountText);
+
+            a2.IsEnabled = false;
+            Assert.Equal("1/2", a1.GroupCountText);
+
+            viewModel.SetModGroupEnabled("A", enabled: false);
+            Assert.Equal("0/2", a1.GroupCountText);
+
+            viewModel.SetAllModGroupsCollapsed(collapsed: true);
+            Assert.Equal(2, profile.CollapsedModGroups.Count);
+            Assert.True(a1.IsGroupCollapsed);
+            Assert.False(a2.IsVisibleInModList);
+            Assert.True(b1.IsGroupCollapsed);
+
+            viewModel.SetAllModGroupsCollapsed(collapsed: false);
+            Assert.Empty(profile.CollapsedModGroups);
+            Assert.False(a1.IsGroupCollapsed);
+            Assert.True(a2.IsVisibleInModList);
+            return Task.CompletedTask;
+        });
+    }
+
+    [Fact]
+    public async Task InlineMoveModSkipsCollapsedGroupsAndRespectsSearchFilter()
+    {
+        await RunWithViewModelAsync((viewModel, root) =>
+        {
+            var profile = new ModProfile { Name = "StepMove", GameInstallPath = Path.Combine(root, "game") };
+            var u1 = new ModEntry { Name = "Alpha" };
+            var c1 = new ModEntry { Name = "HiddenOne", GroupName = "FOLDED" };
+            var c2 = new ModEntry { Name = "HiddenTwo", GroupName = "FOLDED" };
+            var u2 = new ModEntry { Name = "Beta" };
+            profile.Mods.Add(u1);
+            profile.Mods.Add(c1);
+            profile.Mods.Add(c2);
+            profile.Mods.Add(u2);
+            viewModel.AddCreatedProfile(profile);
+            viewModel.SetModGroupCollapsed("FOLDED", collapsed: true);
+
+            viewModel.InlineMoveModDownCommand.Execute(u1);
+            Assert.Equal(["HiddenOne", "HiddenTwo", "Alpha", "Beta"], profile.Mods.Select(mod => mod.Name));
+            Assert.Equal(string.Empty, u1.GroupName);
+            Assert.True(u1.IsVisibleInModList);
+
+            viewModel.InlineMoveModUpCommand.Execute(u1);
+            Assert.Equal(["Alpha", "HiddenOne", "HiddenTwo", "Beta"], profile.Mods.Select(mod => mod.Name));
+            Assert.Equal(string.Empty, u1.GroupName);
+
+            viewModel.ModSearchText = "a";
+            // Matches Alpha, Beta (HiddenOne/HiddenTwo do not contain 'a').
+            Assert.True(u1.IsVisibleInModList);
+            Assert.True(u2.IsVisibleInModList);
+            Assert.False(c1.IsVisibleInModList);
+            viewModel.InlineMoveModDownCommand.Execute(u1);
+            Assert.Equal(["HiddenOne", "HiddenTwo", "Beta", "Alpha"], profile.Mods.Select(mod => mod.Name));
+
+            viewModel.ModSearchText = string.Empty;
+            Assert.True(viewModel.MoveModsByStep([u2, u1], -1));
+            Assert.Equal(["Beta", "Alpha", "HiddenOne", "HiddenTwo"], profile.Mods.Select(mod => mod.Name));
+            return Task.CompletedTask;
+        });
+    }
+
+    [Fact]
+    public async Task BatchGroupRenameDeleteAndMultiRemoveDoNotCascadeResets()
+    {
+        await RunWithViewModelAsync((viewModel, root) =>
+        {
+            var profile = new ModProfile { Name = "Batch", GameInstallPath = Path.Combine(root, "game") };
+            for (var index = 0; index < 20; index++)
+            {
+                profile.Mods.Add(new ModEntry
+                {
+                    Name = $"Mod {index}",
+                    SourcePath = Path.Combine(root, "mods", index.ToString(CultureInfo.InvariantCulture)),
+                    GroupName = "BIG"
+                });
+            }
+
+            viewModel.AddCreatedProfile(profile);
+            var viewResets = 0;
+            ((INotifyCollectionChanged)viewModel.FilteredMods!).CollectionChanged += (_, e) =>
+                viewResets += e.Action == NotifyCollectionChangedAction.Reset ? 1 : 0;
+
+            Assert.True(viewModel.RenameModGroup("BIG", "RENAMED"));
+            Assert.All(profile.Mods, mod => Assert.Equal("RENAMED", mod.GroupName));
+            Assert.Equal(0, viewResets);
+
+            viewModel.DeleteModGroup("RENAMED");
+            Assert.All(profile.Mods, mod => Assert.Equal(string.Empty, mod.GroupName));
+            Assert.Equal(0, viewResets);
+
+            viewModel.RemoveMods(profile.Mods.Take(10).ToArray());
+            Assert.Equal(10, profile.Mods.Count);
+            Assert.Equal(10, viewModel.FilteredMods.Cast<ModEntry>().Count());
+            Assert.Equal(0, viewResets);
+            return Task.CompletedTask;
+        });
+    }
+
+    [Fact]
+    public async Task RemoveModsDoesNotCascadeValidationPerRemainingMod()
+    {
+        await RunWithViewModelAsync((viewModel, root) =>
+        {
+            var gameRoot = CreateValidGameRoot(root);
+            var profile = new ModProfile
+            {
+                Name = "LargeDelete",
+                GameInstallPath = gameRoot,
+                ExecutableRelativePath = @"bin\xr_3da.exe"
+            };
+            for (var index = 0; index < 40; index++)
+            {
+                var modDir = Directory.CreateDirectory(Path.Combine(root, "mods", $"Mod_{index:D2}")).FullName;
+                profile.Mods.Add(new ModEntry { Name = $"Mod {index:D2}", SourcePath = modDir, GroupName = "BIG" });
+            }
+
+            viewModel.AddCreatedProfile(profile);
+            viewModel.SelectedMod = profile.Mods[0];
+            var commandStateRaises = 0;
+            viewModel.InlineRemoveModCommand.CanExecuteChanged += (_, _) => commandStateRaises++;
+
+            viewModel.RemoveMods([profile.Mods[0]]);
+
+            Assert.Equal(39, profile.Mods.Count);
+            Assert.Null(viewModel.SelectedMod);
+            Assert.Equal(Enumerable.Range(1, 39), profile.Mods.Select(mod => mod.Order));
+            // Without _profilesRemovingMods suppression in ModOnPropertyChanged, Renumber would
+            // trigger RefreshValidation -> RaiseCommandStates 39+ times synchronously.
+            Assert.InRange(commandStateRaises, 1, 3);
+            return Task.CompletedTask;
+        });
+    }
+
+    [Fact]
+    public async Task FilterChangesUpdateStepMoveCommandStatesAndCollapsedHeaderIsNotSteppable()
+    {
+        await RunWithViewModelAsync((viewModel, root) =>
+        {
+            var profile = new ModProfile { Name = "FilterAndCollapsed", GameInstallPath = Path.Combine(root, "game") };
+            var alpha = new ModEntry { Name = "Alpha" };
+            var folded1 = new ModEntry { Name = "FoldedOne", GroupName = "FOLDED" };
+            var folded2 = new ModEntry { Name = "FoldedTwo", GroupName = "FOLDED" };
+            var beta = new ModEntry { Name = "Beta" };
+            profile.Mods.Add(alpha);
+            profile.Mods.Add(folded1);
+            profile.Mods.Add(folded2);
+            profile.Mods.Add(beta);
+            viewModel.AddCreatedProfile(profile);
+
+            var canExecuteChanges = 0;
+            viewModel.InlineMoveModDownCommand.CanExecuteChanged += (_, _) => canExecuteChanges++;
+
+            Assert.True(viewModel.InlineMoveModDownCommand.CanExecute(alpha));
+            viewModel.ModSearchText = "Alpha";
+            Assert.True(canExecuteChanges > 0);
+            Assert.False(viewModel.InlineMoveModDownCommand.CanExecute(alpha));
+
+            canExecuteChanges = 0;
+            viewModel.ModSearchText = string.Empty;
+            Assert.True(canExecuteChanges > 0);
+            Assert.True(viewModel.InlineMoveModDownCommand.CanExecute(alpha));
+
+            // Collapsing a group clears SelectedMod on its header mod and blocks stepping it.
+            viewModel.SelectedMod = folded1;
+            viewModel.SetModGroupCollapsed("FOLDED", collapsed: true);
+            Assert.Null(viewModel.SelectedMod);
+            Assert.False(viewModel.MoveModsByStep([folded1], 1));
+            Assert.False(viewModel.MoveModsByStep([folded1], -1));
+            Assert.Equal(["Alpha", "FoldedOne", "FoldedTwo", "Beta"], profile.Mods.Select(mod => mod.Name));
+            Assert.Equal("FOLDED", folded1.GroupName);
+
+            // SetAllModGroupsCollapsed handles duplicate entries in CollapsedModGroups.
+            profile.Mods.Add(new ModEntry { Name = "Other1", GroupName = "OTHER" });
+            profile.CollapsedModGroups = ["FOLDED", "FOLDED"];
+            viewModel.SetAllModGroupsCollapsed(collapsed: true);
+            Assert.Contains("OTHER", profile.CollapsedModGroups, StringComparer.OrdinalIgnoreCase);
             return Task.CompletedTask;
         });
     }

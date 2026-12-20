@@ -14,6 +14,7 @@ public sealed class ModEntry : ObservableObject
     private bool _showsGroupHeader;
     private bool _isGroupCollapsed;
     private bool _isVisibleInModList = true;
+    private string _groupCountText = string.Empty;
     private bool _isEnabled = true;
     private List<string> _excludedFiles = [];
     private ModConflictKind _conflictKind;
@@ -81,6 +82,13 @@ public sealed class ModEntry : ObservableObject
     {
         get => _isVisibleInModList;
         internal set => SetProperty(ref _isVisibleInModList, value);
+    }
+
+    [JsonIgnore]
+    public string GroupCountText
+    {
+        get => _groupCountText;
+        internal set => SetProperty(ref _groupCountText, value);
     }
 
     public bool IsEnabled

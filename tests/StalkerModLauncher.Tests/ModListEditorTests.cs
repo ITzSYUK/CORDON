@@ -151,6 +151,55 @@ public sealed class ModListEditorTests
         Assert.False(profile.Mods[2].ViewGroupKey.IsGroup);
     }
 
+    [Fact]
+    public void CreateGroupFromMiddleOfExistingGroupDoesNotSplitExistingGroup()
+    {
+        var profile = CreateProfile("A1", "A2", "A3");
+        foreach (var mod in profile.Mods)
+        {
+            mod.GroupName = "MAIN";
+        }
+
+        Assert.True(ModListEditor.CreateGroup(profile, [profile.Mods[1]], "TEST"));
+
+        Assert.Equal(["A1", "A3", "A2"], profile.Mods.Select(mod => mod.Name));
+        Assert.Equal(["MAIN", "MAIN", "TEST"], profile.Mods.Select(mod => mod.GroupName));
+    }
+
+    [Fact]
+    public void MoveToNoGroupFromMiddleOfGroupDoesNotSplitGroup()
+    {
+        var profile = CreateProfile("A1", "A2", "A3", "B1");
+        profile.Mods[0].GroupName = "MAIN";
+        profile.Mods[1].GroupName = "MAIN";
+        profile.Mods[2].GroupName = "MAIN";
+        profile.Mods[3].GroupName = "ADDITIONS";
+
+        Assert.True(ModListEditor.MoveToGroup(profile, [profile.Mods[1]], string.Empty));
+
+        Assert.Equal(["A1", "A3", "A2", "B1"], profile.Mods.Select(mod => mod.Name));
+        Assert.Equal(["MAIN", "MAIN", "", "ADDITIONS"], profile.Mods.Select(mod => mod.GroupName));
+
+        // Edge mods remain in place without shifting priority.
+        Assert.True(ModListEditor.MoveToGroup(profile, [profile.Mods[0]], string.Empty));
+        Assert.Equal(["A1", "A3", "A2", "B1"], profile.Mods.Select(mod => mod.Name));
+        Assert.Equal(["", "MAIN", "", "ADDITIONS"], profile.Mods.Select(mod => mod.GroupName));
+    }
+
+    [Fact]
+    public void MoveToGroupWhenSelectionIncludesEntireTargetGroupDoesNotSplitGroup()
+    {
+        var profile = CreateProfile("U1", "B1", "A1", "A2");
+        profile.Mods[1].GroupName = "G2";
+        profile.Mods[2].GroupName = "G1";
+        profile.Mods[3].GroupName = "G1";
+
+        Assert.True(ModListEditor.MoveToGroup(profile, [profile.Mods[0], profile.Mods[2], profile.Mods[3]], "G1"));
+
+        Assert.Equal(["B1", "U1", "A1", "A2"], profile.Mods.Select(mod => mod.Name));
+        Assert.Equal(["G2", "G1", "G1", "G1"], profile.Mods.Select(mod => mod.GroupName));
+    }
+
     private static ModProfile CreateProfile(params string[] names)
     {
         var profile = new ModProfile();

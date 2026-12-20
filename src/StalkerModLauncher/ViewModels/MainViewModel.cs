@@ -634,6 +634,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             view.Refresh();
         }
+
+        ClearHiddenOrCollapsedSelection(profile);
+        if (changed || refresh)
+        {
+            RaiseCommandStates();
+        }
+    }
+
+    private void ClearHiddenOrCollapsedSelection(ModProfile profile)
+    {
+        if (ReferenceEquals(profile, SelectedProfile) &&
+            SelectedMod is { } selected &&
+            (!profile.Mods.Contains(selected) || !selected.IsVisibleInModList || selected.IsGroupCollapsed))
+        {
+            SelectedMod = null;
+        }
     }
 
     private bool UpdateFilteredModsPresentation(ModProfile profile)
@@ -642,6 +658,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var collapsedGroups = filterActive
             ? null
             : profile.CollapsedModGroups.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var groupCounts = ComputeGroupCounts(profile);
         string? currentGroupId = null;
         var headerAssigned = false;
         var changed = false;
@@ -660,6 +677,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             headerAssigned |= showsHeader;
             var isCollapsed = isGroup && collapsedGroups?.Contains(mod.ViewGroupKey.Name) == true;
             var isVisible = matches && (!isCollapsed || showsHeader);
+            var groupCountText = showsHeader && groupCounts.TryGetValue(mod.ViewGroupKey.Id, out var counts)
+                ? $"{counts.Enabled}/{counts.Total}"
+                : string.Empty;
 
             changed |= mod.ShowsGroupHeader != showsHeader ||
                        mod.IsGroupCollapsed != isCollapsed ||
@@ -667,9 +687,39 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             mod.ShowsGroupHeader = showsHeader;
             mod.IsGroupCollapsed = isCollapsed;
             mod.IsVisibleInModList = isVisible;
+            mod.GroupCountText = groupCountText;
         }
 
         return changed;
+    }
+
+    private static void UpdateGroupHeaderCounts(ModProfile profile)
+    {
+        var groupCounts = ComputeGroupCounts(profile);
+        foreach (var mod in profile.Mods)
+        {
+            mod.GroupCountText = mod.ShowsGroupHeader && groupCounts.TryGetValue(mod.ViewGroupKey.Id, out var counts)
+                ? $"{counts.Enabled}/{counts.Total}"
+                : string.Empty;
+        }
+    }
+
+    private static Dictionary<string, (int Enabled, int Total)> ComputeGroupCounts(ModProfile profile)
+    {
+        var counts = new Dictionary<string, (int Enabled, int Total)>(StringComparer.Ordinal);
+        foreach (var mod in profile.Mods)
+        {
+            if (!mod.ViewGroupKey.IsGroup)
+            {
+                continue;
+            }
+
+            var key = mod.ViewGroupKey.Id;
+            counts.TryGetValue(key, out var current);
+            counts[key] = (current.Enabled + (mod.IsEnabled ? 1 : 0), current.Total + 1);
+        }
+
+        return counts;
     }
 
     private bool MatchesModFilter(ModEntry mod)
