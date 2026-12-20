@@ -9,6 +9,8 @@
     <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#0C0D0C"/>
     <SolidColorBrush x:Key="PanelBrush" Color="{StaticResource PanelColor}"/>
     <SolidColorBrush x:Key="PanelAltBrush" Color="#181916"/>
+    <SolidColorBrush x:Key="PanelHoverBrush" Color="#292B27"/>
+    <SolidColorBrush x:Key="PanelPressedBrush" Color="#0E0F0E"/>
     <SolidColorBrush x:Key="CommandPanelBrush" Color="#181916"/>
     <SolidColorBrush x:Key="FieldBackgroundBrush" Color="#0A0B0A"/>
     <SolidColorBrush x:Key="StrokeBrush" Color="#484A43"/>

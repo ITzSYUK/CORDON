@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
@@ -50,6 +51,8 @@ public sealed class FomodUiTests
                     await StorageMigrationPageBlocksNavigationDuringTransferAsync();
                     ScreenshotsViewsUseViewportLoading();
                     ClassicGlassHeaderAndOverviewRender();
+                    GlassBackdropsDoNotLeakWhenUnloaded();
+                    ConflictExplorerAndModPanelApplyThemeStylesCorrectly();
                     await ModListScrollResetsWhenProfileChangesAsync();
                     await ModListDropsAtGroupBoundariesAsync();
                     ProfileCreationRendersAndNavigates("classic");
@@ -199,6 +202,15 @@ public sealed class FomodUiTests
             Assert.NotNull(pda.FindName("ScreenshotDock"));
             var pdaPreviewGrid = Assert.IsType<Grid>(pda.FindName("FullScreenPreviewGrid"));
             Assert.Empty(pdaPreviewGrid.ColumnDefinitions);
+
+            var pdaFullscreen = new ScreenshotFullscreenWindow(pdaViewModel, usePdaTheme: true);
+            var pdaFullscreenContent = Assert.IsAssignableFrom<FrameworkElement>(pdaFullscreen.Content);
+            Layout(pdaFullscreenContent, 800, 500);
+            var pdaDock = Assert.IsType<Border>(pdaFullscreen.FindName("ScreenshotDock"));
+            var expectedDockBrush = Assert.IsType<SolidColorBrush>(pdaFullscreen.FindResource("ScreenshotDockBackgroundBrush"));
+            Assert.Equal(expectedDockBrush.Color, Assert.IsType<SolidColorBrush>(pdaDock.Background).Color);
+            var expectedHoverColor = newTheme ? Color.FromRgb(0x29, 0x2B, 0x27) : Color.FromRgb(0x24, 0x30, 0x3D);
+            Assert.Equal(expectedHoverColor, Assert.IsType<SolidColorBrush>(pdaFullscreen.FindResource("PanelHoverBrush")).Color);
         }
     }
 
@@ -367,6 +379,61 @@ public sealed class FomodUiTests
         Assert.NotNull(toggleChrome.Background);
         Assert.NotNull(overview.FindName("DockedOverviewGlassBar"));
         Assert.NotNull(sidebar.FindName("ModCatalogButton"));
+    }
+
+    private static void GlassBackdropsDoNotLeakWhenUnloaded()
+    {
+        var (glassHostRef, popupHostRef) = CreateDetachedGlassHosts();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(glassHostRef.IsAlive);
+        Assert.False(popupHostRef.IsAlive);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (WeakReference GlassHost, WeakReference PopupHost) CreateDetachedGlassHosts()
+    {
+        var glassHost = new Grid();
+        GlassBackdropBehavior.SetSourceName(glassHost, "ClassicBackdropSource");
+        var popupHost = new Grid();
+        PopupGlassBackdropBehavior.SetIsEnabled(popupHost, true);
+        return (new WeakReference(glassHost), new WeakReference(popupHost));
+    }
+
+    private static void ConflictExplorerAndModPanelApplyThemeStylesCorrectly()
+    {
+        var classicConflicts = new ConflictExplorerContentView { UsePdaTheme = false };
+        Layout(classicConflicts, 900, 600);
+        var classicSearchBox = Assert.IsType<TextBox>(classicConflicts.FindName("FinalFilesSearchBox"));
+        Assert.Same(classicConflicts.FindResource("ClassicTextBoxStyle"), classicSearchBox.Style);
+        var classicCardBorder = Assert.Single(
+            Descendants<Border>(classicConflicts),
+            border => Grid.GetRow(border) == 2 && border.Parent is Grid);
+        Assert.Equal(new Thickness(12), classicCardBorder.Padding);
+        Assert.Same(classicConflicts.FindResource("PanelBrush"), classicCardBorder.Background);
+
+        foreach (var newTheme in new[] { false, true })
+        {
+            PdaThemeSelector.UseNewTheme = newTheme;
+            var pdaConflicts = new ConflictExplorerContentView { UsePdaTheme = true };
+            Layout(pdaConflicts, 900, 600);
+            var pdaSearchBox = Assert.IsType<TextBox>(pdaConflicts.FindName("FinalFilesSearchBox"));
+            Assert.Equal(DependencyProperty.UnsetValue, pdaSearchBox.ReadLocalValue(FrameworkElement.StyleProperty));
+            var pdaCardBorder = Assert.Single(
+                Descendants<Border>(pdaConflicts),
+                border => Grid.GetRow(border) == 2 && border.Parent is Grid);
+            Assert.Equal(new Thickness(10), pdaCardBorder.Padding);
+            Assert.Same(pdaConflicts.FindResource("FieldBackgroundBrush"), pdaCardBorder.Background);
+        }
+
+        PdaThemeSelector.UseNewTheme = false;
+        var dockedModPanel = new ModPanelView { UseDockedHeader = true };
+        Layout(dockedModPanel, 900, 600);
+        var dockedBorder = Assert.Single(
+            Descendants<Border>(dockedModPanel),
+            border => Grid.GetRow(border) == 1 && border.Parent is Grid rootGrid && ReferenceEquals(rootGrid, dockedModPanel.Content));
+        Assert.Equal(new Thickness(12, 10, 12, 10), dockedBorder.Padding);
     }
 
     private sealed class PreviewSidebarContext

@@ -164,7 +164,7 @@
                                            Margin="0,0,0,22"/>
                                 <Button Content="{x:Static res:Strings.Main_CreateFirstProfile}"
                                         Command="{Binding NewProfileCommand}"
-                                        Style="{DynamicResource ClassicLaunchButtonStyle}"
+                                        Style="{DynamicResource ClassicPrimaryGlassButtonStyle}"
                                         FontSize="14.5"
                                         FontWeight="SemiBold"
                                         Padding="18,0"

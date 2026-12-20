@@ -81,6 +81,7 @@ public static class GlassBackdropBehavior
         private Size _lastClipSize = Size.Empty;
         private CornerRadius _lastCornerRadius = new(-1);
         private bool _attached;
+        private bool _layoutUpdatedSubscribed;
 
         public BackdropAttachment(Panel host, string sourceName)
         {
@@ -125,10 +126,10 @@ public static class GlassBackdropBehavior
             _host.Loaded += Host_OnLoaded;
             _host.Unloaded += Host_OnUnloaded;
             _host.SizeChanged += Host_OnSizeChanged;
-            _host.LayoutUpdated += Host_OnLayoutUpdated;
 
             if (_host.IsLoaded)
             {
+                SubscribeLayoutUpdated();
                 RefreshAll();
             }
         }
@@ -141,10 +142,10 @@ public static class GlassBackdropBehavior
             }
 
             _attached = false;
+            UnsubscribeLayoutUpdated();
             _host.Loaded -= Host_OnLoaded;
             _host.Unloaded -= Host_OnUnloaded;
             _host.SizeChanged -= Host_OnSizeChanged;
-            _host.LayoutUpdated -= Host_OnLayoutUpdated;
             _host.Children.Remove(_blurLayer);
             _brush.Visual = null;
             _source = null;
@@ -164,6 +165,7 @@ public static class GlassBackdropBehavior
 
         private void Host_OnLoaded(object sender, RoutedEventArgs e)
         {
+            SubscribeLayoutUpdated();
             _source = null;
             _lastViewbox = Rect.Empty;
             RefreshAll();
@@ -171,9 +173,32 @@ public static class GlassBackdropBehavior
 
         private void Host_OnUnloaded(object sender, RoutedEventArgs e)
         {
+            UnsubscribeLayoutUpdated();
             _brush.Visual = null;
             _source = null;
             _lastViewbox = Rect.Empty;
+        }
+
+        private void SubscribeLayoutUpdated()
+        {
+            if (!_attached || _layoutUpdatedSubscribed)
+            {
+                return;
+            }
+
+            _layoutUpdatedSubscribed = true;
+            _host.LayoutUpdated += Host_OnLayoutUpdated;
+        }
+
+        private void UnsubscribeLayoutUpdated()
+        {
+            if (!_layoutUpdatedSubscribed)
+            {
+                return;
+            }
+
+            _layoutUpdatedSubscribed = false;
+            _host.LayoutUpdated -= Host_OnLayoutUpdated;
         }
 
         private void Host_OnSizeChanged(object sender, SizeChangedEventArgs e)
@@ -283,7 +308,7 @@ public static class GlassBackdropBehavior
                 return;
             }
 
-            if (FindCommonVisualAncestor(_host, _source) is null)
+            if (!HaveCommonVisualRoot(_host, _source))
             {
                 return;
             }
@@ -334,28 +359,18 @@ public static class GlassBackdropBehavior
             return null;
         }
 
-        private static DependencyObject? FindCommonVisualAncestor(DependencyObject first, DependencyObject second)
+        private static bool HaveCommonVisualRoot(DependencyObject first, DependencyObject second) =>
+            ReferenceEquals(GetVisualRoot(first), GetVisualRoot(second));
+
+        private static DependencyObject GetVisualRoot(DependencyObject element)
         {
-            var ancestors = new HashSet<DependencyObject>();
-            var current = first;
-            while (current is not null)
+            var current = element;
+            while (VisualTreeHelper.GetParent(current) is DependencyObject parent)
             {
-                ancestors.Add(current);
-                current = VisualTreeHelper.GetParent(current);
+                current = parent;
             }
 
-            current = second;
-            while (current is not null)
-            {
-                if (ancestors.Contains(current))
-                {
-                    return current;
-                }
-
-                current = VisualTreeHelper.GetParent(current);
-            }
-
-            return null;
+            return current;
         }
     }
 }

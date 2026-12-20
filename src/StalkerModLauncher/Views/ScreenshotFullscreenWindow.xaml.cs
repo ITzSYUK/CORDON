@@ -1,14 +1,23 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using StalkerModLauncher.Themes;
 using StalkerModLauncher.ViewModels;
 
 namespace StalkerModLauncher.Views;
 
 public partial class ScreenshotFullscreenWindow : Window
 {
-    public ScreenshotFullscreenWindow(ScreenshotsViewModel viewModel)
+    public ScreenshotFullscreenWindow(ScreenshotsViewModel viewModel, bool usePdaTheme = false)
     {
+        if (usePdaTheme)
+        {
+            Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = PdaThemeSelector.CurrentSource
+            });
+        }
+
         InitializeComponent();
         DataContext = viewModel;
     }

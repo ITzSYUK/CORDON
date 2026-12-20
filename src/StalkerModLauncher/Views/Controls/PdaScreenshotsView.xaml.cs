@@ -47,7 +47,7 @@ public partial class PdaScreenshotsView : UserControl
             return;
         }
 
-        var window = new ScreenshotFullscreenWindow(viewModel)
+        var window = new ScreenshotFullscreenWindow(viewModel, usePdaTheme: true)
         {
             Owner = System.Windows.Window.GetWindow(this)
         };
