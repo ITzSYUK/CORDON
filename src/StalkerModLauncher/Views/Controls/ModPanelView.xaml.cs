@@ -133,6 +133,8 @@ public partial class ModPanelView : UserControl
     {
         if (UsePdaTheme)
         {
+            ModSearchBox.ClearValue(StyleProperty);
+            ModConflictsButton.ClearValue(StyleProperty);
             ModsGridView.ClearValue(GridView.ColumnHeaderContainerStyleProperty);
             foreach (var column in ModsGridView.Columns)
             {
@@ -140,6 +142,16 @@ public partial class ModPanelView : UserControl
             }
 
             return;
+        }
+
+        if (TryFindResource("ClassicTextBoxStyle") is Style classicSearchStyle)
+        {
+            ModSearchBox.Style = classicSearchStyle;
+        }
+
+        if (TryFindResource("ClassicModConflictsButtonStyle") is Style classicConflictsStyle)
+        {
+            ModConflictsButton.Style = classicConflictsStyle;
         }
 
         if (TryFindResource("ClassicGridViewColumnHeaderStyle") is Style classicHeaderStyle)

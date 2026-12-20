@@ -75,6 +75,48 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="ClassicModConflictsButtonStyle" TargetType="Button">
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome"
+                                CornerRadius="7"
+                                BorderThickness="1"
+                                BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
+                                Background="{DynamicResource ClassicCardBackgroundBrush}"
+                                SnapsToDevicePixels="True">
+                            <Grid Background="Transparent">
+                                <Border CornerRadius="6"
+                                        Opacity="0.45"
+                                        IsHitTestVisible="False"
+                                        Background="{DynamicResource ClassicGlassSheenBrush}"/>
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"
+                                                  Margin="{TemplateBinding Padding}"
+                                                  RecognizesAccessKey="True"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelHoverBrush}"/>
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ClassicHoverBorderBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelPressedBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <Grid>
@@ -242,50 +284,7 @@
                     </Grid.ColumnDefinitions>
                     <Grid>
                         <TextBox x:Name="ModSearchBox"
-                                 Text="{Binding ModSearchText, UpdateSourceTrigger=PropertyChanged}">
-                            <TextBox.Style>
-                                <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding UsePdaTheme, ElementName=Root}" Value="False">
-                                            <Setter Property="Background" Value="{DynamicResource FieldBackgroundBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                                            <Setter Property="BorderBrush" Value="{DynamicResource ClassicSurfaceBorderBrush}"/>
-                                            <Setter Property="BorderThickness" Value="1"/>
-                                            <Setter Property="Padding" Value="10,5"/>
-                                            <Setter Property="MinHeight" Value="32"/>
-                                            <Setter Property="VerticalContentAlignment" Value="Center"/>
-                                            <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}"/>
-                                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-                                            <Setter Property="Template">
-                                                <Setter.Value>
-                                                    <ControlTemplate TargetType="TextBox">
-                                                        <Border x:Name="SearchBorder"
-                                                                Background="{TemplateBinding Background}"
-                                                                BorderBrush="{TemplateBinding BorderBrush}"
-                                                                BorderThickness="{TemplateBinding BorderThickness}"
-                                                                CornerRadius="7"
-                                                                SnapsToDevicePixels="True">
-                                                            <ScrollViewer x:Name="PART_ContentHost"
-                                                                          Margin="{TemplateBinding Padding}"
-                                                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                                                          SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
-                                                        </Border>
-                                                        <ControlTemplate.Triggers>
-                                                            <Trigger Property="IsMouseOver" Value="True">
-                                                                <Setter TargetName="SearchBorder" Property="BorderBrush" Value="{DynamicResource ClassicHoverBorderBrush}"/>
-                                                            </Trigger>
-                                                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                                                <Setter TargetName="SearchBorder" Property="BorderBrush" Value="{DynamicResource ClassicFocusBorderBrush}"/>
-                                                            </Trigger>
-                                                        </ControlTemplate.Triggers>
-                                                    </ControlTemplate>
-                                                </Setter.Value>
-                                            </Setter>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBox.Style>
-                        </TextBox>
+                                 Text="{Binding ModSearchText, UpdateSourceTrigger=PropertyChanged}"/>
                         <Border BorderThickness="{Binding BorderThickness, ElementName=ModSearchBox}"
                                 Padding="{Binding Padding, ElementName=ModSearchBox}"
                                 Background="Transparent"
@@ -410,58 +409,10 @@
                             </Style>
                         </ComboBox.Style>
                     </ComboBox>
-                    <Button Grid.Column="2" Margin="8,0,0,0" Content="{x:Static res:Strings.Mod_Conflicts}"
+                    <Button x:Name="ModConflictsButton"
+                            Grid.Column="2" Margin="8,0,0,0" Content="{x:Static res:Strings.Mod_Conflicts}"
                             Command="{Binding ShowSelectedModConflictsCommand}" ToolTip="{x:Static res:Strings.Mod_SelectedDetailsTooltip}"
-                            ToolTipService.InitialShowDelay="600" ToolTipService.BetweenShowDelay="0">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding UsePdaTheme, ElementName=Root}" Value="False">
-                                        <Setter Property="MinHeight" Value="32"/>
-                                        <Setter Property="Padding" Value="12,0"/>
-                                        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                                        <Setter Property="Cursor" Value="Hand"/>
-                                        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-                                        <Setter Property="Template">
-                                            <Setter.Value>
-                                                <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="Chrome"
-                                                            CornerRadius="7"
-                                                            BorderThickness="1"
-                                                            BorderBrush="{DynamicResource ClassicSurfaceBorderBrush}"
-                                                            Background="{DynamicResource ClassicCardBackgroundBrush}"
-                                                            SnapsToDevicePixels="True">
-                                                        <Grid Background="Transparent">
-                                                            <Border CornerRadius="6"
-                                                                    Opacity="0.45"
-                                                                    IsHitTestVisible="False"
-                                                                    Background="{DynamicResource ClassicGlassSheenBrush}"/>
-                                                            <ContentPresenter HorizontalAlignment="Center"
-                                                                              VerticalAlignment="Center"
-                                                                              Margin="{TemplateBinding Padding}"
-                                                                              RecognizesAccessKey="True"/>
-                                                        </Grid>
-                                                    </Border>
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelHoverBrush}"/>
-                                                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ClassicHoverBorderBrush}"/>
-                                                        </Trigger>
-                                                        <Trigger Property="IsPressed" Value="True">
-                                                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelPressedBrush}"/>
-                                                        </Trigger>
-                                                        <Trigger Property="IsEnabled" Value="False">
-                                                            <Setter Property="Opacity" Value="0.4"/>
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
+                            ToolTipService.InitialShowDelay="600" ToolTipService.BetweenShowDelay="0"/>
                 </Grid>
             <ListView x:Name="ModsList"
                       Grid.Row="1"
