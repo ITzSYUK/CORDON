@@ -113,7 +113,7 @@
                 <Button Content="{x:Static res:Strings.Health_Saves}" Command="{Binding OpenSavesCommand}" Margin="0,0,5,0"/>
                 <Button Content="{x:Static res:Strings.Health_LatestLog}" Command="{Binding OpenLatestLogCommand}" Margin="0,0,5,0"/>
                 <Button Content="{x:Static res:Strings.Check_CrashDump}" Command="{Binding OpenCrashDumpCommand}" Margin="0,0,5,0"/>
-                <Button Content="{x:Static res:Strings.Health_CopyReport}" Command="{Binding CopyReportCommand}"/>
+                <Button Content="{x:Static res:Strings.Health_CopyReport}" Command="{Binding CopyReportCommand}" Style="{StaticResource PrimaryButtonStyle}"/>
         </WrapPanel>
     </Grid>
 </UserControl>

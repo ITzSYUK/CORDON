@@ -1232,4 +1232,9 @@
   <data name="Materializer_InsufficientSpaceReadOnlyFallbackFormat" xml:space="preserve"><value>Недостаточно свободного места на диске {0} для копирования файла только для чтения «{1}» (требуется {2}, доступно {3}).{4}{4}Освободите место на диске или включите режим разработчика Windows, чтобы использовать символические ссылки вместо копирования.</value></data>
   <data name="Error_UsvfsX86HostFailedFormat" xml:space="preserve"><value>Ошибка хоста USVFS x86: {0}</value></data>
   <data name="Error_UsvfsX86TooManyMappingsFormat" xml:space="preserve"><value>Число сопоставлений USVFS превышает допустимый лимит: {0}.</value></data>
+  <data name="Pda_MinimizeTooltip" xml:space="preserve"><value>Свернуть окно</value></data>
+  <data name="Pda_StatusOpenHint" xml:space="preserve"><value>Нажмите, чтобы открыть состояние профиля</value></data>
+  <data name="Mod_ClearSearchTooltip" xml:space="preserve"><value>Очистить поиск</value></data>
+  <data name="Profile_FilterWatermark" xml:space="preserve"><value>Поиск профиля</value></data>
+  <data name="Profile_DrawerSummaryFormat" xml:space="preserve"><value>{0} · модов: {1}</value></data>
 </root>

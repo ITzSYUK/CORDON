@@ -47,24 +47,84 @@
                 <Setter Property="FontSize" Value="14"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
                 <Setter Property="Foreground" Value="{DynamicResource PdaCatalogButtonTextBrush}"/>
-                <Setter Property="Background" Value="{DynamicResource PdaControlBackgroundBrush}"/>
-                <Setter Property="BorderBrush" Value="{DynamicResource PdaCatalogButtonBorderBrush}"/>
+                <Setter Property="Background" Value="{DynamicResource PdaGlassSecondaryBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource PdaGlassSecondaryBorderBrush}"/>
                 <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
-                            <Grid Width="116" Height="34">
+                            <Grid Width="116" Height="34" SnapsToDevicePixels="True">
                                 <Path x:Name="Chrome" Data="M0,0 H107 L116,9 V34 H0 Z"
                                       Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1"/>
+                                <Path x:Name="ActiveGlassTint" Data="M1,1 H106.6 L115,9.4 V33 H1 Z"
+                                      Visibility="Collapsed" IsHitTestVisible="False">
+                                    <Path.Fill>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#B8DC962B" Offset="0"/>
+                                            <GradientStop Color="#A88F5E17" Offset="0.52"/>
+                                            <GradientStop Color="#C23E2A0C" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Path.Fill>
+                                </Path>
+                                <Path x:Name="Sheen" Data="M1,1 H106.6 L115,9.4 V33 H1 Z"
+                                      Fill="{DynamicResource ModActionCapsuleSheenBrush}"
+                                      Opacity="0.55" IsHitTestVisible="False"/>
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="5,1,8,1"/>
                             </Grid>
                             <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Chrome" Property="Fill" Value="{DynamicResource PdaMenuHighlightBrush}"/>
-                                    <Setter TargetName="Chrome" Property="Stroke" Value="{DynamicResource PdaMenuHighlightBorderBrush}"/>
+                                <Trigger Property="Tag" Value="Selected">
+                                    <Setter TargetName="ActiveGlassTint" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="Sheen" Property="Opacity" Value="1"/>
+                                    <Setter TargetName="Chrome" Property="Stroke">
+                                        <Setter.Value>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#C4FFE4AA" Offset="0"/>
+                                                <GradientStop Color="#66C48D32" Offset="0.28"/>
+                                                <GradientStop Color="#3D694B1C" Offset="0.78"/>
+                                                <GradientStop Color="#72A87B32" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <Setter Property="Foreground" Value="#FFFDF5"/>
                                 </Trigger>
-                                <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Fill" Value="{DynamicResource PdaMainTabPressedBrush}"/></Trigger>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsMouseOver" Value="True"/>
+                                        <Condition Property="Tag" Value="Selected"/>
+                                    </MultiTrigger.Conditions>
+                                    <Setter TargetName="ActiveGlassTint" Property="Fill">
+                                        <Setter.Value>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#D4ECA738" Offset="0"/>
+                                                <GradientStop Color="#C2AE741D" Offset="0.52"/>
+                                                <GradientStop Color="#D2533810" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <Setter TargetName="Chrome" Property="Stroke">
+                                        <Setter.Value>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#E8FFF5D1" Offset="0"/>
+                                                <GradientStop Color="#8AE3AD4D" Offset="0.34"/>
+                                                <GradientStop Color="#7DB5883A" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                                </MultiTrigger>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsMouseOver" Value="True"/>
+                                        <Condition Property="Tag" Value="{x:Null}"/>
+                                    </MultiTrigger.Conditions>
+                                    <Setter TargetName="Chrome" Property="Fill" Value="{DynamicResource PdaGlassSecondaryHoverBackgroundBrush}"/>
+                                    <Setter TargetName="Chrome" Property="Stroke" Value="{DynamicResource PdaGlassSecondaryHoverBorderBrush}"/>
+                                    <Setter Property="Foreground" Value="#FFF8E2"/>
+                                </MultiTrigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Chrome" Property="Fill" Value="{DynamicResource PdaGlassSecondaryPressedBackgroundBrush}"/>
+                                </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Setter.Value>

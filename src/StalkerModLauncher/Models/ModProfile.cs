@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Globalization;
 using System.Text.Json.Serialization;
 using StalkerModLauncher.Infrastructure;
 using StalkerModLauncher.Resources;
+using StalkerModLauncher.Services;
 
 namespace StalkerModLauncher.Models;
 
@@ -38,6 +40,11 @@ public sealed class ModProfile : ObservableObject, IJsonOnDeserializing
     private string _launchErrorSummary = string.Empty;
     private List<string> _collapsedModGroups = [];
     private ObservableCollection<ModEntry> _mods = new();
+
+    public ModProfile()
+    {
+        _mods.CollectionChanged += Mods_OnCollectionChanged;
+    }
 
     [JsonIgnore]
     public string SettingsLoadError { get; init; } = string.Empty;
@@ -86,14 +93,40 @@ public sealed class ModProfile : ObservableObject, IJsonOnDeserializing
     public bool IsStandalone
     {
         get => _isStandalone;
-        set => SetProperty(ref _isStandalone, value);
+        set
+        {
+            if (SetProperty(ref _isStandalone, value))
+            {
+                OnPropertyChanged(nameof(LaunchModeLabel));
+                OnPropertyChanged(nameof(DrawerSummary));
+            }
+        }
     }
 
     public LaunchBackendKind LaunchBackendKind
     {
         get => _launchBackendKind;
-        set => SetProperty(ref _launchBackendKind, value);
+        set
+        {
+            if (SetProperty(ref _launchBackendKind, value))
+            {
+                OnPropertyChanged(nameof(LaunchModeLabel));
+                OnPropertyChanged(nameof(DrawerSummary));
+            }
+        }
     }
+
+    [JsonIgnore]
+    public string LaunchModeLabel => IsStandalone
+        ? Strings.Profile_Standalone
+        : LaunchBackendKind == LaunchBackendKind.VirtualFileSystem
+            ? Strings.Launch_ModeUsvfs
+            : Strings.Launch_ModeWorkspace;
+
+    [JsonIgnore]
+    public string DrawerSummary => IsStandalone
+        ? LaunchModeLabel
+        : LocalizedText.Format(Strings.Profile_DrawerSummaryFormat, LaunchModeLabel, Mods.Count);
 
     public string LaunchArguments
     {
@@ -248,7 +281,25 @@ public sealed class ModProfile : ObservableObject, IJsonOnDeserializing
     public ObservableCollection<ModEntry> Mods
     {
         get => _mods;
-        set => SetProperty(ref _mods, value);
+        set
+        {
+            var next = value ?? new ObservableCollection<ModEntry>();
+            if (ReferenceEquals(_mods, next))
+            {
+                return;
+            }
+
+            _mods.CollectionChanged -= Mods_OnCollectionChanged;
+            _mods = next;
+            _mods.CollectionChanged += Mods_OnCollectionChanged;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(DrawerSummary));
+        }
+    }
+
+    private void Mods_OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(DrawerSummary));
     }
 
     public List<string> CollapsedModGroups

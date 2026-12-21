@@ -44,16 +44,8 @@ public partial class FomodInstallerContentView : UserControl
             _pdaTheme = null;
         }
 
-        if (UsePdaTheme)
-        {
-            NextButton.ClearValue(StyleProperty);
-            InstallButton.ClearValue(StyleProperty);
-        }
-        else
-        {
-            NextButton.SetResourceReference(StyleProperty, "PrimaryButtonStyle");
-            InstallButton.SetResourceReference(StyleProperty, "PrimaryButtonStyle");
-        }
+        NextButton.SetResourceReference(StyleProperty, "PrimaryButtonStyle");
+        InstallButton.SetResourceReference(StyleProperty, "PrimaryButtonStyle");
     }
 
     private void Option_OnPreview(object sender, RoutedEventArgs e)

@@ -97,47 +97,6 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding UsePdaTheme, RelativeSource={RelativeSource AncestorType=controls:SavesView}}" Value="True">
-                    <Setter Property="Width" Value="84"/>
-                    <Setter Property="MinWidth" Value="84"/>
-                    <Setter Property="Height" Value="29"/>
-                    <Setter Property="MinHeight" Value="29"/>
-                    <Setter Property="Padding" Value="4,5"/>
-                    <Setter Property="Margin" Value="0,0,7,0"/>
-                    <Setter Property="FontWeight" Value="Normal"/>
-                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="Button">
-                                <Border x:Name="Chrome" Background="{TemplateBinding Background}"
-                                        BorderBrush="{TemplateBinding BorderBrush}"
-                                        BorderThickness="{TemplateBinding BorderThickness}"
-                                        CornerRadius="6" SnapsToDevicePixels="True">
-                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                      Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"/>
-                                </Border>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </DataTrigger>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding UsePdaTheme, RelativeSource={RelativeSource AncestorType=controls:SavesView}}" Value="True"/>
-                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Background" Value="{DynamicResource PdaControlHoverBrush}"/>
-                    <Setter Property="BorderBrush" Value="{DynamicResource PdaControlHoverBorderBrush}"/>
-                </MultiDataTrigger>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding UsePdaTheme, RelativeSource={RelativeSource AncestorType=controls:SavesView}}" Value="True"/>
-                        <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True"/>
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Background" Value="{DynamicResource PdaControlPressedBrush}"/>
-                    <Setter Property="BorderBrush" Value="{DynamicResource PdaControlBorderBrush}"/>
-                </MultiDataTrigger>
-            </Style.Triggers>
         </Style>
     </UserControl.Resources>
     <Grid Margin="16">
@@ -256,53 +215,13 @@
                                 <TranslateTransform X="18"/>
                             </Button.RenderTransform>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="{x:Static res:Strings.Common_Launch}" VerticalAlignment="Center">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="FontFamily" Value="Segoe UI"/>
-                                            <Setter Property="FontSize" Value="12.5"/>
-                                            <Setter Property="FontWeight" Value="SemiBold"/>
-                                            <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-                                            <Setter Property="TextWrapping" Value="NoWrap"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding UsePdaTheme, RelativeSource={RelativeSource AncestorType=controls:SavesView}}" Value="True">
-                                                    <Setter Property="FontFamily" Value="Bahnschrift SemiCondensed"/>
-                                                    <Setter Property="FontSize" Value="13"/>
-                                                    <Setter Property="FontWeight" Value="Normal"/>
-                                                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <Viewbox VerticalAlignment="Center">
-                                    <Viewbox.Style>
-                                        <Style TargetType="Viewbox">
-                                            <Setter Property="Width" Value="11"/>
-                                            <Setter Property="Height" Value="11"/>
-                                            <Setter Property="Margin" Value="6,0,0,0"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding UsePdaTheme, RelativeSource={RelativeSource AncestorType=controls:SavesView}}" Value="True">
-                                                    <Setter Property="Width" Value="14"/>
-                                                    <Setter Property="Height" Value="14"/>
-                                                    <Setter Property="Margin" Value="4,0,0,0"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Viewbox.Style>
+                                <TextBlock Text="{x:Static res:Strings.Common_Launch}" VerticalAlignment="Center"
+                                           FontSize="12.5" FontWeight="SemiBold" TextWrapping="NoWrap"
+                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                <Viewbox Width="11" Height="11" Margin="6,0,0,0" VerticalAlignment="Center">
                                     <Canvas Width="16" Height="16">
-                                        <Path Data="M4,2 L14,8 L4,14 Z">
-                                            <Path.Style>
-                                                <Style TargetType="Path">
-                                                    <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding UsePdaTheme, RelativeSource={RelativeSource AncestorType=controls:SavesView}}" Value="True">
-                                                            <Setter Property="Fill" Value="{DynamicResource AccentBrush}"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Path.Style>
-                                        </Path>
+                                        <Path Data="M4,2 L14,8 L4,14 Z"
+                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                                     </Canvas>
                                 </Viewbox>
                             </StackPanel>

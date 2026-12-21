@@ -9,34 +9,56 @@
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
         ShowInTaskbar="True"
+        SourceInitialized="Window_OnSourceInitialized"
+        DpiChanged="Window_OnDpiChanged"
+        KeyDown="Window_OnKeyDown"
         MouseLeftButtonDown="Window_OnMouseLeftButtonDown">
+    <Window.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding LaunchCommand}"/>
+        <KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveCommand}"/>
+        <KeyBinding Key="N" Modifiers="Control" Command="{Binding NewProfileCommand}"/>
+        <KeyBinding Key="D" Modifiers="Control" Command="{Binding DuplicateProfileCommand}"/>
+    </Window.InputBindings>
     <Window.Style>
         <Style TargetType="Window">
             <Setter Property="Width" Value="1200"/>
             <Setter Property="Height" Value="823"/>
-            <Setter Property="MinWidth" Value="1200"/>
-            <Setter Property="MinHeight" Value="823"/>
+            <Setter Property="MinWidth" Value="640"/>
+            <Setter Property="MinHeight" Value="440"/>
             <Setter Property="MaxWidth" Value="1200"/>
             <Setter Property="MaxHeight" Value="823"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding UseNewPdaInterface}" Value="True">
                     <Setter Property="Width" Value="1304"/>
                     <Setter Property="Height" Value="777"/>
-                    <Setter Property="MinWidth" Value="1304"/>
-                    <Setter Property="MinHeight" Value="777"/>
                     <Setter Property="MaxWidth" Value="1304"/>
                     <Setter Property="MaxHeight" Value="777"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
     </Window.Style>
-    <controls:PdaMainView x:Name="PdaView"
-                          ProfileHealthRequested="ProfileHealthButton_OnClick"
-                          ProfileSettingsRequested="EditProfileButton_OnClick"
-                          ScreenshotsRequested="ScreenshotsButton_OnClick"
-                          SavesRequested="SavesButton_OnClick"
-                          ModCatalogRequested="ModCatalogButton_OnClick"
-                          AboutRequested="AboutButton_OnClick"
-                          LogRequested="LogButton_OnClick"
-                          LauncherSettingsRequested="LauncherSettingsButton_OnClick"/>
+    <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+        <controls:PdaMainView x:Name="PdaView"
+                              ProfileHealthRequested="ProfileHealthButton_OnClick"
+                              ProfileSettingsRequested="EditProfileButton_OnClick"
+                              ScreenshotsRequested="ScreenshotsButton_OnClick"
+                              SavesRequested="SavesButton_OnClick"
+                              ModCatalogRequested="ModCatalogButton_OnClick"
+                              AboutRequested="AboutButton_OnClick"
+                              LogRequested="LogButton_OnClick"
+                              LauncherSettingsRequested="LauncherSettingsButton_OnClick">
+            <controls:PdaMainView.Style>
+                <Style TargetType="controls:PdaMainView">
+                    <Setter Property="Width" Value="1200"/>
+                    <Setter Property="Height" Value="823"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding UseNewPdaInterface}" Value="True">
+                            <Setter Property="Width" Value="1304"/>
+                            <Setter Property="Height" Value="777"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </controls:PdaMainView.Style>
+        </controls:PdaMainView>
+    </Viewbox>
 </Window>

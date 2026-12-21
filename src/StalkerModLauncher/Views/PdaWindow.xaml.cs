@@ -260,9 +260,72 @@ public partial class PdaWindow : Window
         PdaView.ShowPage(page, Strings.Settings_Title);
     }
 
+    internal static Size CalculateFittedSize(bool useNewTheme, Rect workArea)
+    {
+        var nativeWidth = useNewTheme ? 1304d : 1200d;
+        var nativeHeight = useNewTheme ? 777d : 823d;
+        if (workArea.Width <= 0 || workArea.Height <= 0)
+        {
+            return new Size(nativeWidth, nativeHeight);
+        }
+
+        const double margin = 24d;
+        var availableWidth = Math.Max(640d, workArea.Width - margin);
+        var availableHeight = Math.Max(440d, workArea.Height - margin);
+        var scale = Math.Min(1.0, Math.Min(availableWidth / nativeWidth, availableHeight / nativeHeight));
+        return new Size(Math.Floor(nativeWidth * scale), Math.Floor(nativeHeight * scale));
+    }
+
+    private void Window_OnSourceInitialized(object? sender, EventArgs e)
+    {
+        ApplyScreenFit(centerWindow: true);
+    }
+
+    private void Window_OnDpiChanged(object sender, DpiChangedEventArgs e)
+    {
+        ApplyScreenFit(centerWindow: false);
+    }
+
+    private void ApplyScreenFit(bool centerWindow)
+    {
+        var workArea = SystemParameters.WorkArea;
+        var fitted = CalculateFittedSize(UsesNewTheme, workArea);
+        Width = fitted.Width;
+        Height = fitted.Height;
+
+        if (centerWindow)
+        {
+            Left = Math.Round(workArea.Left + Math.Max(0, (workArea.Width - Width) / 2));
+            Top = Math.Round(workArea.Top + Math.Max(0, (workArea.Height - Height) / 2));
+            return;
+        }
+
+        if (Left + Width > workArea.Right)
+        {
+            Left = Math.Max(workArea.Left, workArea.Right - Width);
+        }
+
+        if (Top + Height > workArea.Bottom)
+        {
+            Top = Math.Max(workArea.Top, workArea.Bottom - Height);
+        }
+    }
+
+    private void Window_OnKeyDown(object sender, KeyEventArgs e)
+    {
+        if (!e.Handled &&
+            e.Key == Key.Escape &&
+            Keyboard.Modifiers == ModifierKeys.None &&
+            PdaView.HandleEscape())
+        {
+            e.Handled = true;
+        }
+    }
+
     private void Window_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.LeftButton == MouseButtonState.Pressed && e.GetPosition(this).Y < 94)
+        if (e.LeftButton == MouseButtonState.Pressed &&
+            PdaView.IsDragRegion(e.OriginalSource as DependencyObject, e.GetPosition(PdaView)))
         {
             DragMove();
         }

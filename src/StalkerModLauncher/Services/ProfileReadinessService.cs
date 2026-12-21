@@ -48,7 +48,13 @@ public static class ProfileReadinessService
     private static ValidationResult ValidateOverlay(ModProfile profile)
     {
         var gameValidation = GameInstallationValidator.Validate(profile.GameInstallPath);
-        var messages = new List<string>(gameValidation.Messages);
+        var messages = new List<string>();
+        if (!gameValidation.IsValid)
+        {
+            messages.Add(string.IsNullOrWhiteSpace(profile.GameInstallPath)
+                ? Strings.Main_SelectGame
+                : $"{gameValidation.Summary} {profile.GameInstallPath}");
+        }
         var enabledMods = profile.Mods.Where(mod => mod.IsEnabled).ToArray();
         var missingMods = enabledMods.Where(mod => !Directory.Exists(mod.SourcePath)).ToArray();
         if (!profile.IsEnabled)

@@ -197,16 +197,17 @@ public partial class ModPanelView : UserControl
         if (UsePdaTheme)
         {
             ModSearchBox.ClearValue(StyleProperty);
+            ModSearchBox.Padding = new Thickness(8, 5, 76, 5);
             ModConflictsButton.ClearValue(StyleProperty);
-            ModsGridView.ClearValue(GridView.ColumnHeaderContainerStyleProperty);
-            foreach (var column in ModsGridView.Columns)
-            {
-                column.ClearValue(GridViewColumn.HeaderContainerStyleProperty);
-            }
+            ApplyGridViewColumnHeaderStyles(
+                "PdaGridViewColumnHeaderStyle",
+                "PdaGridViewColumnHeaderLeftStyle",
+                "PdaGridViewColumnHeaderLastLeftStyle");
 
             return;
         }
 
+        ModSearchBox.ClearValue(Control.PaddingProperty);
         if (TryFindResource("ClassicTextBoxStyle") is Style classicSearchStyle)
         {
             ModSearchBox.Style = classicSearchStyle;
@@ -217,21 +218,44 @@ public partial class ModPanelView : UserControl
             ModConflictsButton.Style = classicConflictsStyle;
         }
 
-        if (TryFindResource("ClassicGridViewColumnHeaderStyle") is Style classicHeaderStyle)
+        ApplyGridViewColumnHeaderStyles(
+            "ClassicGridViewColumnHeaderStyle",
+            "ClassicGridViewColumnHeaderLeftStyle",
+            "ClassicGridViewColumnHeaderLastLeftStyle");
+    }
+
+    private void ApplyGridViewColumnHeaderStyles(
+        string baseStyleKey,
+        string leftStyleKey,
+        string lastLeftStyleKey)
+    {
+        if (TryFindResource(baseStyleKey) is Style headerStyle)
         {
-            ModsGridView.ColumnHeaderContainerStyle = classicHeaderStyle;
+            ModsGridView.ColumnHeaderContainerStyle = headerStyle;
+        }
+        else
+        {
+            ModsGridView.ClearValue(GridView.ColumnHeaderContainerStyleProperty);
         }
 
         if (ModsGridView.Columns.Count >= 4)
         {
-            if (TryFindResource("ClassicGridViewColumnHeaderLeftStyle") is Style leftStyle)
+            if (TryFindResource(leftStyleKey) is Style leftStyle)
             {
                 ModsGridView.Columns[2].HeaderContainerStyle = leftStyle;
             }
+            else
+            {
+                ModsGridView.Columns[2].ClearValue(GridViewColumn.HeaderContainerStyleProperty);
+            }
 
-            if (TryFindResource("ClassicGridViewColumnHeaderLastLeftStyle") is Style lastLeftStyle)
+            if (TryFindResource(lastLeftStyleKey) is Style lastLeftStyle)
             {
                 ModsGridView.Columns[3].HeaderContainerStyle = lastLeftStyle;
+            }
+            else
+            {
+                ModsGridView.Columns[3].ClearValue(GridViewColumn.HeaderContainerStyleProperty);
             }
         }
     }
@@ -422,6 +446,36 @@ public partial class ModPanelView : UserControl
         {
             ViewModel.ShowSelectedModConflictsCommand.Execute(mod);
             e.Handled = true;
+        }
+    }
+
+    private void ModSearchBox_OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (UsePdaTheme &&
+            e.Key == Key.Escape &&
+            Keyboard.Modifiers == ModifierKeys.None &&
+            !string.IsNullOrEmpty(ModSearchBox.Text))
+        {
+            ClearModSearch();
+            e.Handled = true;
+        }
+    }
+
+    private void ClearModSearchButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        ClearModSearch();
+        ModSearchBox.Focus();
+    }
+
+    private void ClearModSearch()
+    {
+        if (ViewModel is not null)
+        {
+            ViewModel.ModSearchText = string.Empty;
+        }
+        else
+        {
+            ModSearchBox.Clear();
         }
     }
 

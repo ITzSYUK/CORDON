@@ -1,5 +1,7 @@
+using System.Collections;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using StalkerModLauncher.Models;
@@ -13,15 +15,91 @@ public partial class PdaProfileDrawerView : UserControl
     private ModProfile? _draggedProfile;
     private ListBoxItem? _dropTargetItem;
     private bool _dropAfter;
+    private ListCollectionView? _profilesView;
 
     public PdaProfileDrawerView()
     {
         InitializeComponent();
+        DataContextChanged += (_, _) => AttachProfilesView();
     }
 
     public event EventHandler? ProfileSelected;
 
+    public void ClearFilter()
+    {
+        if (!string.IsNullOrEmpty(ProfileFilterBox.Text))
+        {
+            ProfileFilterBox.Clear();
+        }
+    }
+
+    public bool HandleEscape()
+    {
+        if (!string.IsNullOrWhiteSpace(ProfileFilterBox.Text))
+        {
+            ProfileFilterBox.Clear();
+            return true;
+        }
+
+        return false;
+    }
+
     private MainViewModel? ViewModel => DataContext as MainViewModel;
+
+    private bool IsFilterActive => !string.IsNullOrWhiteSpace(ProfileFilterBox.Text);
+
+    private void AttachProfilesView()
+    {
+        if (ViewModel is null)
+        {
+            _profilesView = null;
+            ProfilesList.ItemsSource = null;
+            return;
+        }
+
+        _profilesView = new ListCollectionView((IList)ViewModel.Profiles)
+        {
+            Filter = MatchesProfileFilter
+        };
+        ProfilesList.ItemsSource = _profilesView;
+    }
+
+    private bool MatchesProfileFilter(object item)
+    {
+        if (item is not ModProfile profile)
+        {
+            return false;
+        }
+
+        var query = ProfileFilterBox.Text;
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return true;
+        }
+
+        return profile.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+               profile.LaunchModeLabel.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void ProfileFilterBox_OnTextChanged(object sender, TextChangedEventArgs e)
+    {
+        _profilesView?.Refresh();
+    }
+
+    private void ProfileFilterBox_OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && !string.IsNullOrWhiteSpace(ProfileFilterBox.Text))
+        {
+            ProfileFilterBox.Clear();
+            e.Handled = true;
+        }
+    }
+
+    private void ClearProfileFilterButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        ProfileFilterBox.Clear();
+        ProfileFilterBox.Focus();
+    }
 
     private void ProfileBadgeButton_OnClick(object sender, RoutedEventArgs e) =>
         ProfileBadgeMenu.Open(sender, this, Resources.MergedDictionaries[0]);
@@ -59,7 +137,8 @@ public partial class PdaProfileDrawerView : UserControl
     private void ProfilesList_OnMouseMove(object sender, MouseEventArgs e)
     {
         var currentPosition = e.GetPosition(ProfilesList);
-        if (e.LeftButton != MouseButtonState.Pressed ||
+        if (IsFilterActive ||
+            e.LeftButton != MouseButtonState.Pressed ||
             _draggedProfile is null ||
             Math.Abs(currentPosition.X - _dragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance ||
             Math.Abs(currentPosition.Y - _dragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
