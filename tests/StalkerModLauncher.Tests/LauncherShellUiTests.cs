@@ -736,6 +736,113 @@ public sealed class LauncherShellUiTests
                 (string?)setter.Attribute("Value") == "Visible"));
     }
 
+    [Fact]
+    public void PdaDocksOverviewBarToModListAndUsesCleanColumnHeaders()
+    {
+        var pdaMain = LoadProjectXaml("Views", "Controls", "PdaMainView.xaml");
+        var pdaTheme = LoadProjectXaml("Themes", "PdaTheme.xaml");
+        var newPdaTheme = LoadProjectXaml("Themes", "NewPdaTheme.xaml");
+        XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace controls = "clr-namespace:StalkerModLauncher.Views.Controls";
+        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        var card = Assert.Single(
+            pdaMain.Descendants(presentation + "Border"),
+            element => (string?)element.Attribute(xaml + "Name") == "ProfileModsCard");
+        var overviewBar = Assert.Single(
+            card.Descendants(presentation + "Border"),
+            element => (string?)element.Attribute(xaml + "Name") == "DockedProfileOverviewBar");
+        var modPanel = Assert.Single(card.Descendants(controls + "ModPanelView"));
+        Assert.Equal("0", (string?)overviewBar.Attribute("Grid.Row"));
+        Assert.Equal("1", (string?)modPanel.Attribute("Grid.Row"));
+        Assert.Equal("True", (string?)modPanel.Attribute("UseDockedHeader"));
+        Assert.Equal("True", (string?)modPanel.Attribute("UsePdaTheme"));
+        Assert.DoesNotContain(pdaMain.Descendants(presentation + "Style"), style =>
+            (string?)style.Attribute("TargetType") == "GridViewColumnHeader");
+        Assert.DoesNotContain("PdaInlineInfoPanelStyle", pdaMain.ToString());
+
+        foreach (var theme in new[] { pdaTheme, newPdaTheme })
+        {
+            Assert.Contains(theme.Descendants(presentation + "SolidColorBrush"), brush =>
+                (string?)brush.Attribute(xaml + "Key") == "PdaTableHeaderForegroundBrush");
+            Assert.Contains(theme.Descendants(presentation + "SolidColorBrush"), brush =>
+                (string?)brush.Attribute(xaml + "Key") == "PdaTableDividerBrush");
+            Assert.Contains(theme.Descendants(presentation + "SolidColorBrush"), brush =>
+                (string?)brush.Attribute(xaml + "Key") == "PdaTableHeaderSeparatorBrush");
+            Assert.Contains(theme.Descendants(presentation + "SolidColorBrush"), brush =>
+                (string?)brush.Attribute(xaml + "Key") == "PdaTableHeaderHoverBrush");
+        }
+    }
+
+    [Fact]
+    public void PdaWindowExposesHotkeysAutoFitLiquidGlassCapsulesAndStatusControls()
+    {
+        var pdaWindow = LoadProjectXaml("Views", "PdaWindow.xaml");
+        var pdaMain = LoadProjectXaml("Views", "Controls", "PdaMainView.xaml");
+        var drawer = LoadProjectXaml("Views", "Controls", "PdaProfileDrawerView.xaml");
+        var pdaTheme = LoadProjectXaml("Themes", "PdaTheme.xaml");
+        var newPdaTheme = LoadProjectXaml("Themes", "NewPdaTheme.xaml");
+        XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        var bindings = pdaWindow.Descendants(presentation + "KeyBinding").ToArray();
+        Assert.Contains(bindings, b => (string?)b.Attribute("Key") == "F5" && (string?)b.Attribute("Command") == "{Binding LaunchCommand}");
+        Assert.Contains(bindings, b => (string?)b.Attribute("Key") == "S" && (string?)b.Attribute("Modifiers") == "Control" && (string?)b.Attribute("Command") == "{Binding SaveCommand}");
+        Assert.Contains(bindings, b => (string?)b.Attribute("Key") == "N" && (string?)b.Attribute("Modifiers") == "Control" && (string?)b.Attribute("Command") == "{Binding NewProfileCommand}");
+        Assert.Contains(bindings, b => (string?)b.Attribute("Key") == "D" && (string?)b.Attribute("Modifiers") == "Control" && (string?)b.Attribute("Command") == "{Binding DuplicateProfileCommand}");
+        var viewbox = Assert.Single(pdaWindow.Descendants(presentation + "Viewbox"));
+        Assert.Equal("Uniform", (string?)viewbox.Attribute("Stretch"));
+        Assert.Equal("DownOnly", (string?)viewbox.Attribute("StretchDirection"));
+
+        Assert.Equal(new Size(1200, 823), PdaWindow.CalculateFittedSize(useNewTheme: false, new Rect(0, 0, 1920, 1040)));
+        Assert.Equal(new Size(1304, 777), PdaWindow.CalculateFittedSize(useNewTheme: true, new Rect(0, 0, 1920, 1040)));
+        var smallPda1 = PdaWindow.CalculateFittedSize(useNewTheme: false, new Rect(0, 0, 1280, 720));
+        Assert.True(smallPda1.Width <= 1256 && smallPda1.Height <= 696);
+        Assert.True(smallPda1.Width < 1200 && smallPda1.Height < 823);
+        var smallPda2 = PdaWindow.CalculateFittedSize(useNewTheme: true, new Rect(0, 0, 1280, 720));
+        Assert.True(smallPda2.Width <= 1256 && smallPda2.Height <= 696);
+        Assert.True(smallPda2.Width < 1304 && smallPda2.Height < 777);
+
+        Assert.Single(pdaMain.Descendants(presentation + "Button"), b => (string?)b.Attribute(xaml + "Name") == "MinimizeButton");
+        Assert.Single(pdaMain.Descendants(presentation + "Border"), b => (string?)b.Attribute(xaml + "Name") == "ProfileReadinessLed");
+        Assert.Single(pdaMain.Descendants(presentation + "Button"), b => (string?)b.Attribute(xaml + "Name") == "PageStatusButton");
+        Assert.Single(drawer.Descendants(presentation + "TextBox"), t => (string?)t.Attribute(xaml + "Name") == "ProfileFilterBox");
+        var drawerActions = Assert.Single(drawer.Descendants(presentation + "Border"), b => (string?)b.Attribute(xaml + "Name") == "ProfileActions");
+        Assert.Equal("{DynamicResource ModActionCapsuleBackgroundBrush}", (string?)drawerActions.Attribute("Background"));
+
+        foreach (var theme in new[] { pdaTheme, newPdaTheme })
+        {
+            Assert.Contains(theme.Descendants(presentation + "LinearGradientBrush"), b =>
+                (string?)b.Attribute(xaml + "Key") == "ModActionCapsuleBackgroundBrush");
+            Assert.Contains(theme.Descendants(presentation + "LinearGradientBrush"), b =>
+                (string?)b.Attribute(xaml + "Key") == "ModActionCapsuleBorderBrush");
+            Assert.Contains(theme.Descendants(presentation + "LinearGradientBrush"), b =>
+                (string?)b.Attribute(xaml + "Key") == "ModActionCapsuleSheenBrush");
+            Assert.Contains(theme.Descendants(presentation + "LinearGradientBrush"), b =>
+                (string?)b.Attribute(xaml + "Key") == "PdaGlassButtonHoverBackgroundBrush");
+        }
+
+        var profile = new StalkerModLauncher.Models.ModProfile { Name = "Anomaly", LaunchBackendKind = StalkerModLauncher.Models.LaunchBackendKind.VirtualFileSystem };
+        Assert.Contains("USVFS", profile.DrawerSummary);
+        Assert.Contains("0", profile.DrawerSummary);
+        profile.Mods.Add(new StalkerModLauncher.Models.ModEntry { Name = "Patch" });
+        Assert.Contains("1", profile.DrawerSummary);
+        profile.IsStandalone = true;
+        Assert.DoesNotContain("USVFS", profile.DrawerSummary);
+
+        var pdaSettings = LoadProjectXaml("Views", "Controls", "PdaProfileSettingsView.xaml");
+        var discordPanel = Assert.Single(pdaSettings.Descendants(presentation + "Border"), b => (string?)b.Attribute(xaml + "Name") == "DiscordSetting");
+        var discordCheckBox = Assert.Single(discordPanel.Descendants(presentation + "CheckBox"));
+        Assert.Equal("{Binding IsDiscordStatusEnabled}", (string?)discordCheckBox.Attribute("IsChecked"));
+        Assert.Equal("{StaticResource ProfileStandaloneCheckBoxStyle}", (string?)discordCheckBox.Attribute("Style"));
+        Assert.Empty(discordPanel.Descendants(presentation + "ToggleButton"));
+
+        var pdaCreation = LoadProjectXaml("Views", "Controls", "PdaProfileCreationView.xaml");
+        Assert.Single(pdaCreation.Descendants(presentation + "Border"), b => (string?)b.Attribute(xaml + "Name") == "StepperPill");
+        Assert.Contains("PdaCreationAccentCardStyle", pdaCreation.ToString());
+        Assert.Contains("PdaCreationPrimaryGlassButtonStyle", pdaCreation.ToString());
+    }
+
     private static Grid CreateThemeHost()
     {
         var host = new Grid { Width = 600, Height = 480 };

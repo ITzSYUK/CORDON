@@ -125,13 +125,28 @@ public sealed class ProfileReadinessServiceTests : IDisposable
     {
         CreateFile("game/fsgame.ltx", ValidFsgame);
         CreateFile("game/bin/xr_3da.exe");
-        var profile = new ModProfile { GameInstallPath = Path.Combine(_root, "game") };
+        var gamePath = Path.Combine(_root, "game");
+        var profile = new ModProfile { GameInstallPath = gamePath };
         profile.Mods.Add(new ModEntry { Name = "Missing", SourcePath = Path.Combine(_root, "missing") });
 
         var result = ProfileReadinessService.Validate(profile);
 
         Assert.False(result.IsValid);
         Assert.Contains("Папка мода не найдена: Missing", result.Summary);
+        Assert.DoesNotContain(gamePath, result.Summary);
+    }
+
+    [Fact]
+    public void ValidateRejectsMissingGameFolderWithDescriptiveMessage()
+    {
+        var missingGame = Path.Combine(_root, "missing-game");
+        var profile = new ModProfile { GameInstallPath = missingGame };
+
+        var result = ProfileReadinessService.Validate(profile);
+
+        Assert.False(result.IsValid);
+        Assert.StartsWith("Папка игры не существует.", result.Summary);
+        Assert.Contains(missingGame, result.Summary);
     }
 
     [Fact]

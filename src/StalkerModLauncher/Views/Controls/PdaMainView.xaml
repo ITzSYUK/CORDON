@@ -56,6 +56,9 @@
                             <Path x:Name="Chrome" Data="M12,0 H102 L90,31 H0 Z"
                                   Fill="{DynamicResource PdaMainTabBackgroundBrush}"
                                   Stroke="{DynamicResource PdaMainTabBorderBrush}" StrokeThickness="1"/>
+                            <Path x:Name="ActiveBar" Data="M1,29 H89"
+                                  Stroke="{DynamicResource AccentBrush}" StrokeThickness="2"
+                                  Visibility="Collapsed" IsHitTestVisible="False"/>
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="8,1,4,1">
                                 <ContentPresenter.RenderTransform>
                                     <TranslateTransform X="-2"/>
@@ -63,6 +66,12 @@
                             </ContentPresenter>
                         </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="Active">
+                                <Setter TargetName="Chrome" Property="Fill" Value="{DynamicResource PdaMainTabHoverBrush}"/>
+                                <Setter TargetName="Chrome" Property="Stroke" Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="ActiveBar" Property="Visibility" Value="Visible"/>
+                                <Setter Property="Foreground" Value="#FFF8E7"/>
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Chrome" Property="Fill" Value="{DynamicResource PdaMainTabHoverBrush}"/>
                                 <Setter TargetName="Chrome" Property="Stroke" Value="{DynamicResource PdaMainTabHoverBorderBrush}"/>
@@ -122,6 +131,9 @@
                             <Path x:Name="Chrome" Data="M12,0 H38 L26,31 H0 Z"
                                   Fill="{DynamicResource PdaMainTabBackgroundBrush}"
                                   Stroke="{DynamicResource PdaMainTabBorderBrush}" StrokeThickness="1"/>
+                            <Path x:Name="ActiveBar" Data="M1,29 H25"
+                                  Stroke="{DynamicResource AccentBrush}" StrokeThickness="2"
+                                  Visibility="Collapsed" IsHitTestVisible="False"/>
                             <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center"
                                               Margin="8,2,4,1">
@@ -131,6 +143,12 @@
                             </ContentPresenter>
                         </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="Active">
+                                <Setter TargetName="Chrome" Property="Fill" Value="{DynamicResource PdaMainTabHoverBrush}"/>
+                                <Setter TargetName="Chrome" Property="Stroke" Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="ActiveBar" Property="Visibility" Value="Visible"/>
+                                <Setter Property="Foreground" Value="#FFF8E7"/>
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Chrome" Property="Fill" Value="{DynamicResource PdaMainTabHoverBrush}"/>
                                 <Setter TargetName="Chrome" Property="Stroke" Value="{DynamicResource PdaMainTabHoverBorderBrush}"/>
@@ -180,7 +198,10 @@
                                 <Setter TargetName="Marker" Property="Fill" Value="#C5C9C4"/>
                             </Trigger>
                             <Trigger Property="Tag" Value="Active">
-                                <Setter TargetName="Marker" Property="Fill" Value="#C5C9C4"/>
+                                <Setter TargetName="Chrome" Property="Stroke" Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="Marker" Property="Fill" Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="Marker" Property="Stroke" Value="#E8B95B"/>
+                                <Setter Property="Foreground" Value="#FFF8E7"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Chrome" Property="Fill" Value="{DynamicResource PdaMainTabPressedBrush}"/>
@@ -192,47 +213,46 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource PdaControlBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource PdaControlBorderBrush}"/>
+        <Style x:Key="PdaMinimizeButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="24"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="MinHeight" Value="24"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,0,2,0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="11,6"/>
-            <Setter Property="MinHeight" Value="31"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Chrome" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="3" SnapsToDevicePixels="True">
-                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                SnapsToDevicePixels="True">
+                            <Border x:Name="Glyph"
+                                    Width="10"
+                                    Height="2"
+                                    CornerRadius="1"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Margin="0,6,0,0"
+                                    Background="#AAB1A4"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PdaControlHoverBrush}"/>
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PdaToolHoverBrush}"/>
                                 <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource PdaControlHoverBorderBrush}"/>
+                                <Setter TargetName="Glyph" Property="Background" Value="#FFF8E7"/>
                             </Trigger>
-                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PdaMainTabPressedBrush}"/></Trigger>
-                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.38"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PdaToolPressedBrush}"/>
+                                <Setter TargetName="Glyph" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
                         </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style TargetType="GridViewColumnHeader">
-            <Setter Property="Background" Value="{DynamicResource PdaColumnHeaderBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource PdaColumnHeaderBorderBrush}"/>
-            <Setter Property="Padding" Value="8,5"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="GridViewColumnHeader">
-                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="0,0,1,0" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -290,26 +310,6 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="PdaInlineInfoPanelStyle" TargetType="ContentControl">
-            <Setter Property="Height" Value="58"/>
-            <Setter Property="Padding" Value="14,5,7,5"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ContentControl">
-                        <Border Background="{DynamicResource FieldBackgroundBrush}"
-                                BorderBrush="{DynamicResource StrokeBrush}"
-                                BorderThickness="1"
-                                CornerRadius="5"
-                                SnapsToDevicePixels="True">
-                            <ContentPresenter Margin="{TemplateBinding Padding}"
-                                              HorizontalAlignment="Stretch"
-                                              VerticalAlignment="Stretch"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -362,8 +362,8 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <Grid Grid.Row="0" Background="{DynamicResource PdaTopBarBrush}">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="50"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>
+            <Grid x:Name="PdaTopBar" Grid.Row="0" Background="{DynamicResource PdaTopBarBrush}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>
                 <TextBlock Margin="10,0,8,0"
                            VerticalAlignment="Center"
                            FontFamily="Bahnschrift SemiCondensed"
@@ -373,23 +373,29 @@
                 </TextBlock>
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                     <Button Content="{x:Static res:Strings.Common_Launch}" Command="{Binding LaunchCommand}" Style="{StaticResource PdaLaunchTabStyle}"/>
-                    <Button Content="{x:Static res:Strings.Common_Profile}" Style="{StaticResource PdaTopTabStyle}" Click="ProfileTab_OnClick"/>
-                    <Button Content="{x:Static res:Strings.Main_Catalog}" Style="{StaticResource PdaTopTabStyle}" Click="CatalogTab_OnClick"/>
-                    <Button Content="{x:Static res:Strings.Main_Log}" Style="{StaticResource PdaTopTabStyle}" Click="LogButton_OnClick"/>
-                    <Button Content="{x:Static res:Strings.Main_About}" Style="{StaticResource PdaTopTabStyle}" Click="AboutButton_OnClick"/>
-                    <Button Style="{StaticResource PdaCompactTopTabStyle}"
+                    <Button x:Name="ProfileTopTabButton" Content="{x:Static res:Strings.Common_Profile}" Style="{StaticResource PdaTopTabStyle}" Click="ProfileTab_OnClick"/>
+                    <Button x:Name="CatalogTopTabButton" Content="{x:Static res:Strings.Main_Catalog}" Style="{StaticResource PdaTopTabStyle}" Click="CatalogTab_OnClick"/>
+                    <Button x:Name="LogTopTabButton" Content="{x:Static res:Strings.Main_Log}" Style="{StaticResource PdaTopTabStyle}" Click="LogButton_OnClick"/>
+                    <Button x:Name="AboutTopTabButton" Content="{x:Static res:Strings.Main_About}" Style="{StaticResource PdaTopTabStyle}" Click="AboutButton_OnClick"/>
+                    <Button x:Name="LauncherSettingsTopTabButton" Style="{StaticResource PdaCompactTopTabStyle}"
                             Click="LauncherSettingsButton_OnClick">
                         <TextBlock FontFamily="Segoe MDL2 Assets"
                                    FontSize="16"
                                    Text="&#xE713;"/>
                     </Button>
                 </StackPanel>
-                <TextBlock x:Name="ClockText" Grid.Column="2" Text="00:00" HorizontalAlignment="Center" VerticalAlignment="Center"
-                           FontFamily="Bahnschrift SemiCondensed" FontSize="14" FontWeight="SemiBold" Foreground="#DFDED0">
-                    <TextBlock.RenderTransform>
-                        <TranslateTransform Y="2"/>
-                    </TextBlock.RenderTransform>
-                </TextBlock>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,2,0">
+                    <TextBlock x:Name="ClockText" Text="00:00" Width="42" TextAlignment="Center" VerticalAlignment="Center"
+                               FontFamily="Bahnschrift SemiCondensed" FontSize="14" FontWeight="SemiBold" Foreground="#DFDED0">
+                        <TextBlock.RenderTransform>
+                            <TranslateTransform Y="2"/>
+                        </TextBlock.RenderTransform>
+                    </TextBlock>
+                    <Button x:Name="MinimizeButton"
+                            Style="{StaticResource PdaMinimizeButtonStyle}"
+                            ToolTip="{x:Static res:Strings.Pda_MinimizeTooltip}"
+                            Click="MinimizeButton_OnClick"/>
+                </StackPanel>
                 <Button Grid.Column="3" Click="PowerButton_OnClick">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource PdaPowerButtonStyle}">
@@ -430,9 +436,85 @@
                     <TextBlock x:Name="PageTitleText" Grid.Column="1" Text="{Binding SelectedProfile.Name, FallbackValue={x:Static res:Strings.Profile_NoneSelected}}"
                                Margin="8,0" VerticalAlignment="Center" FontFamily="Bahnschrift SemiCondensed" FontSize="17"
                                Foreground="#E6E2D1" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="PageStatusText" Grid.Column="2" Text="{Binding ValidationSummary}" MaxWidth="420"
-                               VerticalAlignment="Center" FontSize="11" Foreground="#929B88" TextTrimming="CharacterEllipsis"
-                               ToolTip="{Binding ValidationSummary}"/>
+                    <Button x:Name="PageStatusButton"
+                            Grid.Column="2"
+                            VerticalAlignment="Center"
+                            Padding="6,3"
+                            MinHeight="24"
+                            Background="Transparent"
+                            BorderBrush="Transparent"
+                            BorderThickness="1"
+                            Cursor="Hand"
+                            Click="PageStatusButton_OnClick">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Chrome"
+                                        Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                        CornerRadius="4"
+                                        Padding="{TemplateBinding Padding}"
+                                        SnapsToDevicePixels="True">
+                                    <ContentPresenter VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <MultiTrigger>
+                                        <MultiTrigger.Conditions>
+                                            <Condition Property="IsMouseOver" Value="True"/>
+                                            <Condition Property="IsHitTestVisible" Value="True"/>
+                                        </MultiTrigger.Conditions>
+                                        <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PdaToolHoverBrush}"/>
+                                        <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource StrokeBrush}"/>
+                                    </MultiTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="ProfileReadinessLed"
+                                    Width="8"
+                                    Height="8"
+                                    CornerRadius="4"
+                                    Margin="0,0,7,0"
+                                    VerticalAlignment="Center">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasProfiles}" Value="False">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsGameValid}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource AccentGreenBrush}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding SelectedProfile.IsPreparing}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding SelectedProfile.IsRunning}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                            </Border>
+                            <TextBlock x:Name="PageStatusText" Text="{Binding SingleLineValidationSummary}" MaxWidth="420"
+                                       VerticalAlignment="Center" FontSize="11" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="#929B88"/>
+                                        <Style.Triggers>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding HasProfiles}" Value="True"/>
+                                                    <Condition Binding="{Binding IsGameValid}" Value="False"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Foreground" Value="#D68677"/>
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Button>
                 </Grid>
             </Border>
 
@@ -470,165 +552,193 @@
                     <Grid.Style>
                         <Style TargetType="Grid"><Style.Triggers><DataTrigger Binding="{Binding HasProfiles}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style>
                     </Grid.Style>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                    <Grid Grid.Row="0" Margin="0,0,0,6">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.08*"/>
-                            <ColumnDefinition Width="4"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
+                    <Border x:Name="ProfileModsCard"
+                            Background="{DynamicResource FieldBackgroundBrush}"
+                            BorderBrush="{DynamicResource StrokeBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            SnapsToDevicePixels="True">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
 
-                        <ContentControl Grid.Column="0"
-                                        Padding="14,5,6,5"
-                                        Style="{StaticResource PdaInlineInfoPanelStyle}">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="36"/>
-                                    <ColumnDefinition Width="9"/>
-                                    <ColumnDefinition Width="36"/>
-                                    <ColumnDefinition Width="36"/>
-                                    <ColumnDefinition Width="36"/>
-                                </Grid.ColumnDefinitions>
-                                <Grid Grid.Column="0" Margin="0,0,8,0">
-                                    <Grid.Style>
-                                        <Style TargetType="Grid">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding SelectedProfile.IsStandalone}" Value="True">
-                                                    <Setter Property="Opacity" Value="0.35"/>
-                                                    <Setter Property="IsEnabled" Value="False"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
+                            <Border x:Name="DockedProfileOverviewBar"
+                                    Grid.Row="0"
+                                    MinHeight="54"
+                                    Background="{DynamicResource PdaInsetPanelBrush}"
+                                    BorderBrush="{DynamicResource StrokeBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    CornerRadius="5,5,0,0"
+                                    SnapsToDevicePixels="True">
+                                <Grid Margin="12,6" VerticalAlignment="Center">
+                                    <Grid.Resources>
+                                        <Style x:Key="PdaOverviewLabelStyle" TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+                                            <Setter Property="FontSize" Value="10.5"/>
+                                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                            <Setter Property="TextWrapping" Value="NoWrap"/>
                                         </Style>
-                                    </Grid.Style>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="*"/>
-                                    </Grid.RowDefinitions>
-                                    <TextBlock Text="{x:Static res:Strings.Common_BaseGame}" Foreground="{StaticResource MutedTextBrush}" FontSize="10"/>
-                                    <TextBox Grid.Row="1"
-                                             Text="{Binding SelectedProfile.GameInstallPath, UpdateSourceTrigger=PropertyChanged}"
-                                             BorderThickness="0"
-                                             Padding="0,1,0,0"
-                                             Background="Transparent"
-                                             Foreground="{StaticResource TextBrush}"
-                                             VerticalContentAlignment="Center"/>
-                                </Grid>
-                                <Button Grid.Column="1"
-                                        Command="{Binding ChooseGameFolderCommand}"
-                                        ToolTip="{x:Static res:Strings.Common_ChooseBaseGame}"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Center">
-                                    <Button.Style>
-                                        <Style TargetType="Button" BasedOn="{StaticResource PdaProfileToolButtonStyle}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding SelectedProfile.IsStandalone}" Value="True">
-                                                    <Setter Property="Opacity" Value="0.35"/>
-                                                    <Setter Property="IsEnabled" Value="False"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
+                                        <Style x:Key="PdaOverviewValueStyle" TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                            <Setter Property="FontSize" Value="12.5"/>
+                                            <Setter Property="Margin" Value="0,3,0,0"/>
+                                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                            <Setter Property="TextWrapping" Value="NoWrap"/>
                                         </Style>
-                                    </Button.Style>
-                                    <Viewbox Width="23" Height="23">
-                                        <Canvas Width="24" Height="24">
-                                            <Path Data="M4,18 V6.5 C4,5.672 4.672,5 5.5,5 H10 L12,7 H18.5 C19.328,7 20,7.672 20,8.5 V18 C20,18.828 19.328,19.5 18.5,19.5 H5.5 C4.672,19.5 4,18.828 4,18 Z"
-                                                  Stroke="{StaticResource TextBrush}" StrokeThickness="1.7"
-                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                                            <Path Data="M8.5,13 L11,15.5 L16,10.5"
-                                                  Stroke="{StaticResource AccentBrush}" StrokeThickness="1.9"
-                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                                        </Canvas>
-                                    </Viewbox>
-                                </Button>
-                                <Border Grid.Column="2" Width="1" Height="48" Margin="4,0"
-                                        HorizontalAlignment="Center" VerticalAlignment="Center"
-                                        Background="{DynamicResource PdaDividerBrush}"/>
-                                <Button Grid.Column="3" Command="{Binding ScanForModsCommand}" Style="{StaticResource PdaProfileToolButtonStyle}"
-                                        ToolTip="{x:Static res:Strings.Mod_ScanFolderTooltip}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Viewbox Width="23" Height="23">
-                                        <Canvas Width="24" Height="24">
-                                            <Path Data="M4,5.5 C4,4.672 4.672,4 5.5,4 H10 L12,6 H18.5 C19.328,6 20,6.672 20,7.5 V10 M11.4,19.5 H5.5 C4.672,19.5 4,18.828 4,18 V8"
-                                                  Stroke="{StaticResource TextBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                                            <Ellipse Canvas.Left="12" Canvas.Top="11" Width="7" Height="7" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.7"/>
-                                            <Path Data="M17.5,16.5 L21,20" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                                        </Canvas>
-                                    </Viewbox>
-                                </Button>
-                                <Button Grid.Column="4" Command="{Binding InstallModArchiveCommand}" Style="{StaticResource PdaProfileToolButtonStyle}"
-                                        ToolTip="{x:Static res:Strings.Mod_InstallArchiveTooltip}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Grid Width="23" Height="23">
-                                        <Path Data="M5,3.5 H14 L19,8.5 V20.5 H5 Z M14,3.5 V8.5 H19"
-                                              Stroke="{StaticResource TextBrush}" StrokeThickness="1.6" StrokeLineJoin="Round"/>
-                                        <TextBlock Text="ZIP" Foreground="{StaticResource AccentBrush}" FontSize="6" FontWeight="Bold"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,5,0,0"/>
+                                    </Grid.Resources>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.35*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="0.85*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto" MinWidth="56"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto" MinWidth="88"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <Grid Grid.Column="0" Margin="0,0,6,0" VerticalAlignment="Center">
+                                        <Grid.Style>
+                                            <Style TargetType="Grid">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SelectedProfile.IsStandalone}" Value="True">
+                                                        <Setter Property="Opacity" Value="0.35"/>
+                                                        <Setter Property="IsEnabled" Value="False"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Grid.Style>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="{x:Static res:Strings.Common_BaseGame}" Style="{StaticResource PdaOverviewLabelStyle}"/>
+                                        <TextBox Grid.Row="1"
+                                                 Text="{Binding SelectedProfile.GameInstallPath, UpdateSourceTrigger=PropertyChanged}"
+                                                 BorderThickness="0"
+                                                 Padding="0,3,0,0"
+                                                 Background="Transparent"
+                                                 Foreground="{DynamicResource TextBrush}"
+                                                 FontSize="12.5"
+                                                 VerticalContentAlignment="Center"/>
                                     </Grid>
-                                </Button>
-                                <Button Grid.Column="5" Command="{Binding AddModCommand}" Style="{StaticResource PdaProfileToolButtonStyle}"
-                                        ToolTip="{x:Static res:Strings.Mod_AddFolderTooltip}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Viewbox Width="23" Height="23">
-                                        <Canvas Width="24" Height="24">
-                                            <Path Data="M4,18 V6.5 C4,5.672 4.672,5 5.5,5 H10 L12,7 H18.5 C19.328,7 20,7.672 20,8.5 V18 C20,18.828 19.328,19.5 18.5,19.5 H5.5 C4.672,19.5 4,18.828 4,18 Z"
-                                                  Stroke="{StaticResource TextBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                                            <Path Data="M12,10 V16 M9,13 H15" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                                        </Canvas>
-                                    </Viewbox>
-                                </Button>
-                            </Grid>
-                        </ContentControl>
 
-                        <ContentControl Grid.Column="2" Style="{StaticResource PdaInlineInfoPanelStyle}">
-                            <Grid>
-                                <Grid.Resources>
-                                    <Style x:Key="InlineSummaryLabelStyle" TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}"/>
-                                        <Setter Property="FontSize" Value="10"/>
-                                        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-                                    </Style>
-                                    <Style x:Key="InlineSummaryValueStyle" TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-                                        <Setter Property="FontSize" Value="12"/>
-                                        <Setter Property="Margin" Value="0,2,0,0"/>
-                                        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-                                    </Style>
-                                    <Style x:Key="SummarySeparatorStyle" TargetType="Border">
-                                        <Setter Property="BorderBrush" Value="{DynamicResource StrokeBrush}"/>
-                                        <Setter Property="BorderThickness" Value="1,0,0,0"/>
-                                        <Setter Property="Padding" Value="8,0,0,0"/>
-                                    </Style>
-                                </Grid.Resources>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="45"/>
-                                    <ColumnDefinition Width="100"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,9,0">
-                                    <TextBlock Text="{x:Static res:Strings.Classic_Exe}" Style="{StaticResource InlineSummaryLabelStyle}"/>
-                                    <TextBlock Text="{Binding SelectedProfile.ExecutableRelativePath}"
-                                               ToolTip="{Binding SelectedProfile.ExecutableRelativePath}"
-                                               Style="{StaticResource InlineSummaryValueStyle}"/>
-                                </StackPanel>
-                                <Border Grid.Column="1" Style="{StaticResource SummarySeparatorStyle}">
-                                    <StackPanel>
-                                        <TextBlock Text="{x:Static res:Strings.Common_ModCount}" Style="{StaticResource InlineSummaryLabelStyle}"/>
-                                        <TextBlock Text="{Binding SelectedProfile.Mods.Count}" Style="{StaticResource InlineSummaryValueStyle}"/>
+                                    <Button Grid.Column="1"
+                                            Margin="4,0,6,0"
+                                            Command="{Binding ChooseGameFolderCommand}"
+                                            ToolTip="{x:Static res:Strings.Common_ChooseBaseGame}"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource PdaProfileToolButtonStyle}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SelectedProfile.IsStandalone}" Value="True">
+                                                        <Setter Property="Opacity" Value="0.35"/>
+                                                        <Setter Property="IsEnabled" Value="False"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <Viewbox Width="23" Height="23">
+                                            <Canvas Width="24" Height="24">
+                                                <Path Data="M4,18 V6.5 C4,5.672 4.672,5 5.5,5 H10 L12,7 H18.5 C19.328,7 20,7.672 20,8.5 V18 C20,18.828 19.328,19.5 18.5,19.5 H5.5 C4.672,19.5 4,18.828 4,18 Z"
+                                                      Stroke="{DynamicResource TextBrush}" StrokeThickness="1.7"
+                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                                <Path Data="M8.5,13 L11,15.5 L16,10.5"
+                                                      Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.9"
+                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                            </Canvas>
+                                        </Viewbox>
+                                    </Button>
+
+                                    <Border Grid.Column="2" Width="1" Height="28" Margin="4,0"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            Background="{DynamicResource StrokeBrush}" Opacity="0.75"/>
+
+                                    <StackPanel Grid.Column="3"
+                                                Orientation="Horizontal"
+                                                VerticalAlignment="Center"
+                                                Margin="6,0">
+                                        <Button Command="{Binding ScanForModsCommand}" Style="{StaticResource PdaProfileToolButtonStyle}"
+                                                ToolTip="{x:Static res:Strings.Mod_ScanFolderTooltip}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Viewbox Width="23" Height="23">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="M4,5.5 C4,4.672 4.672,4 5.5,4 H10 L12,6 H18.5 C19.328,6 20,6.672 20,7.5 V10 M11.4,19.5 H5.5 C4.672,19.5 4,18.828 4,18 V8"
+                                                          Stroke="{DynamicResource TextBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                                    <Ellipse Canvas.Left="12" Canvas.Top="11" Width="7" Height="7" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.7"/>
+                                                    <Path Data="M17.5,16.5 L21,20" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Button>
+                                        <Button Margin="4,0" Command="{Binding InstallModArchiveCommand}" Style="{StaticResource PdaProfileToolButtonStyle}"
+                                                ToolTip="{x:Static res:Strings.Mod_InstallArchiveTooltip}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Grid Width="23" Height="23">
+                                                <Path Data="M5,3.5 H14 L19,8.5 V20.5 H5 Z M14,3.5 V8.5 H19"
+                                                      Stroke="{DynamicResource TextBrush}" StrokeThickness="1.6" StrokeLineJoin="Round"/>
+                                                <TextBlock Text="ZIP" Foreground="{DynamicResource AccentBrush}" FontSize="6" FontWeight="Bold"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,5,0,0"/>
+                                            </Grid>
+                                        </Button>
+                                        <Button Command="{Binding AddModCommand}" Style="{StaticResource PdaProfileToolButtonStyle}"
+                                                ToolTip="{x:Static res:Strings.Mod_AddFolderTooltip}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Viewbox Width="23" Height="23">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="M4,18 V6.5 C4,5.672 4.672,5 5.5,5 H10 L12,7 H18.5 C19.328,7 20,7.672 20,8.5 V18 C20,18.828 19.328,19.5 18.5,19.5 H5.5 C4.672,19.5 4,18.828 4,18 Z"
+                                                          Stroke="{DynamicResource TextBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                                    <Path Data="M12,10 V16 M9,13 H15" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Button>
                                     </StackPanel>
-                                </Border>
-                                <Border Grid.Column="2" Style="{StaticResource SummarySeparatorStyle}">
-                                    <StackPanel>
-                                        <TextBlock Text="{x:Static res:Strings.Classic_PlayTime}" Style="{StaticResource InlineSummaryLabelStyle}"/>
+
+                                    <Border Grid.Column="4" Width="1" Height="28" Margin="4,0,10,0"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            Background="{DynamicResource StrokeBrush}" Opacity="0.75"/>
+
+                                    <StackPanel Grid.Column="5" VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Static res:Strings.Classic_Exe}" Style="{StaticResource PdaOverviewLabelStyle}"/>
+                                        <TextBlock Text="{Binding SelectedProfile.ExecutableRelativePath}"
+                                                   ToolTip="{Binding SelectedProfile.ExecutableRelativePath}"
+                                                   ToolTipService.InitialShowDelay="600"
+                                                   ToolTipService.BetweenShowDelay="0"
+                                                   Style="{StaticResource PdaOverviewValueStyle}"/>
+                                    </StackPanel>
+
+                                    <Border Grid.Column="6" Width="1" Height="28" Margin="10,0"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            Background="{DynamicResource StrokeBrush}" Opacity="0.75"/>
+
+                                    <StackPanel Grid.Column="7" VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Static res:Strings.Common_ModCount}" TextAlignment="Center"
+                                                   Style="{StaticResource PdaOverviewLabelStyle}"/>
+                                        <TextBlock Text="{Binding SelectedProfile.Mods.Count}" TextAlignment="Center"
+                                                   Style="{StaticResource PdaOverviewValueStyle}"/>
+                                    </StackPanel>
+
+                                    <Border Grid.Column="8" Width="1" Height="28" Margin="10,0"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            Background="{DynamicResource StrokeBrush}" Opacity="0.75"/>
+
+                                    <StackPanel Grid.Column="9" VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Static res:Strings.Classic_PlayTime}" Style="{StaticResource PdaOverviewLabelStyle}"/>
                                         <TextBlock Text="{Binding SelectedProfile.PlaytimeDisplay}"
                                                    ToolTip="{Binding SelectedProfile.LastPlayedDisplay}"
-                                                   Style="{StaticResource InlineSummaryValueStyle}"/>
+                                                   Style="{StaticResource PdaOverviewValueStyle}"/>
                                     </StackPanel>
-                                </Border>
-                            </Grid>
-                        </ContentControl>
+                                </Grid>
+                            </Border>
 
-                    </Grid>
-                    <controls:ModPanelView Grid.Row="1"
-                                           ShowStandaloneToggle="False"
-                                           UseCompactHeader="True"
-                                           UsePdaTheme="True"/>
+                            <controls:ModPanelView Grid.Row="1"
+                                                   ShowStandaloneToggle="False"
+                                                   UseCompactHeader="True"
+                                                   UseDockedHeader="True"
+                                                   UsePdaTheme="True"/>
+                        </Grid>
+                    </Border>
                 </Grid>
 
                 <StackPanel x:Name="EmptyProfilePage" Width="420" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -637,7 +747,7 @@
                     </StackPanel.Style>
                     <TextBlock Text="{x:Static res:Strings.Main_NoProfiles}" FontFamily="Bahnschrift SemiCondensed" FontSize="22" Foreground="#E4E0CF" HorizontalAlignment="Center"/>
                     <TextBlock Text="{x:Static res:Strings.Main_EmptyProfileHint}" Margin="0,7,0,14" TextAlignment="Center" TextWrapping="Wrap" Foreground="#929B88"/>
-                    <Button Content="{x:Static res:Strings.Main_CreateFirstProfile}" Command="{Binding NewProfileCommand}" HorizontalAlignment="Center" Padding="18,7"/>
+                    <Button Content="{x:Static res:Strings.Main_CreateFirstProfile}" Command="{Binding NewProfileCommand}" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Center" Padding="18,7"/>
                     <StackPanel Margin="0,10,0,0">
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
@@ -703,7 +813,7 @@
                 <Border x:Name="ProfileDrawer" Width="315" Margin="5" HorizontalAlignment="Left" VerticalAlignment="Stretch"
                         Background="Transparent" Opacity="0" Visibility="Collapsed" Panel.ZIndex="11">
                     <Border.RenderTransform><TranslateTransform x:Name="DrawerTransform" X="-325"/></Border.RenderTransform>
-                    <controls:PdaProfileDrawerView ProfileSelected="ProfileDrawer_OnProfileSelected"/>
+                    <controls:PdaProfileDrawerView x:Name="ProfileDrawerView" ProfileSelected="ProfileDrawer_OnProfileSelected"/>
                 </Border>
             </Grid>
         </Grid>

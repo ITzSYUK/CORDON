@@ -44,7 +44,7 @@
                        Foreground="{DynamicResource MutedTextBrush}"/>
         </StackPanel>
         <WrapPanel Grid.Row="2" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button x:Name="ProfilesOnlyButton" Content="{x:Static res:Strings.Migration_ProfilesOnly}" Margin="0,0,8,8" Click="ProfilesOnly_OnClick"/>
+            <Button x:Name="ProfilesOnlyButton" Content="{x:Static res:Strings.Migration_ProfilesOnly}" Style="{DynamicResource PrimaryButtonStyle}" Margin="0,0,8,8" Click="ProfilesOnly_OnClick"/>
             <Button x:Name="DeclineButton" Content="{x:Static res:Strings.Migration_Decline}" MinWidth="110" Margin="8,0,0,8" Click="Decline_OnClick"/>
         </WrapPanel>
     </Grid>

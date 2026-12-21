@@ -61,6 +61,10 @@
     <SolidColorBrush x:Key="PdaScrollBarBorderBrush" Color="#3F423C"/>
     <SolidColorBrush x:Key="PdaColumnHeaderBrush" Color="#20221F"/>
     <SolidColorBrush x:Key="PdaColumnHeaderBorderBrush" Color="#494C45"/>
+    <SolidColorBrush x:Key="PdaTableHeaderForegroundBrush" Color="#96998E"/>
+    <SolidColorBrush x:Key="PdaTableDividerBrush" Color="#349A9E90"/>
+    <SolidColorBrush x:Key="PdaTableHeaderSeparatorBrush" Color="#249A9E90"/>
+    <SolidColorBrush x:Key="PdaTableHeaderHoverBrush" Color="#10DEDDD4"/>
 
     <SolidColorBrush x:Key="PdaMainTabBackgroundBrush" Color="#1A1C19"/>
     <SolidColorBrush x:Key="PdaMainTabBorderBrush" Color="#5B5E56"/>
@@ -123,4 +127,52 @@
     <SolidColorBrush x:Key="ScreenshotDockButtonHoverBrush" Color="#B3292B27"/>
     <SolidColorBrush x:Key="ScreenshotDockButtonPressedBrush" Color="#D9161714"/>
     <CornerRadius x:Key="ScreenshotDockCornerRadius">4</CornerRadius>
+    <LinearGradientBrush x:Key="ModActionCapsuleBackgroundBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#CC20231C" Offset="0"/>
+        <GradientStop Color="#DC161814" Offset="0.55"/>
+        <GradientStop Color="#EB0F100E" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ModActionCapsuleBorderBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#7EE4E6D8" Offset="0"/>
+        <GradientStop Color="#348B9082" Offset="0.24"/>
+        <GradientStop Color="#264C4F46" Offset="0.80"/>
+        <GradientStop Color="#4C6B6F63" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ModActionCapsuleSheenBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#22F2F4E8" Offset="0"/>
+        <GradientStop Color="#09F2F4E8" Offset="0.22"/>
+        <GradientStop Color="#00F2F4E8" Offset="0.65"/>
+        <GradientStop Color="#07F2F4E8" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="ModActionCapsuleDividerBrush" Color="#34CACEC2"/>
+    <LinearGradientBrush x:Key="PdaGlassButtonHoverBackgroundBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#36E6E8DA" Offset="0"/>
+        <GradientStop Color="#1ABABEB2" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="PdaGlassButtonHoverBorderBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#64E8EADC" Offset="0"/>
+        <GradientStop Color="#28A6AA9D" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="PdaGlassButtonPressedBackgroundBrush" Color="#440A0B09"/>
+    <SolidColorBrush x:Key="PdaGlassButtonPressedBorderBrush" Color="#3ECACEC2"/>
+    <LinearGradientBrush x:Key="PdaGlassSecondaryBackgroundBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#CC21241E" Offset="0"/>
+        <GradientStop Color="#E0171915" Offset="0.55"/>
+        <GradientStop Color="#EB111310" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="PdaGlassSecondaryBorderBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#54E4E6D8" Offset="0"/>
+        <GradientStop Color="#2650544A" Offset="0.30"/>
+        <GradientStop Color="#3642453D" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="PdaGlassSecondaryHoverBackgroundBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#D92C2F27" Offset="0"/>
+        <GradientStop Color="#E620231D" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="PdaGlassSecondaryHoverBorderBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#74EAECE0" Offset="0"/>
+        <GradientStop Color="#46686C60" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="PdaGlassSecondaryPressedBackgroundBrush" Color="#E60D0E0C"/>
+    <SolidColorBrush x:Key="PdaGlassSecondaryPressedBorderBrush" Color="#505D6156"/>
 </ResourceDictionary>

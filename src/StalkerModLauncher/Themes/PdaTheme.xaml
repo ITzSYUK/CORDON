@@ -50,6 +50,10 @@
     <SolidColorBrush x:Key="PdaScrollBarBorderBrush" Color="#34424F"/>
     <SolidColorBrush x:Key="PdaColumnHeaderBrush" Color="#182330"/>
     <SolidColorBrush x:Key="PdaColumnHeaderBorderBrush" Color="#3B4B5B"/>
+    <SolidColorBrush x:Key="PdaTableHeaderForegroundBrush" Color="#97A3A8"/>
+    <SolidColorBrush x:Key="PdaTableDividerBrush" Color="#386F8296"/>
+    <SolidColorBrush x:Key="PdaTableHeaderSeparatorBrush" Color="#266F8296"/>
+    <SolidColorBrush x:Key="PdaTableHeaderHoverBrush" Color="#129CB4C9"/>
     <SolidColorBrush x:Key="PdaMainTabBackgroundBrush" Color="#17212D"/>
     <SolidColorBrush x:Key="PdaMainTabBorderBrush" Color="#5B6874"/>
     <SolidColorBrush x:Key="PdaMainTabHoverBrush" Color="#263442"/>
@@ -120,13 +124,57 @@
     <SolidColorBrush x:Key="ProfileSettingsTabHoverBrush" Color="#090E16"/>
     <SolidColorBrush x:Key="ProfileSettingsTabSelectedBrush" Color="#111925"/>
     <SolidColorBrush x:Key="ProfileSettingsTabDividerBrush" Color="#3B4755"/>
-    <SolidColorBrush x:Key="ModActionCapsuleBackgroundBrush" Color="Transparent"/>
-    <SolidColorBrush x:Key="ModActionCapsuleBorderBrush" Color="Transparent"/>
-    <SolidColorBrush x:Key="ModActionCapsuleSheenBrush" Color="Transparent"/>
-    <SolidColorBrush x:Key="ModActionCapsuleDividerBrush" Color="Transparent"/>
-    <Thickness x:Key="ModActionCapsuleBorderThickness">0</Thickness>
-    <CornerRadius x:Key="ModActionCapsuleCornerRadius">0</CornerRadius>
-    <Thickness x:Key="ModActionCapsulePadding">0</Thickness>
+    <LinearGradientBrush x:Key="ModActionCapsuleBackgroundBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#CC14202F" Offset="0"/>
+        <GradientStop Color="#DC0D1622" Offset="0.55"/>
+        <GradientStop Color="#EB090F18" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ModActionCapsuleBorderBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#7EC7E0F4" Offset="0"/>
+        <GradientStop Color="#347290AA" Offset="0.24"/>
+        <GradientStop Color="#263B4D5F" Offset="0.80"/>
+        <GradientStop Color="#4C5E768C" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ModActionCapsuleSheenBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#24DCF0FF" Offset="0"/>
+        <GradientStop Color="#0ADCF0FF" Offset="0.22"/>
+        <GradientStop Color="#00DCF0FF" Offset="0.65"/>
+        <GradientStop Color="#08DCF0FF" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="ModActionCapsuleDividerBrush" Color="#36A9C5DA"/>
+    <Thickness x:Key="ModActionCapsuleBorderThickness">1</Thickness>
+    <CornerRadius x:Key="ModActionCapsuleCornerRadius">8</CornerRadius>
+    <Thickness x:Key="ModActionCapsulePadding">3,2</Thickness>
+    <LinearGradientBrush x:Key="PdaGlassButtonHoverBackgroundBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#3ABAE0FA" Offset="0"/>
+        <GradientStop Color="#1C8CB4D2" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="PdaGlassButtonHoverBorderBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#68CEE8FC" Offset="0"/>
+        <GradientStop Color="#2A8EB6D4" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="PdaGlassButtonPressedBackgroundBrush" Color="#44070B12"/>
+    <SolidColorBrush x:Key="PdaGlassButtonPressedBorderBrush" Color="#40A9C5DA"/>
+    <LinearGradientBrush x:Key="PdaGlassSecondaryBackgroundBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#CC182536" Offset="0"/>
+        <GradientStop Color="#E0111B28" Offset="0.55"/>
+        <GradientStop Color="#EB0C131D" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="PdaGlassSecondaryBorderBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#5ABCE0F8" Offset="0"/>
+        <GradientStop Color="#284B5F74" Offset="0.30"/>
+        <GradientStop Color="#3A3C4E60" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="PdaGlassSecondaryHoverBackgroundBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#D9223348" Offset="0"/>
+        <GradientStop Color="#E6172434" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="PdaGlassSecondaryHoverBorderBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#78CBE8FC" Offset="0"/>
+        <GradientStop Color="#48647D94" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="PdaGlassSecondaryPressedBackgroundBrush" Color="#E6090F18"/>
+    <SolidColorBrush x:Key="PdaGlassSecondaryPressedBorderBrush" Color="#565D758B"/>
     <SolidColorBrush x:Key="ScreenshotDockBackgroundBrush" Color="#B3090E16"/>
     <SolidColorBrush x:Key="ScreenshotDockBorderBrush" Color="#9944515F"/>
     <SolidColorBrush x:Key="ScreenshotDockDividerBrush" Color="#7744515F"/>
@@ -135,11 +183,11 @@
     <CornerRadius x:Key="ScreenshotDockCornerRadius">4</CornerRadius>
 
     <Style x:Key="PdaBaseButtonStyle" TargetType="Button">
-        <Setter Property="Background" Value="{DynamicResource PdaControlBackgroundBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource PdaGlassSecondaryBackgroundBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource PdaControlBorderBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource PdaGlassSecondaryBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="Padding" Value="11,6"/>
+        <Setter Property="Padding" Value="12,6"/>
         <Setter Property="MinHeight" Value="31"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -150,21 +198,86 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="3"
+                            CornerRadius="7"
                             SnapsToDevicePixels="True">
-                        <ContentPresenter Margin="{TemplateBinding Padding}"
-                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                          RecognizesAccessKey="True"/>
+                        <Grid Background="Transparent">
+                            <Border CornerRadius="6"
+                                    Opacity="0.55"
+                                    IsHitTestVisible="False"
+                                    Background="{DynamicResource ModActionCapsuleSheenBrush}"/>
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True"/>
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PdaControlHoverBrush}"/>
-                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource PdaControlHoverBorderBrush}"/>
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PdaGlassSecondaryHoverBackgroundBrush}"/>
+                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource PdaGlassSecondaryHoverBorderBrush}"/>
+                            <Setter Property="Foreground" Value="#FFF8E2"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PdaControlPressedBrush}"/>
-                            <Setter TargetName="Chrome" Property="BorderBrush" Value="#A07832"/>
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PdaGlassSecondaryPressedBackgroundBrush}"/>
+                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource PdaGlassSecondaryPressedBorderBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4"/>
+                            <Setter Property="Cursor" Value="Arrow"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="Button" BasedOn="{StaticResource PdaBaseButtonStyle}"/>
+
+    <Style x:Key="InlineModActionButtonStyle" TargetType="Button">
+        <Setter Property="Height" Value="24"/>
+        <Setter Property="MinHeight" Value="24"/>
+        <Setter Property="Padding" Value="8,0"/>
+        <Setter Property="Margin" Value="0"/>
+        <Setter Property="FontFamily" Value="Bahnschrift SemiCondensed"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Chrome"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="6"
+                            SnapsToDevicePixels="True">
+                        <Grid Background="Transparent">
+                            <Border x:Name="HoverSheen"
+                                    CornerRadius="5"
+                                    Opacity="0"
+                                    IsHitTestVisible="False"
+                                    Background="{DynamicResource ModActionCapsuleSheenBrush}"/>
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              Margin="{TemplateBinding Padding}"
+                                              RecognizesAccessKey="True"/>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PdaGlassButtonHoverBackgroundBrush}"/>
+                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource PdaGlassButtonHoverBorderBrush}"/>
+                            <Setter TargetName="HoverSheen" Property="Opacity" Value="1"/>
+                            <Setter Property="Foreground" Value="#FFF8E2"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PdaGlassButtonPressedBackgroundBrush}"/>
+                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource PdaGlassButtonPressedBorderBrush}"/>
+                            <Setter TargetName="HoverSheen" Property="Opacity" Value="0"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.38"/>
@@ -176,32 +289,147 @@
         </Setter>
     </Style>
 
-    <Style TargetType="Button" BasedOn="{StaticResource PdaBaseButtonStyle}"/>
-
-    <Style x:Key="InlineModActionButtonStyle"
-           TargetType="Button"
-           BasedOn="{StaticResource PdaBaseButtonStyle}">
-        <Setter Property="Background" Value="{DynamicResource PdaInlineButtonBackgroundBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource PdaInlineButtonBorderBrush}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="FontFamily" Value="Bahnschrift SemiCondensed"/>
-        <Setter Property="FontSize" Value="12"/>
-        <Setter Property="Padding" Value="9,3"/>
-        <Setter Property="Margin" Value="2,0"/>
+    <Style x:Key="PdaGlassRowIconButtonStyle" TargetType="Button">
+        <Setter Property="Width" Value="28"/>
+        <Setter Property="Height" Value="26"/>
         <Setter Property="MinHeight" Value="26"/>
-        <Style.Triggers>
-            <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Opacity" Value="0.72"/>
-            </Trigger>
-        </Style.Triggers>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Margin" Value="0"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="ToolTipService.InitialShowDelay" Value="450"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Chrome"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="6"
+                            SnapsToDevicePixels="True">
+                        <Grid Background="Transparent">
+                            <Border x:Name="HoverSheen"
+                                    CornerRadius="5"
+                                    Opacity="0"
+                                    IsHitTestVisible="False"
+                                    Background="{DynamicResource ModActionCapsuleSheenBrush}"/>
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              Margin="{TemplateBinding Padding}"/>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PdaGlassButtonHoverBackgroundBrush}"/>
+                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource PdaGlassButtonHoverBorderBrush}"/>
+                            <Setter TargetName="HoverSheen" Property="Opacity" Value="1"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PdaGlassButtonPressedBackgroundBrush}"/>
+                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource PdaGlassButtonPressedBorderBrush}"/>
+                            <Setter TargetName="HoverSheen" Property="Opacity" Value="0"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.38"/>
+                            <Setter Property="Cursor" Value="Arrow"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style x:Key="PrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource PdaBaseButtonStyle}">
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-        <Setter Property="Foreground" Value="#15110A"/>
-        <Setter Property="BorderBrush" Value="#E0A43B"/>
+        <Setter Property="MinHeight" Value="32"/>
+        <Setter Property="Padding" Value="14,6"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="#FFFDF5"/>
+        <Setter Property="BorderBrush">
+            <Setter.Value>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#C4FFE4AA" Offset="0"/>
+                    <GradientStop Color="#66C48D32" Offset="0.28"/>
+                    <GradientStop Color="#3D694B1C" Offset="0.78"/>
+                    <GradientStop Color="#72A87B32" Offset="1"/>
+                </LinearGradientBrush>
+            </Setter.Value>
+        </Setter>
         <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Chrome"
+                            Background="Transparent"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="8"
+                            SnapsToDevicePixels="True">
+                        <Grid Background="Transparent" ClipToBounds="True">
+                            <Border x:Name="GlassTint"
+                                    CornerRadius="7"
+                                    IsHitTestVisible="False">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#B8DC962B" Offset="0"/>
+                                        <GradientStop Color="#A88F5E17" Offset="0.52"/>
+                                        <GradientStop Color="#C23E2A0C" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                            </Border>
+                            <Border CornerRadius="7"
+                                    IsHitTestVisible="False"
+                                    Background="{DynamicResource ModActionCapsuleSheenBrush}"/>
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              Margin="{TemplateBinding Padding}"
+                                              RecognizesAccessKey="True"/>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="GlassTint" Property="Background">
+                                <Setter.Value>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#D4ECA738" Offset="0"/>
+                                        <GradientStop Color="#C2AE741D" Offset="0.52"/>
+                                        <GradientStop Color="#D2533810" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Setter.Value>
+                            </Setter>
+                            <Setter TargetName="Chrome" Property="BorderBrush">
+                                <Setter.Value>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#E8FFF5D1" Offset="0"/>
+                                        <GradientStop Color="#8AE3AD4D" Offset="0.34"/>
+                                        <GradientStop Color="#7DB5883A" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Setter.Value>
+                            </Setter>
+                            <Setter Property="Foreground" Value="#FFFFFF"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="GlassTint" Property="Background">
+                                <Setter.Value>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#A6B5741A" Offset="0"/>
+                                        <GradientStop Color="#D82E1F0A" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Setter.Value>
+                            </Setter>
+                            <Setter TargetName="Chrome" Property="BorderBrush" Value="#88C98A2E"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45"/>
+                            <Setter Property="Cursor" Value="Arrow"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style TargetType="TextBox">
@@ -545,22 +773,71 @@
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     </Style>
 
-    <Style TargetType="GridViewColumnHeader">
-        <Setter Property="Background" Value="{DynamicResource PdaColumnHeaderBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource PdaColumnHeaderBorderBrush}"/>
-        <Setter Property="Padding" Value="8,5"/>
+    <Style x:Key="PdaGridViewColumnHeaderStyle" TargetType="GridViewColumnHeader">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource PdaTableHeaderForegroundBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource PdaTableDividerBrush}"/>
+        <Setter Property="FontSize" Value="11.5"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Padding" Value="8,6"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="GridViewColumnHeader">
-                    <Border Background="{TemplateBinding Background}"
+                    <Border x:Name="HeaderBorder"
+                            Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="0,0,1,0"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            BorderThickness="0,0,0,1"
+                            SnapsToDevicePixels="True">
+                        <Grid>
+                            <ContentPresenter x:Name="HeaderContent"
+                                              Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True"/>
+                            <Border x:Name="RightDivider"
+                                    Width="1"
+                                    Height="12"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    Background="{DynamicResource PdaTableHeaderSeparatorBrush}"
+                                    IsHitTestVisible="False"/>
+                        </Grid>
                     </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="HeaderBorder" Property="Background" Value="{DynamicResource PdaTableHeaderHoverBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                        </Trigger>
+                        <Trigger Property="Role" Value="Padding">
+                            <Setter TargetName="HeaderContent" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="RightDivider" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="HeaderBorder" Property="Background" Value="Transparent"/>
+                            <Setter Property="IsHitTestVisible" Value="False"/>
+                        </Trigger>
+                        <Trigger Property="Tag" Value="LastColumn">
+                            <Setter TargetName="RightDivider" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
     </Style>
+
+    <Style x:Key="PdaGridViewColumnHeaderLeftStyle"
+           TargetType="GridViewColumnHeader"
+           BasedOn="{StaticResource PdaGridViewColumnHeaderStyle}">
+        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        <Setter Property="Padding" Value="10,6"/>
+    </Style>
+
+    <Style x:Key="PdaGridViewColumnHeaderLastLeftStyle"
+           TargetType="GridViewColumnHeader"
+           BasedOn="{StaticResource PdaGridViewColumnHeaderLeftStyle}">
+        <Setter Property="Tag" Value="LastColumn"/>
+    </Style>
+
+    <Style TargetType="GridViewColumnHeader" BasedOn="{StaticResource PdaGridViewColumnHeaderStyle}"/>
 </ResourceDictionary>

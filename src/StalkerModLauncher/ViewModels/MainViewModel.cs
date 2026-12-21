@@ -76,6 +76,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private ICollectionView? _filteredMods;
     private string _modSearchText = string.Empty;
     private ModListFilter _selectedModFilter;
+    private int _filteredModCount;
     private bool _disposed;
 
     public MainViewModel(
@@ -323,10 +324,32 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _modSearchText, value))
             {
+                OnPropertyChanged(nameof(IsModFilterActive));
+                OnPropertyChanged(nameof(HasModSearchText));
                 RefreshFilteredModsView(refresh: true);
             }
         }
     }
+
+    public bool HasModSearchText => !string.IsNullOrWhiteSpace(ModSearchText);
+
+    public bool IsModFilterActive => !string.IsNullOrWhiteSpace(ModSearchText) || SelectedModFilter != ModListFilter.All;
+
+    public int FilteredModCount
+    {
+        get => _filteredModCount;
+        private set
+        {
+            if (SetProperty(ref _filteredModCount, value))
+            {
+                OnPropertyChanged(nameof(FilteredModsSummaryText));
+            }
+        }
+    }
+
+    public string FilteredModsSummaryText => IsModFilterActive && SelectedProfile is { } profile
+        ? $"{FilteredModCount}/{profile.Mods.Count}"
+        : string.Empty;
 
     public ModListFilter SelectedModFilter
     {
@@ -335,6 +358,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _selectedModFilter, value))
             {
+                OnPropertyChanged(nameof(IsModFilterActive));
                 RefreshFilteredModsView(refresh: true);
             }
         }
@@ -343,8 +367,31 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string ValidationSummary
     {
         get => _validationSummary;
-        private set => SetProperty(ref _validationSummary, value);
+        private set
+        {
+            if (SetProperty(ref _validationSummary, value))
+            {
+                OnPropertyChanged(nameof(SingleLineValidationSummary));
+                OnPropertyChanged(nameof(ValidationStatusToolTip));
+            }
+        }
     }
+
+    private static readonly string[] ValidationSummaryLineSeparators = ["\r\n", "\n"];
+
+    public string SingleLineValidationSummary =>
+        string.IsNullOrWhiteSpace(_validationSummary)
+            ? string.Empty
+            : string.Join(
+                " · ",
+                _validationSummary.Split(
+                    ValidationSummaryLineSeparators,
+                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+    public string ValidationStatusToolTip =>
+        string.IsNullOrWhiteSpace(_validationSummary)
+            ? Strings.Pda_StatusOpenHint
+            : $"{_validationSummary}{Environment.NewLine}{Environment.NewLine}{Strings.Pda_StatusOpenHint}";
 
     public bool IsGameValid
     {
@@ -592,6 +639,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (profile is null)
         {
             FilteredMods = null;
+            FilteredModCount = 0;
+            OnPropertyChanged(nameof(FilteredModsSummaryText));
             return;
         }
 
@@ -662,10 +711,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         string? currentGroupId = null;
         var headerAssigned = false;
         var changed = false;
+        var matchedCount = 0;
 
         foreach (var mod in profile.Mods)
         {
             var matches = MatchesModFilter(mod);
+            if (matches)
+            {
+                matchedCount++;
+            }
+
             var isGroup = mod.ViewGroupKey.IsGroup;
             if (!isGroup || !mod.ViewGroupKey.Id.Equals(currentGroupId, StringComparison.Ordinal))
             {
@@ -690,6 +745,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             mod.GroupCountText = groupCountText;
         }
 
+        FilteredModCount = matchedCount;
+        OnPropertyChanged(nameof(FilteredModsSummaryText));
         return changed;
     }
 

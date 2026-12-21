@@ -291,31 +291,45 @@
                 </Style.Triggers>
             </Style>
             <Style x:Key="ConflictTabButtonStyle" TargetType="Button">
-                <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
-                <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
-                <Setter Property="BorderBrush" Value="{DynamicResource StrokeBrush}"/>
-                <Setter Property="Padding" Value="13,7"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                <Setter Property="Background" Value="{DynamicResource PdaGlassSecondaryBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource PdaGlassSecondaryBorderBrush}"/>
+                <Setter Property="Padding" Value="13,6"/>
+                <Setter Property="MinHeight" Value="31"/>
                 <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="Chrome" Background="{TemplateBinding Background}"
-                                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1,1,1,0"
-                                    Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                  RecognizesAccessKey="True"/>
+                            <Border x:Name="Chrome"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="7"
+                                    SnapsToDevicePixels="True">
+                                <Grid Background="Transparent">
+                                    <Border CornerRadius="6"
+                                            Opacity="0.55"
+                                            IsHitTestVisible="False"
+                                            Background="{DynamicResource ModActionCapsuleSheenBrush}"/>
+                                    <ContentPresenter HorizontalAlignment="Center"
+                                                      VerticalAlignment="Center"
+                                                      Margin="{TemplateBinding Padding}"
+                                                      RecognizesAccessKey="True"/>
+                                </Grid>
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelAltBrush}"/>
-                                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                    <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PdaGlassSecondaryHoverBackgroundBrush}"/>
+                                    <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource PdaGlassSecondaryHoverBorderBrush}"/>
+                                    <Setter Property="Foreground" Value="#FFF8E2"/>
                                 </Trigger>
                                 <Trigger Property="IsPressed" Value="True">
-                                    <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PanelBrush}"/>
+                                    <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PdaGlassSecondaryPressedBackgroundBrush}"/>
+                                    <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource PdaGlassSecondaryPressedBorderBrush}"/>
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
-                                    <Setter Property="Opacity" Value="0.45"/>
+                                    <Setter Property="Opacity" Value="0.4"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>

@@ -776,6 +776,44 @@ public sealed class FomodUiTests
             Descendants<Border>(dockedModPanel),
             border => Grid.GetRow(border) == 1 && border.Parent is Grid rootGrid && ReferenceEquals(rootGrid, dockedModPanel.Content));
         Assert.Equal(new Thickness(12, 10, 12, 10), dockedBorder.Padding);
+
+        foreach (var newTheme in new[] { false, true })
+        {
+            PdaThemeSelector.UseNewTheme = newTheme;
+            var pdaShell = new PdaMainView { DataContext = new { UseNewPdaInterface = newTheme, HasProfiles = true } };
+            Layout(pdaShell, newTheme ? 1304 : 1200, newTheme ? 777 : 823);
+            var pdaModPanel = Assert.Single(Descendants<ModPanelView>(pdaShell));
+            Assert.True(pdaModPanel.UseDockedHeader);
+            Assert.True(pdaModPanel.UsePdaTheme);
+            var pdaGridView = Assert.IsType<GridView>(pdaModPanel.FindName("ModsGridView"));
+            Assert.Same(pdaModPanel.FindResource("PdaGridViewColumnHeaderStyle"), pdaGridView.ColumnHeaderContainerStyle);
+            Assert.Same(pdaModPanel.FindResource("PdaGridViewColumnHeaderLeftStyle"), pdaGridView.Columns[2].HeaderContainerStyle);
+            Assert.Same(pdaModPanel.FindResource("PdaGridViewColumnHeaderLastLeftStyle"), pdaGridView.Columns[3].HeaderContainerStyle);
+            var modColumnHeader = Descendants<GridViewColumnHeader>(pdaModPanel).First(header => header.ActualHeight > 0 && Equals(header.Content, Strings.Common_Mod));
+            Assert.Equal(Brushes.Transparent, modColumnHeader.Background);
+            Assert.Equal(HorizontalAlignment.Left, modColumnHeader.HorizontalContentAlignment);
+            var folderColumnHeader = Descendants<GridViewColumnHeader>(pdaModPanel).First(header => header.ActualHeight > 0 && Equals(header.Content, Strings.Common_Folder));
+            Assert.Equal("LastColumn", folderColumnHeader.Tag);
+
+            var profileTab = Assert.IsType<Button>(pdaShell.FindName("ProfileTopTabButton"));
+            var logTab = Assert.IsType<Button>(pdaShell.FindName("LogTopTabButton"));
+            var led = Assert.IsType<Border>(pdaShell.FindName("ProfileReadinessLed"));
+            var searchAdornments = Assert.IsType<StackPanel>(pdaModPanel.FindName("PdaSearchAdornments"));
+            Assert.Equal("Active", profileTab.Tag);
+            Assert.Equal(Visibility.Visible, searchAdornments.Visibility);
+
+            pdaShell.ShowPage(new PdaLogView(), Strings.Log_Title);
+            Assert.Null(profileTab.Tag);
+            Assert.Equal("Active", logTab.Tag);
+            Assert.Equal(Visibility.Collapsed, led.Visibility);
+            Assert.True(pdaShell.HandleEscape());
+            Assert.Equal("Active", profileTab.Tag);
+            Assert.Null(logTab.Tag);
+        }
+
+        var classicAdornments = Assert.IsType<StackPanel>(dockedModPanel.FindName("PdaSearchAdornments"));
+        Assert.Equal(Visibility.Collapsed, classicAdornments.Visibility);
+        PdaThemeSelector.UseNewTheme = false;
     }
 
     private static void ClassicDialogButtonsUseGlassStylesWithoutAffectingPda()
@@ -798,21 +836,6 @@ public sealed class FomodUiTests
             Assert.IsType<LinearGradientBrush>(chrome.BorderBrush);
             Assert.Equal(new CornerRadius(expectedCornerRadius), chrome.CornerRadius);
             Assert.Equal(Color.FromRgb(0xFF, 0xFD, 0xF5), Assert.IsType<SolidColorBrush>(button.Foreground).Color);
-        }
-
-        static void AssertPdaSecondary(Button button)
-        {
-            button.ApplyTemplate();
-            var chrome = Assert.IsType<Border>(button.Template.FindName("Chrome", button));
-            Assert.IsType<SolidColorBrush>(chrome.Background);
-            Assert.Equal(new CornerRadius(3), chrome.CornerRadius);
-        }
-
-        static void AssertPdaPrimary(Button button)
-        {
-            button.ApplyTemplate();
-            Assert.Null(button.Template.FindName("GlassTint", button));
-            Assert.Equal(Color.FromRgb(0x15, 0x11, 0x0A), Assert.IsType<SolidColorBrush>(button.Foreground).Color);
         }
 
         // 1. MO2 import (ClassicUI)
@@ -854,11 +877,14 @@ public sealed class FomodUiTests
             AssertDarkGlass(Assert.IsType<Button>(classicImport.FindName("CancelButton")));
             AssertAmberGlass(Assert.IsType<Button>(classicImport.FindName("ImportButton")));
 
-            PdaThemeSelector.UseNewTheme = false;
-            var pdaImport = new ProfileImportContentView(usePdaTheme: true) { DataContext = importVm };
-            Layout(pdaImport, 908, 521);
-            AssertPdaSecondary(Assert.IsType<Button>(pdaImport.FindName("CancelButton")));
-            AssertPdaPrimary(Assert.IsType<Button>(pdaImport.FindName("ImportButton")));
+            foreach (var useNewTheme in new[] { false, true })
+            {
+                PdaThemeSelector.UseNewTheme = useNewTheme;
+                var pdaImport = new ProfileImportContentView(usePdaTheme: true) { DataContext = importVm };
+                Layout(pdaImport, 908, 521);
+                AssertDarkGlass(Assert.IsType<Button>(pdaImport.FindName("CancelButton")));
+                AssertAmberGlass(Assert.IsType<Button>(pdaImport.FindName("ImportButton")));
+            }
         }
 
         // 3. Profile health window (ClassicUI)
@@ -932,23 +958,23 @@ public sealed class FomodUiTests
             Assert.Equal(Color.FromRgb(0xFF, 0xFD, 0xF5), Assert.IsType<SolidColorBrush>(classicPlayPath.Fill).Color);
             AssertAmberGlass(Assert.IsType<Button>(classicSaves.FindName("OpenGameButton")));
 
-            PdaThemeSelector.UseNewTheme = false;
-            var pdaSaves = new SavesView(savesProfile, canLaunch: true, usePdaTheme: true);
-            var pdaSavesList = Assert.IsType<ListBox>(pdaSaves.FindName("SavesList"));
-            pdaSavesList.ItemsSource = new[]
+            foreach (var useNewTheme in new[] { false, true })
             {
-                new { Name = "quicksave", FilePath = Path.Combine(savesDir, "quicksave.scop"), Thumbnail = (BitmapSource?)null, CanLaunch = true }
-            };
-            pdaSavesList.Visibility = Visibility.Visible;
-            Layout(pdaSaves, 540, 260);
-            var pdaLaunchButton = Assert.Single(Descendants<Button>(pdaSavesList), b => b.Name == "LaunchButton");
-            Assert.Equal(84, pdaLaunchButton.Width);
-            Assert.Null(pdaLaunchButton.Template.FindName("GlassTint", pdaLaunchButton));
-            var pdaPlayPath = Assert.Single(Descendants<System.Windows.Shapes.Path>(pdaLaunchButton));
-            Assert.Equal(
-                Assert.IsType<SolidColorBrush>(pdaSaves.FindResource("AccentBrush")).Color,
-                Assert.IsType<SolidColorBrush>(pdaPlayPath.Fill).Color);
-            AssertPdaSecondary(Assert.IsType<Button>(pdaSaves.FindName("OpenGameButton")));
+                PdaThemeSelector.UseNewTheme = useNewTheme;
+                var pdaSaves = new SavesView(savesProfile, canLaunch: true, usePdaTheme: true);
+                var pdaSavesList = Assert.IsType<ListBox>(pdaSaves.FindName("SavesList"));
+                pdaSavesList.ItemsSource = new[]
+                {
+                    new { Name = "quicksave", FilePath = Path.Combine(savesDir, "quicksave.scop"), Thumbnail = (BitmapSource?)null, CanLaunch = true }
+                };
+                pdaSavesList.Visibility = Visibility.Visible;
+                Layout(pdaSaves, 540, 260);
+                var pdaLaunchButton = Assert.Single(Descendants<Button>(pdaSavesList), b => b.Name == "LaunchButton");
+                AssertAmberGlass(pdaLaunchButton, expectedCornerRadius: 7);
+                var pdaPlayPath = Assert.Single(Descendants<System.Windows.Shapes.Path>(pdaLaunchButton));
+                Assert.Equal(Color.FromRgb(0xFF, 0xFD, 0xF5), Assert.IsType<SolidColorBrush>(pdaPlayPath.Fill).Color);
+                AssertAmberGlass(Assert.IsType<Button>(pdaSaves.FindName("OpenGameButton")));
+            }
         }
         finally
         {
@@ -1019,8 +1045,16 @@ public sealed class FomodUiTests
             var pdaLauncherSettings = new LauncherSettingsView { DataContext = launcherSettingsVm };
             pdaShell.ShowPage(pdaLauncherSettings, Strings.Settings_Title);
             Layout(pdaShell, 1200, 823);
-            AssertPdaSecondary(Assert.Single(Descendants<Button>(pdaLauncherSettings), b => Equals(b.Content, Strings.Common_Cancel)));
-            AssertPdaPrimary(Assert.Single(Descendants<Button>(pdaLauncherSettings), b => Equals(b.Content, Strings.Common_Save)));
+            AssertDarkGlass(Assert.Single(Descendants<Button>(pdaLauncherSettings), b => Equals(b.Content, Strings.Common_Cancel)));
+            AssertAmberGlass(Assert.Single(Descendants<Button>(pdaLauncherSettings), b => Equals(b.Content, Strings.Common_Save)));
+
+            // Highlighted PDA shell chrome tabs & navigation buttons stay untouched (Path templates).
+            var topTab = Assert.IsType<Button>(pdaShell.FindName("ProfileTopTabButton"));
+            topTab.ApplyTemplate();
+            Assert.IsType<System.Windows.Shapes.Path>(topTab.Template.FindName("Chrome", topTab));
+            var navButton = Assert.IsType<Button>(pdaShell.FindName("ProfilesButton"));
+            navButton.ApplyTemplate();
+            Assert.IsType<System.Windows.Shapes.Path>(navButton.Template.FindName("Chrome", navButton));
         }
 
         // 7. Conflict explorer, ModPanel, FOMOD, StorageMigration, ModCatalog
@@ -1031,9 +1065,7 @@ public sealed class FomodUiTests
 
         var pdaConflicts = new ConflictExplorerContentView { UsePdaTheme = true };
         Layout(pdaConflicts, 900, 600);
-        var pdaRefresh = Assert.Single(Descendants<Button>(pdaConflicts), b => Equals(b.Content, Strings.Common_Refresh));
-        pdaRefresh.ApplyTemplate();
-        Assert.IsType<SolidColorBrush>(Assert.IsType<Border>(pdaRefresh.Template.FindName("Chrome", pdaRefresh)).Background);
+        AssertDarkGlass(Assert.Single(Descendants<Button>(pdaConflicts), b => Equals(b.Content, Strings.Common_Refresh)));
 
         var classicModPanel = new ModPanelView { UsePdaTheme = false };
         Layout(classicModPanel, 900, 600);
@@ -1041,7 +1073,7 @@ public sealed class FomodUiTests
 
         var pdaModPanel = new ModPanelView { UsePdaTheme = true };
         Layout(pdaModPanel, 900, 600);
-        AssertPdaSecondary(Assert.IsType<Button>(pdaModPanel.FindName("ModConflictsButton")));
+        AssertDarkGlass(Assert.IsType<Button>(pdaModPanel.FindName("ModConflictsButton")));
 
         using (var wizard = CreateWizard())
         {
@@ -1051,7 +1083,7 @@ public sealed class FomodUiTests
 
             var pdaFomod = new FomodInstallerContentView { DataContext = wizard, UsePdaTheme = true };
             Layout(pdaFomod, 880, 560);
-            AssertPdaSecondary(Assert.IsType<Button>(pdaFomod.FindName("NextButton")));
+            AssertAmberGlass(Assert.IsType<Button>(pdaFomod.FindName("NextButton")));
         }
 
         var migrationWindow = new StorageMigrationWindow("dest", "src");
@@ -1070,8 +1102,8 @@ public sealed class FomodUiTests
         var pdaMigration = new StorageMigrationView("dest", "src");
         pdaMigrationShell.ShowPage(pdaMigration, Strings.Settings_MigrationWizard);
         Layout(pdaMigrationShell, 1200, 823);
-        AssertPdaSecondary(Assert.IsType<Button>(pdaMigration.FindName("ProfilesOnlyButton")));
-        AssertPdaSecondary(Assert.IsType<Button>(pdaMigration.FindName("DeclineButton")));
+        AssertAmberGlass(Assert.IsType<Button>(pdaMigration.FindName("ProfilesOnlyButton")));
+        AssertDarkGlass(Assert.IsType<Button>(pdaMigration.FindName("DeclineButton")));
 
         using var catalogService = new ApProCatalogService();
         using var catalogVm = new ModCatalogViewModel(catalogService);
@@ -1100,6 +1132,21 @@ public sealed class FomodUiTests
         {
             catalogWindow.Close();
         }
+
+        foreach (var useNewTheme in new[] { false, true })
+        {
+            PdaThemeSelector.UseNewTheme = useNewTheme;
+            var pdaCatalog = new PdaModCatalogView { DataContext = catalogVm };
+            var pdaSocButton = Assert.IsType<Button>(pdaCatalog.FindName("ShadowOfChernobylButton"));
+            pdaSocButton.Tag = "Selected";
+            Layout(pdaCatalog, 908, 521);
+            pdaSocButton.ApplyTemplate();
+            var pdaActiveTint = Assert.IsType<System.Windows.Shapes.Path>(pdaSocButton.Template.FindName("ActiveGlassTint", pdaSocButton));
+            Assert.Equal(Visibility.Visible, pdaActiveTint.Visibility);
+            Assert.Equal(Color.FromRgb(0xFF, 0xFD, 0xF5), Assert.IsType<SolidColorBrush>(pdaSocButton.Foreground).Color);
+        }
+
+        PdaThemeSelector.UseNewTheme = false;
     }
 
     private sealed class PreviewSidebarContext

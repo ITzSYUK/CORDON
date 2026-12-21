@@ -10,52 +10,99 @@
                 <ResourceDictionary Source="{x:Static themes:PdaThemeSelector.CurrentSource}"/>
             </ResourceDictionary.MergedDictionaries>
 
+            <Style x:Key="PdaCreationSecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource PdaBaseButtonStyle}">
+                <Setter Property="MinHeight" Value="34"/>
+                <Setter Property="Padding" Value="13,6"/>
+                <Setter Property="FontSize" Value="12.5"/>
+            </Style>
+
+            <Style x:Key="PdaCreationPrimaryGlassButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
+                <Setter Property="Height" Value="36"/>
+                <Setter Property="MinHeight" Value="36"/>
+                <Setter Property="MinWidth" Value="126"/>
+                <Setter Property="Padding" Value="18,0"/>
+                <Setter Property="FontSize" Value="13"/>
+            </Style>
+
             <Style x:Key="PdaProfileTypeCardStyle" TargetType="RadioButton">
-        <Setter Property="Background" Value="{DynamicResource PdaProfileCardBackgroundBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource StrokeBrush}"/>
+                <Setter Property="Background" Value="{DynamicResource PdaInsetPanelBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource StrokeBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="MinHeight" Value="72"/>
-                <Setter Property="Padding" Value="13"/>
+                <Setter Property="MinHeight" Value="116"/>
+                <Setter Property="Padding" Value="16,14"/>
                 <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="RadioButton">
-                            <Border x:Name="Card"
-                                    Background="{TemplateBinding Background}"
-                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="{TemplateBinding BorderThickness}"
-                                    CornerRadius="2"
-                                    Padding="{TemplateBinding Padding}">
-                                <Grid VerticalAlignment="Center">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="26"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Grid Width="16" Height="16" VerticalAlignment="Center">
-                                        <Ellipse x:Name="Outer" Fill="{DynamicResource PdaPageBackgroundBrush}" Stroke="{DynamicResource PdaProfileCardBorderBrush}" StrokeThickness="1"/>
-                                        <Ellipse x:Name="Inner" Width="8" Height="8" Fill="{StaticResource AccentBrush}" Visibility="Collapsed"/>
+                            <Grid Background="Transparent">
+                                <Border x:Name="SelectionGlow"
+                                        CornerRadius="8"
+                                        Background="{DynamicResource PdaInsetPanelBrush}"
+                                        Opacity="0"
+                                        IsHitTestVisible="False">
+                                    <Border.Effect>
+                                        <DropShadowEffect Color="#C98A2E"
+                                                          BlurRadius="14"
+                                                          ShadowDepth="0"
+                                                          Opacity="0.45"/>
+                                    </Border.Effect>
+                                </Border>
+                                <Border x:Name="Card"
+                                        Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                        CornerRadius="8"
+                                        SnapsToDevicePixels="True">
+                                    <Grid Background="Transparent">
+                                        <Border CornerRadius="7"
+                                                Opacity="0.5"
+                                                IsHitTestVisible="False"
+                                                Background="{DynamicResource ModActionCapsuleSheenBrush}"/>
+                                        <Grid Margin="{TemplateBinding Padding}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border x:Name="Indicator"
+                                                    Width="18"
+                                                    Height="18"
+                                                    CornerRadius="9"
+                                                    BorderBrush="{DynamicResource MutedTextBrush}"
+                                                    BorderThickness="1.8"
+                                                    Margin="0,3,13,0"
+                                                    VerticalAlignment="Top">
+                                                <Ellipse x:Name="IndicatorFill"
+                                                         Fill="{DynamicResource AccentBrush}"
+                                                         Margin="3.2"
+                                                         Opacity="0"/>
+                                            </Border>
+                                            <ContentPresenter Grid.Column="1" VerticalAlignment="Top"/>
+                                        </Grid>
                                     </Grid>
-                                    <ContentPresenter Grid.Column="1"/>
-                                </Grid>
-                            </Border>
+                                </Border>
+                            </Grid>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Card" Property="Background" Value="{DynamicResource PdaInlineButtonBackgroundBrush}"/>
-                            <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource PdaProfileCardSelectedBorderBrush}"/>
+                                    <Setter TargetName="Card" Property="Background" Value="{DynamicResource PanelHoverBrush}"/>
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource PdaControlHoverBorderBrush}"/>
                                 </Trigger>
                                 <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Card" Property="Background" Value="{DynamicResource PdaProfileCardHoverBrush}"/>
-                                    <Setter TargetName="Card" Property="BorderBrush" Value="#8B7850"/>
-                                    <Setter TargetName="Inner" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="SelectionGlow" Property="Opacity" Value="1"/>
+                                    <Setter TargetName="Card" Property="Background" Value="{DynamicResource PanelAltBrush}"/>
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                    <Setter TargetName="Card" Property="BorderThickness" Value="1.5"/>
+                                    <Setter TargetName="Indicator" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                    <Setter TargetName="IndicatorFill" Property="Opacity" Value="1"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>
             </Style>
+
             <Style x:Key="PdaProfileRadioButtonStyle" TargetType="RadioButton">
-                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
                 <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
@@ -67,18 +114,19 @@
                                     <Grid Width="15" Height="15">
                                         <Ellipse x:Name="Outer" Fill="{DynamicResource PdaRadioBackgroundBrush}" Stroke="{DynamicResource PdaRadioBorderBrush}" StrokeThickness="1"/>
                                         <Ellipse x:Name="Inner" Width="7" Height="7"
-                                                 Fill="{StaticResource AccentBrush}" Visibility="Collapsed"/>
+                                                 Fill="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
                                     </Grid>
                                 </BulletDecorator.Bullet>
-                                <ContentPresenter Margin="4,0,0,0"
+                                <ContentPresenter Margin="6,0,0,0"
                                                   VerticalAlignment="Center"/>
                             </BulletDecorator>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Outer" Property="Stroke" Value="{DynamicResource AccentBrush}"/>
                                     <Setter TargetName="Inner" Property="Visibility" Value="Visible"/>
                                 </Trigger>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Outer" Property="Stroke" Value="{DynamicResource PdaRadioHoverBorderBrush}"/>
+                                    <Setter TargetName="Outer" Property="Stroke" Value="{DynamicResource AccentBrush}"/>
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
                                     <Setter Property="Opacity" Value="0.38"/>
@@ -88,77 +136,265 @@
                     </Setter.Value>
                 </Setter>
             </Style>
+
+            <Style x:Key="PdaCreationAccentCardStyle" TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource PanelAltBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource StrokeBrush}"/>
+                <Setter Property="BorderThickness" Value="0,1,1,1"/>
+                <Setter Property="CornerRadius" Value="0,7,7,0"/>
+                <Setter Property="SnapsToDevicePixels" Value="True"/>
+            </Style>
+
+            <Style x:Key="StepPillTextStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="HorizontalAlignment" Value="Center"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+            </Style>
+
+            <Style x:Key="StepCheckPathStyle" TargetType="Path">
+                <Setter Property="Data" Value="M 2,6.2 L 5,9.2 L 10.5,3"/>
+                <Setter Property="Stroke" Value="#E8BD73"/>
+                <Setter Property="StrokeThickness" Value="1.8"/>
+                <Setter Property="StrokeStartLineCap" Value="Round"/>
+                <Setter Property="StrokeEndLineCap" Value="Round"/>
+                <Setter Property="StrokeLineJoin" Value="Round"/>
+                <Setter Property="Width" Value="12"/>
+                <Setter Property="Height" Value="12"/>
+                <Setter Property="Stretch" Value="Uniform"/>
+                <Setter Property="HorizontalAlignment" Value="Center"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid Margin="10">
+    <Grid Margin="14,10,14,12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Grid Margin="0,0,0,8">
+        <Grid Grid.Row="0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <StackPanel Margin="0,0,12,0">
+            <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
                 <TextBlock Text="{Binding StepTitle}"
                            FontFamily="Bahnschrift SemiCondensed"
                            FontSize="20"
-                           FontWeight="SemiBold"/>
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextBrush}"/>
                 <TextBlock Text="{Binding Message}"
-                           FontSize="11"
+                           FontSize="12"
                            TextTrimming="CharacterEllipsis"
                            Margin="0,2,0,0">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsMessageWarning}" Value="True">
-                                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
             </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Content="{x:Static res:Strings.Common_Cancel}" Click="CancelButton_OnClick" Margin="0,0,6,0"/>
-                <Button Content="{x:Static res:Strings.Common_Back}" Command="{Binding BackCommand}" Margin="0,0,6,0"/>
-                <Button Content="{x:Static res:Strings.Common_Next}" Command="{Binding NextCommand}">
-                    <Button.Style>
-                        <Style TargetType="Button" BasedOn="{StaticResource PdaBaseButtonStyle}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsNextVisible}" Value="False">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                </Button>
-                <Button Content="{x:Static res:Strings.Common_Create}" Command="{Binding FinishCommand}" Margin="0,0,0,0">
-                    <Button.Style>
-                        <Style TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
-                            <Setter Property="Visibility" Value="Collapsed"/>
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsFinishVisible}" Value="True">
-                                    <Setter Property="Visibility" Value="Visible"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                </Button>
-            </StackPanel>
+
+            <Border x:Name="StepperPill"
+                    Grid.Column="1"
+                    Background="{DynamicResource PdaInsetPanelBrush}"
+                    BorderBrush="{DynamicResource StrokeBrush}"
+                    BorderThickness="1"
+                    CornerRadius="18"
+                    Padding="6,5"
+                    VerticalAlignment="Center"
+                    SnapsToDevicePixels="True">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="26"
+                            Height="26"
+                            CornerRadius="13"
+                            ToolTip="{x:Static res:Strings.Creation_StepType}"
+                            ToolTipService.InitialShowDelay="350">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource PanelAltBrush}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                <Setter Property="BorderThickness" Value="1"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsStepOne}" Value="True">
+                                        <Setter Property="Background" Value="#48C98A2E"/>
+                                        <Setter Property="BorderThickness" Value="1.5"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Grid>
+                            <TextBlock Text="1">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource StepPillTextStyle}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsStepOne}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                                <Setter Property="Foreground" Value="#FFF8E2"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Path>
+                                <Path.Style>
+                                    <Style TargetType="Path" BasedOn="{StaticResource StepCheckPathStyle}">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsStepOne}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                        </Grid>
+                    </Border>
+
+                    <Border Width="20"
+                            Height="1.5"
+                            Margin="3,0"
+                            VerticalAlignment="Center">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                <Setter Property="Opacity" Value="0.8"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsStepOne}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource StrokeBrush}"/>
+                                        <Setter Property="Opacity" Value="1"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                    </Border>
+
+                    <Border Width="26"
+                            Height="26"
+                            CornerRadius="13"
+                            ToolTip="{x:Static res:Strings.Creation_StepSources}"
+                            ToolTipService.InitialShowDelay="350">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource FieldBackgroundBrush}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource StrokeBrush}"/>
+                                <Setter Property="BorderThickness" Value="1"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsStepTwo}" Value="True">
+                                        <Setter Property="Background" Value="#48C98A2E"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                        <Setter Property="BorderThickness" Value="1.5"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsStepThree}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource PanelAltBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                        <Setter Property="BorderThickness" Value="1"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Grid>
+                            <TextBlock Text="2">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource StepPillTextStyle}">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsStepTwo}" Value="True">
+                                                <Setter Property="Foreground" Value="#FFF8E2"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsStepThree}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Path>
+                                <Path.Style>
+                                    <Style TargetType="Path" BasedOn="{StaticResource StepCheckPathStyle}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsStepThree}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                        </Grid>
+                    </Border>
+
+                    <Border Width="20"
+                            Height="1.5"
+                            Margin="3,0"
+                            VerticalAlignment="Center">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource StrokeBrush}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsStepThree}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                        <Setter Property="Opacity" Value="0.8"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                    </Border>
+
+                    <Border Width="26"
+                            Height="26"
+                            CornerRadius="13"
+                            ToolTip="{x:Static res:Strings.Creation_StepLaunch}"
+                            ToolTipService.InitialShowDelay="350">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource FieldBackgroundBrush}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource StrokeBrush}"/>
+                                <Setter Property="BorderThickness" Value="1"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsStepThree}" Value="True">
+                                        <Setter Property="Background" Value="#48C98A2E"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                        <Setter Property="BorderThickness" Value="1.5"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="3">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource StepPillTextStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsStepThree}" Value="True">
+                                            <Setter Property="Foreground" Value="#FFF8E2"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Border>
+                </StackPanel>
+            </Border>
         </Grid>
 
         <Border Grid.Row="1"
-                Background="{DynamicResource PdaInsetPanelBrush}"
+                Background="{DynamicResource PanelBrush}"
                 BorderBrush="{DynamicResource StrokeBrush}"
                 BorderThickness="1"
-                Padding="13">
+                CornerRadius="8"
+                Padding="16"
+                Margin="0,10,0,0">
             <Grid>
-                <StackPanel>
+                <StackPanel VerticalAlignment="Top">
                     <StackPanel.Style>
                         <Style TargetType="StackPanel">
                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -172,7 +408,7 @@
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="12"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <RadioButton Grid.Column="0"
@@ -180,7 +416,16 @@
                                      IsChecked="{Binding IsOverlay}"
                                      Style="{StaticResource PdaProfileTypeCardStyle}">
                             <StackPanel>
-                                <TextBlock Text="{x:Static res:Strings.Creation_ModdedGame}" FontFamily="Bahnschrift SemiCondensed" FontSize="17" FontWeight="SemiBold"/>
+                                <TextBlock Text="{x:Static res:Strings.Creation_ModdedGame}"
+                                           FontFamily="Bahnschrift SemiCondensed"
+                                           FontSize="17"
+                                           FontWeight="SemiBold"/>
+                                <TextBlock Text="{x:Static res:Strings.Creation_RegularDescription}"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           FontSize="12"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Margin="0,6,0,0"/>
                             </StackPanel>
                         </RadioButton>
                         <RadioButton Grid.Column="2"
@@ -188,16 +433,40 @@
                                      IsChecked="{Binding IsStandalone}"
                                      Style="{StaticResource PdaProfileTypeCardStyle}">
                             <StackPanel>
-                                <TextBlock Text="{x:Static res:Strings.Profile_Standalone}" FontFamily="Bahnschrift SemiCondensed" FontSize="17" FontWeight="SemiBold"/>
+                                <TextBlock Text="{x:Static res:Strings.Profile_Standalone}"
+                                           FontFamily="Bahnschrift SemiCondensed"
+                                           FontSize="17"
+                                           FontWeight="SemiBold"/>
+                                <TextBlock Text="{x:Static res:Strings.Creation_StandaloneDescription}"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           FontSize="12"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Margin="0,6,0,0"/>
                             </StackPanel>
                         </RadioButton>
                     </Grid>
-                    <TextBlock Text="{x:Static res:Strings.Creation_ProfileName}" Foreground="{StaticResource MutedTextBrush}" Margin="0,18,0,4"/>
-                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"/>
-                    <TextBlock Text="{Binding ProfileTypeDescription}"
-                               Foreground="{StaticResource MutedTextBrush}"
-                               TextWrapping="Wrap"
-                               Margin="0,10,0,0"/>
+
+                    <Border Style="{StaticResource PdaCreationAccentCardStyle}"
+                            Margin="0,14,0,0">
+                        <Grid>
+                            <Border Width="4"
+                                    Margin="0,-1,0,-1"
+                                    HorizontalAlignment="Left"
+                                    Background="{DynamicResource AccentBrush}"
+                                    IsHitTestVisible="False"/>
+                            <StackPanel Margin="18,12,16,14">
+                                <TextBlock Text="{x:Static res:Strings.Creation_ProfileName}"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           FontSize="12"/>
+                                <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                                         MinHeight="36"
+                                         FontSize="13"
+                                         VerticalContentAlignment="Center"
+                                         Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
                 </StackPanel>
 
                 <Grid>
@@ -225,89 +494,193 @@
                         </Grid.Style>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
-                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Text="{x:Static res:Strings.Creation_BaseGameFolder}" Foreground="{StaticResource MutedTextBrush}"/>
-                        <Grid Grid.Row="1" Margin="0,4,0,10"
-                              AllowDrop="True"
-                              PreviewDragOver="GamePath_OnPreviewDragOver"
-                              PreviewDrop="GamePath_OnPreviewDrop">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox Text="{Binding GamePath}" IsReadOnly="True"/>
-                            <Button Grid.Column="1" Content="{x:Static res:Strings.Common_ChooseBaseGame}" Command="{Binding BrowseGameCommand}" Margin="7,0,0,0"/>
-                        </Grid>
-                        <Grid Grid.Row="2" Margin="0,0,0,4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="{x:Static res:Strings.Mod_Heading}" Foreground="{StaticResource MutedTextBrush}"/>
-                            <TextBlock Grid.Column="1" Text="{x:Static res:Strings.Creation_PriorityHint}"
-                                       Foreground="{StaticResource DisabledTextBrush}" FontSize="10"/>
-                        </Grid>
-                        <Border Grid.Row="3"
-                                Background="{DynamicResource PdaPageBackgroundBrush}"
-                                BorderBrush="{DynamicResource StrokeBrush}"
-                                BorderThickness="1"
-                                Margin="0,0,0,8"
-                                AllowDrop="True"
-                                PreviewDragOver="ModsList_OnPreviewDragOver"
-                                PreviewDrop="ModsList_OnPreviewDrop">
-                            <Grid ClipToBounds="True">
-                                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                                    <ItemsControl ItemsSource="{Binding Mods}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Grid Margin="10,6">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <StackPanel Margin="0,0,8,0">
-                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                                        <TextBlock Text="{Binding SourcePath}" Foreground="{StaticResource MutedTextBrush}"
-                                                                   FontSize="10" TextTrimming="CharacterEllipsis"/>
-                                                    </StackPanel>
-                                                    <Button Grid.Column="1"
-                                                            Content="{x:Static res:Strings.Common_Remove}"
-                                                            Command="{Binding DataContext.RemoveModCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                            CommandParameter="{Binding}"
-                                                            Padding="8,3"/>
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
-                                <TextBlock Text="{x:Static res:Strings.Creation_EmptyModsHint}"
-                                           Foreground="{StaticResource MutedTextBrush}"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasNoMods}" Value="True">
-                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+
+                        <Border Grid.Row="0"
+                                Style="{StaticResource PdaCreationAccentCardStyle}"
+                                Margin="0,0,0,10">
+                            <Grid>
+                                <Border Width="4"
+                                        Margin="0,-1,0,-1"
+                                        HorizontalAlignment="Left"
+                                        Background="{DynamicResource AccentBrush}"
+                                        IsHitTestVisible="False"/>
+                                <StackPanel Margin="18,10,14,12">
+                                    <TextBlock Text="{x:Static res:Strings.Creation_BaseGameFolder}"
+                                               Foreground="{DynamicResource MutedTextBrush}"
+                                               FontSize="12"/>
+                                    <Grid Margin="0,5,0,0"
+                                          AllowDrop="True"
+                                          PreviewDragOver="GamePath_OnPreviewDragOver"
+                                          PreviewDrop="GamePath_OnPreviewDrop">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Text="{Binding GamePath}"
+                                                 IsReadOnly="True"
+                                                 MinHeight="34"
+                                                 VerticalContentAlignment="Center"/>
+                                        <Button Grid.Column="1"
+                                                Content="{x:Static res:Strings.Common_ChooseBaseGame}"
+                                                Command="{Binding BrowseGameCommand}"
+                                                Style="{StaticResource PdaCreationSecondaryButtonStyle}"
+                                                Margin="8,0,0,0"/>
+                                    </Grid>
+                                </StackPanel>
                             </Grid>
                         </Border>
-                        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Left">
-                            <Button Content="{x:Static res:Strings.Creation_AddMod}" Command="{Binding AddModCommand}"/>
-                            <Button Content="{x:Static res:Strings.Creation_ScanMods}" Command="{Binding ScanModsCommand}" Margin="8,0,0,0"/>
-                        </StackPanel>
+
+                        <Border Grid.Row="1"
+                                Style="{StaticResource PdaCreationAccentCardStyle}">
+                            <Grid>
+                                <Border Width="4"
+                                        Margin="0,-1,0,-1"
+                                        HorizontalAlignment="Left"
+                                        Background="{DynamicResource AccentBrush}"
+                                        IsHitTestVisible="False"/>
+                                <Grid Margin="18,10,14,10">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <Grid Grid.Row="0" Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{x:Static res:Strings.Mod_Heading}"
+                                                   Foreground="{DynamicResource MutedTextBrush}"
+                                                   FontSize="12"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{x:Static res:Strings.Creation_PriorityHint}"
+                                                   Foreground="{DynamicResource DisabledTextBrush}"
+                                                   FontSize="11"
+                                                   VerticalAlignment="Center"/>
+                                    </Grid>
+
+                                    <Border Grid.Row="1"
+                                            Background="{DynamicResource PdaDeepFieldBrush}"
+                                            BorderBrush="{DynamicResource StrokeBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="7"
+                                            Margin="0,0,0,9"
+                                            AllowDrop="True"
+                                            PreviewDragOver="ModsList_OnPreviewDragOver"
+                                            PreviewDrop="ModsList_OnPreviewDrop">
+                                        <Grid Margin="1" ClipToBounds="True">
+                                            <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                                                          VerticalScrollBarVisibility="Auto">
+                                                <ItemsControl ItemsSource="{Binding Mods}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Border x:Name="ModRow"
+                                                                    Background="Transparent"
+                                                                    BorderBrush="{DynamicResource PdaTableDividerBrush}"
+                                                                    BorderThickness="0,0,0,1"
+                                                                    Padding="12,7"
+                                                                    SnapsToDevicePixels="True">
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="*"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <StackPanel Grid.Column="0"
+                                                                                Margin="0,0,10,0"
+                                                                                VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding Name}"
+                                                                                   FontWeight="SemiBold"
+                                                                                   FontSize="12.5"
+                                                                                   TextWrapping="NoWrap"
+                                                                                   TextTrimming="CharacterEllipsis"
+                                                                                   ToolTip="{Binding Name}"/>
+                                                                        <TextBlock Text="{Binding SourcePath}"
+                                                                                   Foreground="{DynamicResource MutedTextBrush}"
+                                                                                   FontSize="11"
+                                                                                   TextWrapping="NoWrap"
+                                                                                   TextTrimming="CharacterEllipsis"
+                                                                                   ToolTip="{Binding SourcePath}"
+                                                                                   Margin="0,1,0,0"/>
+                                                                    </StackPanel>
+                                                                    <Button Grid.Column="1"
+                                                                            Content="{x:Static res:Strings.Common_Remove}"
+                                                                            Command="{Binding DataContext.RemoveModCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                            CommandParameter="{Binding}"
+                                                                            Style="{StaticResource PdaCreationSecondaryButtonStyle}"
+                                                                            MinHeight="28"
+                                                                            Padding="11,3"
+                                                                            FontSize="11.5"
+                                                                            MinWidth="68"
+                                                                            VerticalAlignment="Center"/>
+                                                                </Grid>
+                                                            </Border>
+                                                            <DataTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="ModRow" Property="Background" Value="{DynamicResource PdaTableHeaderHoverBrush}"/>
+                                                                </Trigger>
+                                                            </DataTemplate.Triggers>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </ScrollViewer>
+                                            <Border Background="{DynamicResource PdaDeepFieldBrush}"
+                                                    BorderThickness="0"
+                                                    CornerRadius="6"
+                                                    Padding="20">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasNoMods}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <Viewbox Width="24" Height="24" Opacity="0.55" Margin="0,0,0,7">
+                                                        <Canvas Width="24" Height="24">
+                                                            <Path Data="M3.5,18.5 V6.5 C3.5,5.67 4.17,5 5,5 H9.6 L11.4,7 H19 C19.83,7 20.5,7.67 20.5,8.5 V18.5 C20.5,19.33 19.83,20 19,20 H5 C4.17,20 3.5,19.33 3.5,18.5 Z"
+                                                                  Stroke="{DynamicResource MutedTextBrush}"
+                                                                  StrokeThickness="1.5"
+                                                                  StrokeStartLineCap="Round"
+                                                                  StrokeEndLineCap="Round"
+                                                                  StrokeLineJoin="Round"/>
+                                                            <Path Data="M12,10.5 V16.5 M9,13.5 H15"
+                                                                  Stroke="{DynamicResource AccentBrush}"
+                                                                  StrokeThickness="1.6"
+                                                                  StrokeStartLineCap="Round"/>
+                                                        </Canvas>
+                                                    </Viewbox>
+                                                    <TextBlock Text="{x:Static res:Strings.Creation_EmptyModsHint}"
+                                                               Foreground="{DynamicResource MutedTextBrush}"
+                                                               FontSize="12"
+                                                               HorizontalAlignment="Center"
+                                                               TextAlignment="Center"
+                                                               TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+
+                                    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Left">
+                                        <Button Content="{x:Static res:Strings.Creation_AddMod}"
+                                                Command="{Binding AddModCommand}"
+                                                Style="{StaticResource PdaCreationSecondaryButtonStyle}"/>
+                                        <Button Content="{x:Static res:Strings.Creation_ScanMods}"
+                                                Command="{Binding ScanModsCommand}"
+                                                Style="{StaticResource PdaCreationSecondaryButtonStyle}"
+                                                Margin="8,0,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                        </Border>
                     </Grid>
 
-                    <StackPanel>
+                    <StackPanel VerticalAlignment="Top">
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
                                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -318,22 +691,64 @@
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
-                        <TextBlock Text="{x:Static res:Strings.Creation_StandalonePrompt}"
-                                   FontFamily="Bahnschrift SemiCondensed" FontSize="16" Margin="0,0,0,12"/>
-                        <Grid AllowDrop="True"
-                              PreviewDragOver="StandalonePath_OnPreviewDragOver"
-                              PreviewDrop="StandalonePath_OnPreviewDrop">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox Text="{Binding StandalonePath, Mode=OneWay}" IsReadOnly="True"/>
-                            <Button Grid.Column="1" Content="{x:Static res:Strings.Creation_SelectFolder}" Command="{Binding BrowseStandaloneCommand}" Margin="7,0,0,0"/>
-                        </Grid>
+
+                        <Border Style="{StaticResource PdaCreationAccentCardStyle}">
+                            <Grid>
+                                <Border Width="4"
+                                        Margin="0,-1,0,-1"
+                                        HorizontalAlignment="Left"
+                                        Background="{DynamicResource AccentBrush}"
+                                        IsHitTestVisible="False"/>
+                                <StackPanel Margin="18,14,16,14">
+                                    <TextBlock Text="{x:Static res:Strings.Creation_StandalonePrompt}"
+                                               FontFamily="Bahnschrift SemiCondensed"
+                                               FontSize="16"
+                                               FontWeight="SemiBold"/>
+                                    <Grid Margin="0,10,0,0"
+                                          AllowDrop="True"
+                                          PreviewDragOver="StandalonePath_OnPreviewDragOver"
+                                          PreviewDrop="StandalonePath_OnPreviewDrop">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Text="{Binding StandalonePath, Mode=OneWay}"
+                                                 IsReadOnly="True"
+                                                 MinHeight="36"
+                                                 VerticalContentAlignment="Center"/>
+                                        <Button Grid.Column="1"
+                                                Content="{x:Static res:Strings.Creation_SelectFolder}"
+                                                Command="{Binding BrowseStandaloneCommand}"
+                                                Style="{StaticResource PdaCreationSecondaryButtonStyle}"
+                                                MinHeight="36"
+                                                Margin="8,0,0,0"/>
+                                    </Grid>
+                                    <TextBlock Text="{x:Static res:Strings.Creation_StandaloneRootHint}"
+                                               Foreground="{DynamicResource MutedTextBrush}"
+                                               FontSize="12"
+                                               Margin="0,9,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border Background="{DynamicResource PdaInsetPanelBrush}"
+                                BorderBrush="{DynamicResource StrokeBrush}"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                Padding="14,11"
+                                Margin="0,10,0,0">
+                            <TextBlock Text="{x:Static res:Strings.Creation_StandaloneDescription}"
+                                       Foreground="{DynamicResource MutedTextBrush}"
+                                       FontSize="12"
+                                       LineHeight="17"
+                                       TextWrapping="Wrap"/>
+                        </Border>
                     </StackPanel>
                 </Grid>
 
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,-10,0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              Margin="0,0,-8,0">
                     <ScrollViewer.Style>
                         <Style TargetType="ScrollViewer">
                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -344,50 +759,234 @@
                             </Style.Triggers>
                         </Style>
                     </ScrollViewer.Style>
-                    <StackPanel Margin="0,0,20,0">
-                    <Border Background="{DynamicResource PanelAltBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" Padding="10" Margin="0,0,0,11">
-                            <StackPanel>
-                                <TextBlock Text="{Binding ProfileTypeLabel}" FontWeight="SemiBold"/>
-                                <TextBlock Text="{Binding SourceSummary}" Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0"/>
-                            </StackPanel>
+                    <StackPanel Margin="0,0,14,0">
+                        <Border Style="{StaticResource PdaCreationAccentCardStyle}"
+                                Margin="0,0,0,10">
+                            <Grid>
+                                <Border Width="4"
+                                        Margin="0,-1,0,-1"
+                                        HorizontalAlignment="Left"
+                                        Background="{DynamicResource AccentBrush}"
+                                        IsHitTestVisible="False"/>
+                                <StackPanel Margin="18,10,14,11">
+                                    <TextBlock Text="{Binding ProfileTypeLabel}"
+                                               FontSize="14.5"
+                                               FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding SourceSummary}"
+                                               Foreground="{DynamicResource MutedTextBrush}"
+                                               FontSize="12"
+                                               Margin="0,3,0,0"/>
+                                </StackPanel>
+                            </Grid>
                         </Border>
-                        <TextBlock Text="{x:Static res:Strings.Creation_Executable}" Foreground="{StaticResource MutedTextBrush}"/>
-                        <Grid Margin="0,4,0,9">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox Text="{Binding ExecutableRelativePath, UpdateSourceTrigger=PropertyChanged}"/>
-                            <Button Grid.Column="1" Content="{x:Static res:Strings.Common_Browse}" Command="{Binding BrowseExecutableCommand}" Margin="7,0,0,0"/>
-                        </Grid>
-                        <TextBlock Text="{Binding ExecutableDetectionMessage}" Foreground="{StaticResource AccentBrush}" Margin="0,0,0,9"/>
-                        <TextBlock Text="{x:Static res:Strings.Creation_LaunchArguments}" Foreground="{StaticResource MutedTextBrush}"/>
-                        <TextBox Text="{Binding LaunchArguments, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,9"/>
-                        <TextBlock Text="{x:Static res:Strings.SettingsProfile_UserData}" Foreground="{StaticResource MutedTextBrush}" Margin="0,0,0,8"/>
-                        <StackPanel IsEnabled="{Binding IsOverlay}">
-                            <RadioButton Content="{x:Static res:Strings.SettingsProfile_UserDataProfile}" Style="{StaticResource PdaProfileRadioButtonStyle}" IsChecked="{Binding UseProfileGameData}" GroupName="CreationData" Margin="0,0,0,5"/>
-                            <RadioButton Content="{x:Static res:Strings.SettingsProfile_UserDataGame}" Style="{StaticResource PdaProfileRadioButtonStyle}" IsChecked="{Binding UseBaseGameData}" GroupName="CreationData"/>
-                        </StackPanel>
-                        <TextBlock Text="{Binding GameDataDescription}" TextWrapping="Wrap" Margin="0,8,0,18"/>
-                        <StackPanel>
-                            <StackPanel.Style>
-                                <Style TargetType="StackPanel">
+
+                        <Border Style="{StaticResource PdaCreationAccentCardStyle}"
+                                Margin="0,0,0,10">
+                            <Grid>
+                                <Border Width="4"
+                                        Margin="0,-1,0,-1"
+                                        HorizontalAlignment="Left"
+                                        Background="{DynamicResource AccentBrush}"
+                                        IsHitTestVisible="False"/>
+                                <StackPanel Margin="18,11,14,12">
+                                    <TextBlock Text="{x:Static res:Strings.Creation_Executable}"
+                                               Foreground="{DynamicResource MutedTextBrush}"
+                                               FontSize="12"/>
+                                    <Grid Margin="0,5,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Text="{Binding ExecutableRelativePath, UpdateSourceTrigger=PropertyChanged}"
+                                                 MinHeight="34"
+                                                 VerticalContentAlignment="Center"/>
+                                        <Button Grid.Column="1"
+                                                Content="{x:Static res:Strings.Common_Browse}"
+                                                Command="{Binding BrowseExecutableCommand}"
+                                                Style="{StaticResource PdaCreationSecondaryButtonStyle}"
+                                                MinWidth="92"
+                                                Margin="8,0,0,0"/>
+                                    </Grid>
+                                    <TextBlock Text="{Binding ExecutableDetectionMessage}"
+                                               Foreground="{DynamicResource AccentBrush}"
+                                               FontSize="11.5"
+                                               TextWrapping="Wrap"
+                                               Margin="0,6,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ExecutableDetectionMessage}" Value="">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Text="{x:Static res:Strings.Creation_LaunchValidationHint}"
+                                               Foreground="{DynamicResource DisabledTextBrush}"
+                                               FontSize="11"
+                                               Margin="0,7,0,0"/>
+                                    <TextBlock Text="{x:Static res:Strings.Creation_LaunchArguments}"
+                                               Foreground="{DynamicResource MutedTextBrush}"
+                                               FontSize="12"
+                                               Margin="0,10,0,0"/>
+                                    <TextBox Text="{Binding LaunchArguments, UpdateSourceTrigger=PropertyChanged}"
+                                             MinHeight="34"
+                                             VerticalContentAlignment="Center"
+                                             Margin="0,5,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PdaCreationAccentCardStyle}"
+                                Margin="0,0,0,10">
+                            <Grid>
+                                <Border Width="4"
+                                        Margin="0,-1,0,-1"
+                                        HorizontalAlignment="Left"
+                                        Background="{DynamicResource AccentBrush}"
+                                        IsHitTestVisible="False"/>
+                                <StackPanel Margin="18,11,14,12">
+                                    <TextBlock Text="{x:Static res:Strings.SettingsProfile_UserData}"
+                                               Foreground="{DynamicResource MutedTextBrush}"
+                                               FontSize="12"
+                                               Margin="0,0,0,7"/>
+                                    <StackPanel IsEnabled="{Binding IsOverlay}">
+                                        <RadioButton Content="{x:Static res:Strings.SettingsProfile_UserDataProfile}"
+                                                     Style="{StaticResource PdaProfileRadioButtonStyle}"
+                                                     IsChecked="{Binding UseProfileGameData}"
+                                                     GroupName="CreationData"
+                                                     Margin="0,0,0,6"/>
+                                        <RadioButton Content="{x:Static res:Strings.SettingsProfile_UserDataGame}"
+                                                     Style="{StaticResource PdaProfileRadioButtonStyle}"
+                                                     IsChecked="{Binding UseBaseGameData}"
+                                                     GroupName="CreationData"/>
+                                    </StackPanel>
+                                    <Border Background="{DynamicResource PdaDeepFieldBrush}"
+                                            BorderBrush="{DynamicResource StrokeBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="10,7"
+                                            Margin="0,8,0,0">
+                                        <TextBlock Text="{Binding GameDataDescription}"
+                                                   Foreground="{DynamicResource MutedTextBrush}"
+                                                   FontSize="11.5"
+                                                   TextWrapping="Wrap"/>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border Margin="0,0,0,2">
+                            <Border.Style>
+                                <Style TargetType="Border" BasedOn="{StaticResource PdaCreationAccentCardStyle}">
                                     <Setter Property="Visibility" Value="Visible"/>
-                                    <Style.Triggers><DataTrigger Binding="{Binding IsStandalone}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsStandalone}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
                                 </Style>
-                            </StackPanel.Style>
-                            <TextBlock Text="{x:Static res:Strings.SettingsProfile_FsgameSource}" Foreground="{StaticResource MutedTextBrush}"/>
-                            <TextBlock Text="{Binding FsgameSourceDisplay}" TextWrapping="Wrap" Margin="0,8,0,8"/>
-                            <StackPanel Orientation="Horizontal">
-                                <Button Content="{x:Static res:Strings.Common_Browse}" Command="{Binding BrowseFsgameCommand}"/>
-                                <Button Content="{x:Static res:Strings.SettingsProfile_AutoSelect}" Command="{Binding ClearFsgameCommand}" Margin="8,0,0,0"/>
-                            </StackPanel>
-                        </StackPanel>
-                        <TextBlock Text="{x:Static res:Strings.Creation_LaunchValidationHint}"
-                                   Foreground="{StaticResource MutedTextBrush}"/>
+                            </Border.Style>
+                            <Grid>
+                                <Border Width="4"
+                                        Margin="0,-1,0,-1"
+                                        HorizontalAlignment="Left"
+                                        Background="{DynamicResource AccentBrush}"
+                                        IsHitTestVisible="False"/>
+                                <StackPanel Margin="18,11,14,12">
+                                    <TextBlock Text="{x:Static res:Strings.SettingsProfile_FsgameSource}"
+                                               Foreground="{DynamicResource MutedTextBrush}"
+                                               FontSize="12"/>
+                                    <Border Background="{DynamicResource PdaDeepFieldBrush}"
+                                            BorderBrush="{DynamicResource StrokeBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="10,7"
+                                            Margin="0,6,0,8">
+                                        <TextBlock Text="{Binding FsgameSourceDisplay}"
+                                                   Foreground="{DynamicResource MutedTextBrush}"
+                                                   FontSize="11.5"
+                                                   TextWrapping="Wrap"/>
+                                    </Border>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Content="{x:Static res:Strings.Common_Browse}"
+                                                Command="{Binding BrowseFsgameCommand}"
+                                                Style="{StaticResource PdaCreationSecondaryButtonStyle}"
+                                                MinWidth="92"/>
+                                        <Button Content="{x:Static res:Strings.SettingsProfile_AutoSelect}"
+                                                Command="{Binding ClearFsgameCommand}"
+                                                Style="{StaticResource PdaCreationSecondaryButtonStyle}"
+                                                Margin="8,0,0,0"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>
         </Border>
+
+        <Grid Grid.Row="2" Margin="0,10,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="{x:Static res:Strings.Common_Cancel}"
+                        Click="CancelButton_OnClick"
+                        Style="{StaticResource PdaCreationSecondaryButtonStyle}"
+                        MinWidth="96"
+                        MinHeight="36"/>
+                <Button Content="{x:Static res:Strings.Common_Back}"
+                        Command="{Binding BackCommand}"
+                        MinWidth="96"
+                        MinHeight="36"
+                        Margin="8,0,0,0">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource PdaCreationSecondaryButtonStyle}">
+                            <Setter Property="Visibility" Value="Visible"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsStepOne}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="{x:Static res:Strings.Common_Next}"
+                        Command="{Binding NextCommand}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource PdaCreationPrimaryGlassButtonStyle}">
+                            <Setter Property="Visibility" Value="Visible"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsNextVisible}" Value="False">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button Content="{x:Static res:Strings.Common_Create}"
+                        Command="{Binding FinishCommand}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource PdaCreationPrimaryGlassButtonStyle}">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsFinishVisible}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </StackPanel>
+        </Grid>
     </Grid>
 </UserControl>

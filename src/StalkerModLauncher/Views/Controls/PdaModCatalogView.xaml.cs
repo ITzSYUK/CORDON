@@ -120,8 +120,6 @@ public partial class PdaModCatalogView : UserControl
 
     private static void SetButtonState(Button button, bool active)
     {
-        button.SetResourceReference(Control.BackgroundProperty, active ? "AccentBrush" : "PdaControlBackgroundBrush");
-        button.SetResourceReference(Control.ForegroundProperty, active ? "PdaCatalogActiveTextBrush" : "PdaCatalogButtonTextBrush");
-        button.SetResourceReference(Control.BorderBrushProperty, active ? "PdaCatalogActiveBorderBrush" : "PdaCatalogButtonBorderBrush");
+        button.Tag = active ? "Selected" : null;
     }
 }

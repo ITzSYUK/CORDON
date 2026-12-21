@@ -1227,4 +1227,9 @@ public static class Strings
     public static string Materializer_InsufficientSpaceReadOnlyFallbackFormat => Get();
     public static string Error_UsvfsX86HostFailedFormat => Get();
     public static string Error_UsvfsX86TooManyMappingsFormat => Get();
+    public static string Pda_MinimizeTooltip => Get();
+    public static string Pda_StatusOpenHint => Get();
+    public static string Mod_ClearSearchTooltip => Get();
+    public static string Profile_FilterWatermark => Get();
+    public static string Profile_DrawerSummaryFormat => Get();
 }

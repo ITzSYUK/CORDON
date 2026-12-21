@@ -1232,4 +1232,9 @@ Original files have been preserved. You can retry.</value></data>
   <data name="Materializer_InsufficientSpaceReadOnlyFallbackFormat" xml:space="preserve"><value>Insufficient free disk space on {0} to copy read-only file "{1}" ({2} required, {3} available).{4}{4}Free up disk space or enable Windows Developer Mode so symbolic links can be used instead of copying.</value></data>
   <data name="Error_UsvfsX86HostFailedFormat" xml:space="preserve"><value>USVFS x86 host failed: {0}</value></data>
   <data name="Error_UsvfsX86TooManyMappingsFormat" xml:space="preserve"><value>The overlay exceeds the supported limit of {0} USVFS mappings.</value></data>
+  <data name="Pda_MinimizeTooltip" xml:space="preserve"><value>Minimize window</value></data>
+  <data name="Pda_StatusOpenHint" xml:space="preserve"><value>Click to open profile status</value></data>
+  <data name="Mod_ClearSearchTooltip" xml:space="preserve"><value>Clear search</value></data>
+  <data name="Profile_FilterWatermark" xml:space="preserve"><value>Filter profiles</value></data>
+  <data name="Profile_DrawerSummaryFormat" xml:space="preserve"><value>{0} · {1} mods</value></data>
 </root>

@@ -25,10 +25,8 @@ public partial class SavesView : UserControl
             Resources.MergedDictionaries.Add(theme);
             SetResourceReference(BackgroundProperty, "PdaPageBackgroundBrush");
         }
-        else
-        {
-            OpenGameButton.SetResourceReference(StyleProperty, "PrimaryButtonStyle");
-        }
+
+        OpenGameButton.SetResourceReference(StyleProperty, "PrimaryButtonStyle");
     }
 
     public bool UsePdaTheme { get; }

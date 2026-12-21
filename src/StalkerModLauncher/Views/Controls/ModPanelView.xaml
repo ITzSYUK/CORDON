@@ -321,7 +321,8 @@
                     </Grid.ColumnDefinitions>
                     <Grid>
                         <TextBox x:Name="ModSearchBox"
-                                 Text="{Binding ModSearchText, UpdateSourceTrigger=PropertyChanged}"/>
+                                 Text="{Binding ModSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                 PreviewKeyDown="ModSearchBox_OnPreviewKeyDown"/>
                         <Border BorderThickness="{Binding BorderThickness, ElementName=ModSearchBox}"
                                 Padding="{Binding Padding, ElementName=ModSearchBox}"
                                 Background="Transparent"
@@ -345,6 +346,94 @@
                                 </TextBlock.Style>
                             </TextBlock>
                         </Border>
+                        <StackPanel x:Name="PdaSearchAdornments"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    Margin="0,0,6,0">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding UsePdaTheme, ElementName=Root}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock x:Name="FilteredModsCountText"
+                                       Text="{Binding FilteredModsSummaryText}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource MutedTextBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,4,0"
+                                       IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsModFilterActive}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Button x:Name="ClearModSearchButton"
+                                    ToolTip="{x:Static res:Strings.Mod_ClearSearchTooltip}"
+                                    Click="ClearModSearchButton_OnClick">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Width" Value="20"/>
+                                        <Setter Property="Height" Value="20"/>
+                                        <Setter Property="MinHeight" Value="20"/>
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="Background" Value="Transparent"/>
+                                        <Setter Property="BorderBrush" Value="Transparent"/>
+                                        <Setter Property="BorderThickness" Value="1"/>
+                                        <Setter Property="Cursor" Value="Hand"/>
+                                        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border x:Name="Chrome"
+                                                            Background="{TemplateBinding Background}"
+                                                            BorderBrush="{TemplateBinding BorderBrush}"
+                                                            BorderThickness="{TemplateBinding BorderThickness}"
+                                                            CornerRadius="4"
+                                                            SnapsToDevicePixels="True">
+                                                        <ContentPresenter HorizontalAlignment="Center"
+                                                                          VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PdaGlassButtonHoverBackgroundBrush}"/>
+                                                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource PdaGlassButtonHoverBorderBrush}"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsPressed" Value="True">
+                                                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource PdaGlassButtonPressedBackgroundBrush}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasModSearchText}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <Path Data="M2,2 L8,8 M8,2 L2,8"
+                                      Width="8"
+                                      Height="8"
+                                      Stroke="{DynamicResource MutedTextBrush}"
+                                      StrokeThickness="1.5"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"/>
+                            </Button>
+                        </StackPanel>
                     </Grid>
                     <ComboBox Grid.Column="1" Margin="8,0,0,0" ItemsSource="{Binding ModFilterOptions}"
                               SelectedValue="{Binding SelectedModFilter}" SelectedValuePath="Value" DisplayMemberPath="Name">

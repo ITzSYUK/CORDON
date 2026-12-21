@@ -341,8 +341,11 @@ public sealed partial class MainViewModel
             return;
         }
 
-        if (e.PropertyName is nameof(ModProfile.HasLaunchError) or nameof(ModProfile.LaunchErrorSummary)
-            or nameof(ModProfile.ExecutableFileName))
+        if (e.PropertyName is nameof(ModProfile.HasLaunchError)
+            or nameof(ModProfile.LaunchErrorSummary)
+            or nameof(ModProfile.ExecutableFileName)
+            or nameof(ModProfile.LaunchModeLabel)
+            or nameof(ModProfile.DrawerSummary))
         {
             return;
         }
